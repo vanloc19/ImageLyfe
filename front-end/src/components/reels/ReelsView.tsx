@@ -25,6 +25,7 @@ import {
   acquireVideoModalLock,
   releaseVideoModalLock,
 } from "@/components/common/VideoPlayer";
+import { isIOSStandalonePwa } from "@/components/common/IOSDetector";
 import PostSetting, { MenuItem } from "@/components/post/PostSettingModal";
 import Comment from "@/components/post/CommentList";
 import CommentInput from "@/components/post/CommentInput";
@@ -924,8 +925,9 @@ export default function ReelsView({
   useBodyScrollLock(mobileCommentOpen);
 
   // Auto-hide mobile bottom SiderBar strictly on slide direction change (activeIndex) so JS NEVER fights touch scroll-snap
+  // Disabled in iOS Add-to-Home-Screen (PWA standalone) where the bottom tab bar stays permanently pinned.
   useEffect(() => {
-    if (!isMobile || !hasReelsList) {
+    if (!isMobile || !hasReelsList || isIOSStandalonePwa()) {
       setMobileNavHidden(false);
       prevNavIndexRef.current = 0;
       window.dispatchEvent(

@@ -12,6 +12,7 @@ import dynamic from "next/dynamic";
 import styles from "./NavigationSidebar.module.scss";
 import MoreMenu from "./MoreMenu";
 import ImagelyfeLogo from "@/components/common/BrandLogo";
+import { isIOSStandalonePwa } from "@/components/common/IOSDetector";
 import SlidePanel from "@/components/common/SlidePanel";
 import Notification from "@/components/notification/NotificationPanel";
 
@@ -170,6 +171,10 @@ function SiderBarComponent() {
     }
     setMobileNavHidden(false);
     const onVisibilityChange = (event: Event) => {
+      if (isIOSStandalonePwa()) {
+        setMobileNavHidden(false);
+        return;
+      }
       const hidden = Boolean(
         (event as CustomEvent<{ hidden?: boolean }>).detail?.hidden
       );
