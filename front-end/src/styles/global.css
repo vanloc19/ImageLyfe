@@ -1,0 +1,512 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+
+  /* Official ImageLyfeDark Theme (__fb-dark-mode) */
+  --ig-primary-background: #0c1014;
+  --ig-secondary-background: #25292e;
+  --ig-elevated-background: #212328;
+  --ig-menu-background: #262b31;
+  --ig-dropdown-background: #29292e;
+  --ig-banner-background: #262626;
+  --ig-highlight-background: #262626;
+  --ig-elevated-highlight-background: #363636;
+  --ig-hover-overlay: rgba(255, 255, 255, 0.1);
+  --ig-toast-background: rgba(37, 41, 46, 0.95);
+  --ig-strong-shadow: 0 4px 32px 0 rgba(11, 16, 20, 0.16);
+
+  --ig-primary-text: #f5f5f5;
+  --ig-secondary-text: #a8a8a8;
+  --ig-tertiary-text: #737373;
+  --ig-primary-icon: #f5f5f5;
+  --ig-secondary-icon: #8e8e8e;
+  --ig-tertiary-icon: #737373;
+  --ig-text-on-color: #ffffff;
+  --ig-input-text-primary: #f8f9f9;
+  --ig-input-text-secondary: #a2aab4;
+  --ig-menu-text: #f8f9f9;
+
+  --ig-separator: #262626;
+  --ig-elevated-separator: #363636;
+  --ig-tablist-border: #2b3036;
+  --ig-stroke: #555555;
+  --ig-focus-stroke: #555555;
+  --ig-input-border-primary: #f8f9f9;
+  --ig-input-border-secondary: #5e646d;
+
+  --ig-primary-button: #4a5df9;
+  --ig-primary-button-hover: #4150f7;
+  --ig-primary-button-disabled: #18208b;
+  --ig-borderless-button-text: #708dff;
+  --ig-borderless-button-text-hover: #85a1ff;
+  --ig-borderless-button-text-pressed: #a3bcff;
+  --ig-link-text: #708dff;
+  --ig-link: #e0f1ff;
+  --ig-secondary-button-background: #25292e;
+  --ig-secondary-button-hover: #363c44;
+  --ig-secondary-button-elevated: #2b3036;
+  --ig-secondary-button-text: #ffffff;
+
+  --ig-badge: #ff3040;
+  --ig-error-or-destructive: #ed4956;
+  --ig-live-badge: #ff0169;
+  --ig-success: #58c322;
+  --ig-close-friends: #1cd14f;
+  --ig-incoming-message-bubble: #25292e;
+  --ig-outgoing-message-bubble: #4a5df9;
+  --ig-scroll-thumb: rgba(255, 255, 255, 0.3);
+
+  /* Official ImageLyfeTypography Tokens */
+  --font-family-system: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-family-mono: ui-monospace, Menlo, Consolas, Monaco, monospace;
+  --font-weight-system-light: 300;
+  --font-weight-system-regular: 400;
+  --font-weight-system-medium: 500;
+  --font-weight-system-semibold: 600;
+  --font-weight-system-bold: 700;
+  --system-10-font-size: 10px;
+  --system-10-line-height: 12px;
+  --system-11-font-size: 11px;
+  --system-11-line-height: 13px;
+  --system-12-font-size: 12px;
+  --system-12-line-height: 16px;
+  --system-14-font-size: 14px;
+  --system-14-line-height: 18px;
+  --system-16-font-size: 16px;
+  --system-16-line-height: 24px;
+  --system-18-font-size: 18px;
+  --system-18-line-height: 24px;
+  --system-20-font-size: 20px;
+  --system-20-line-height: 25px;
+  --system-24-font-size: 24px;
+  --system-24-line-height: 27px;
+
+  --background: var(--ig-primary-background);
+  --foreground: var(--ig-primary-text);
+
+  /* Extended Dark helper tokens (exact existing Dark values) */
+  --ig-surface-subtle: #181c20;
+  --ig-card-background: #21252b;
+  --ig-border-subtle: rgba(255, 255, 255, 0.08);
+  --ig-border-light: rgba(255, 255, 255, 0.12);
+  --ig-hover-subtle: rgba(255, 255, 255, 0.06);
+  --ig-overlay-backdrop: rgba(0, 0, 0, 0.72);
+  --ig-comment-tree-line: rgba(255, 255, 255, 0.18);
+  --ig-comment-tree-branch: rgba(255, 255, 255, 0.12);
+  --ig-comment-highlight-bg: rgba(255, 255, 255, 0.065);
+  --ig-comment-highlight-accent: rgba(245, 245, 245, 0.45);
+  --imagelyfe-wordmark-color: #f5f5f5;
+  --imagelyfe-petal-opacity: 0.92;
+  --imagelyfe-icon-box-bg: #0c1014;
+  --imagelyfe-icon-box-border: #262d35;
+
+  /* Bottom safe-area lift applies ONLY in installed PWA standalone mode; stays 0px on mobile web browsers */
+  --pwa-bottom-inset: 0px;
+}
+
+@media (display-mode: standalone) {
+  :root {
+    --pwa-bottom-inset: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+html.pwa-standalone {
+  --pwa-bottom-inset: env(safe-area-inset-bottom, 0px);
+}
+
+@media (max-width: 768px) and (min-height: 700px) {
+  html.ios.pwa-standalone {
+    --pwa-bottom-inset: max(env(safe-area-inset-bottom, 0px), 24px);
+  }
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+
+  --ig-primary-background: #ffffff;
+  --ig-secondary-background: #efefef;
+  --ig-elevated-background: #ffffff;
+  --ig-menu-background: #ffffff;
+  --ig-dropdown-background: #ffffff;
+  --ig-banner-background: #ffffff;
+  --ig-highlight-background: #fafafa;
+  --ig-elevated-highlight-background: #efefef;
+  --ig-hover-overlay: rgba(0, 0, 0, 0.05);
+  --ig-toast-background: rgba(38, 38, 38, 0.94);
+  --ig-strong-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+
+  --ig-primary-text: #000000;
+  --ig-secondary-text: #737373;
+  --ig-tertiary-text: #8e8e8e;
+  --ig-primary-icon: #000000;
+  --ig-secondary-icon: #737373;
+  --ig-tertiary-icon: #8e8e8e;
+  --ig-text-on-color: #ffffff;
+  --ig-input-text-primary: #000000;
+  --ig-input-text-secondary: #737373;
+  --ig-menu-text: #000000;
+
+  --ig-separator: #dbdbdb;
+  --ig-elevated-separator: #dbdbdb;
+  --ig-tablist-border: #dbdbdb;
+  --ig-stroke: #dbdbdb;
+  --ig-focus-stroke: #a8a8a8;
+  --ig-input-border-primary: #262626;
+  --ig-input-border-secondary: #dbdbdb;
+
+  --ig-primary-button: #4a5df9;
+  --ig-primary-button-hover: #3b4ce8;
+  --ig-primary-button-disabled: #b2bbfd;
+  --ig-borderless-button-text: #4a5df9;
+  --ig-borderless-button-text-hover: #3545d6;
+  --ig-borderless-button-text-pressed: #2a37b8;
+  --ig-link-text: #4a5df9;
+  --ig-link: #00376b;
+  --ig-secondary-button-background: #efefef;
+  --ig-secondary-button-hover: #dbdbdb;
+  --ig-secondary-button-elevated: #efefef;
+  --ig-secondary-button-text: #000000;
+
+  --ig-badge: #ff3040;
+  --ig-error-or-destructive: #ed4956;
+  --ig-live-badge: #ff0169;
+  --ig-success: #58c322;
+  --ig-close-friends: #1cd14f;
+  --ig-incoming-message-bubble: #efefef;
+  --ig-outgoing-message-bubble: #4a5df9;
+  --ig-scroll-thumb: rgba(0, 0, 0, 0.22);
+
+  --ig-surface-subtle: #fafafa;
+  --ig-card-background: #ffffff;
+  --ig-border-subtle: rgba(0, 0, 0, 0.08);
+  --ig-border-light: rgba(0, 0, 0, 0.12);
+  --ig-hover-subtle: rgba(0, 0, 0, 0.04);
+  --ig-overlay-backdrop: rgba(0, 0, 0, 0.55);
+  --ig-comment-tree-line: #d4d8df;
+  --ig-comment-tree-branch: #d4d8df;
+  --ig-comment-highlight-bg: rgba(0, 0, 0, 0.045);
+  --ig-comment-highlight-accent: rgba(0, 0, 0, 0.35);
+
+  --imagelyfe-wordmark-color: #262626;
+  --imagelyfe-petal-opacity: 0.82;
+  --imagelyfe-icon-box-bg: #ffffff;
+  --imagelyfe-icon-box-border: #dbdbdb;
+}
+
+@media (prefers-color-scheme: light) {
+  html:not([data-theme]) {
+    color-scheme: light;
+
+    --ig-primary-background: #ffffff;
+    --ig-secondary-background: #efefef;
+    --ig-elevated-background: #ffffff;
+    --ig-menu-background: #ffffff;
+    --ig-dropdown-background: #ffffff;
+    --ig-banner-background: #ffffff;
+    --ig-highlight-background: #fafafa;
+    --ig-elevated-highlight-background: #efefef;
+    --ig-hover-overlay: rgba(0, 0, 0, 0.05);
+    --ig-toast-background: rgba(38, 38, 38, 0.94);
+    --ig-strong-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+
+    --ig-primary-text: #000000;
+    --ig-secondary-text: #737373;
+    --ig-tertiary-text: #8e8e8e;
+    --ig-primary-icon: #000000;
+    --ig-secondary-icon: #737373;
+    --ig-tertiary-icon: #8e8e8e;
+    --ig-text-on-color: #ffffff;
+    --ig-input-text-primary: #000000;
+    --ig-input-text-secondary: #737373;
+    --ig-menu-text: #000000;
+
+    --ig-separator: #dbdbdb;
+    --ig-elevated-separator: #dbdbdb;
+    --ig-tablist-border: #dbdbdb;
+    --ig-stroke: #dbdbdb;
+    --ig-focus-stroke: #a8a8a8;
+    --ig-input-border-primary: #262626;
+    --ig-input-border-secondary: #dbdbdb;
+
+    --ig-primary-button: #4a5df9;
+    --ig-primary-button-hover: #3b4ce8;
+    --ig-primary-button-disabled: #b2bbfd;
+    --ig-borderless-button-text: #4a5df9;
+    --ig-borderless-button-text-hover: #3545d6;
+    --ig-borderless-button-text-pressed: #2a37b8;
+    --ig-link-text: #4a5df9;
+    --ig-link: #00376b;
+    --ig-secondary-button-background: #efefef;
+    --ig-secondary-button-hover: #dbdbdb;
+    --ig-secondary-button-elevated: #efefef;
+    --ig-secondary-button-text: #000000;
+
+    --ig-badge: #ff3040;
+    --ig-error-or-destructive: #ed4956;
+    --ig-live-badge: #ff0169;
+    --ig-success: #58c322;
+    --ig-close-friends: #1cd14f;
+    --ig-incoming-message-bubble: #efefef;
+    --ig-outgoing-message-bubble: #4a5df9;
+    --ig-scroll-thumb: rgba(0, 0, 0, 0.22);
+
+    --ig-surface-subtle: #fafafa;
+    --ig-card-background: #ffffff;
+    --ig-border-subtle: rgba(0, 0, 0, 0.08);
+    --ig-border-light: rgba(0, 0, 0, 0.12);
+    --ig-hover-subtle: rgba(0, 0, 0, 0.04);
+    --ig-overlay-backdrop: rgba(0, 0, 0, 0.55);
+    --ig-comment-tree-line: #d4d8df;
+    --ig-comment-tree-branch: #d4d8df;
+    --ig-comment-highlight-bg: rgba(0, 0, 0, 0.045);
+    --ig-comment-highlight-accent: rgba(0, 0, 0, 0.35);
+
+    --imagelyfe-wordmark-color: #262626;
+    --imagelyfe-petal-opacity: 0.82;
+    --imagelyfe-icon-box-bg: #ffffff;
+    --imagelyfe-icon-box-border: #dbdbdb;
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-family-system);
+  --font-mono: var(--font-family-mono);
+}
+
+html {
+  background-color: var(--ig-primary-background);
+  color: var(--ig-primary-text);
+  font-family: var(--font-family-system);
+}
+
+body {
+  background: var(--ig-primary-background);
+  color: var(--ig-primary-text);
+  font-family: var(--font-family-system);
+  scrollbar-width: thin;
+  scrollbar-color: var(--ig-scroll-thumb) transparent;
+  overflow-x: hidden !important;
+  -ms-overflow-style: none;
+  box-sizing: border-box;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+@media (max-width: 768px) {
+  html,
+  body {
+    background-color: var(--ig-primary-background);
+  }
+
+  body::-webkit-scrollbar,
+  html::-webkit-scrollbar {
+    display: none !important;
+  }
+
+  html {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+}
+
+/* Prevent iOS Safari / mobile browser auto-zoom when focusing inputs (< 16px) */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  html,
+  body {
+    touch-action: manipulation;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+main {
+  margin-left: 240px;
+  overflow-x: hidden !important;
+}
+
+@media (min-width: 1680px) {
+  main {
+    margin-left: 296px;
+  }
+}
+
+@media (min-width: 1920px) {
+  html {
+    font-size: 18px;
+  }
+}
+
+@media (min-width: 2400px) {
+  html {
+    font-size: 20px;
+  }
+
+  main {
+    margin-left: 360px;
+  }
+}
+
+@media (max-width: 1264px) {
+  main {
+    margin-left: 72px;
+  }
+}
+
+@media (max-width: 768px) {
+  main {
+    margin-left: 0;
+  }
+
+  body:has([data-messenger-chat-open="true"]) aside[data-primary-nav="true"] {
+    display: none !important;
+  }
+}
+
+/* Các trang sidebar luôn collapse trên desktop */
+@media (min-width: 769px) {
+  main[data-page="setting"],
+  main[data-page="messages"],
+  main[data-page="post"],
+  main[data-page="reels"],
+  main[data-page="explore"],
+  main[data-page="profile"] {
+    margin-left: 72px !important;
+  }
+}
+
+@media (min-width: 1680px) {
+  main[data-page="setting"],
+  main[data-page="messages"],
+  main[data-page="post"],
+  main[data-page="reels"],
+  main[data-page="explore"],
+  main[data-page="profile"] {
+    margin-left: 88px !important;
+  }
+}
+
+@media (min-width: 2400px) {
+  main[data-page="setting"],
+  main[data-page="messages"],
+  main[data-page="post"],
+  main[data-page="reels"],
+  main[data-page="explore"],
+  main[data-page="profile"] {
+    margin-left: 104px !important;
+  }
+}
+
+body.modal-open {
+  overflow: hidden !important;
+}
+
+/* Unified ImageLyfeDark Skeleton System */
+@keyframes igShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.ig-skeleton {
+  background: linear-gradient(
+    90deg,
+    #1b2026 25%,
+    #25292e 50%,
+    #1b2026 75%
+  );
+  background-size: 200% 100%;
+  animation: igShimmer 1.4s ease-in-out infinite;
+}
+
+html[data-theme="light"] .ig-skeleton {
+  background: linear-gradient(
+    90deg,
+    #efefef 25%,
+    #e2e4e8 50%,
+    #efefef 75%
+  );
+  background-size: 200% 100%;
+}
+
+@media (prefers-color-scheme: light) {
+  html:not([data-theme]) .ig-skeleton {
+    background: linear-gradient(
+      90deg,
+      #efefef 25%,
+      #e2e4e8 50%,
+      #efefef 75%
+    );
+    background-size: 200% 100%;
+  }
+}
+
+@keyframes igShimmerVertical {
+  0% {
+    background-position: 0 200%;
+  }
+  50% {
+    background-position: 0 -200%;
+  }
+  100% {
+    background-position: 0 200%;
+  }
+}
+
+.ig-skeleton-vertical {
+  background: linear-gradient(
+    180deg,
+    rgba(10, 13, 17, 0.56) 15%,
+    rgba(255, 255, 255, 0.28) 50%,
+    rgba(10, 13, 17, 0.56) 85%
+  );
+  background-size: 100% 200%;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: igShimmerVertical 1.35s ease-in-out infinite;
+}
+
+html[data-theme="light"] .ig-skeleton-vertical {
+  background: linear-gradient(
+    180deg,
+    rgba(235, 238, 242, 0.72) 15%,
+    rgba(255, 255, 255, 0.9) 50%,
+    rgba(235, 238, 242, 0.72) 85%
+  );
+  background-size: 100% 200%;
+}
+
+@media (prefers-color-scheme: light) {
+  html:not([data-theme]) .ig-skeleton-vertical {
+    background: linear-gradient(
+      180deg,
+      rgba(235, 238, 242, 0.72) 15%,
+      rgba(255, 255, 255, 0.9) 50%,
+      rgba(235, 238, 242, 0.72) 85%
+    );
+    background-size: 100% 200%;
+  }
+}
+
+/* Global media protection: disable text-selection highlight, drag-saving, and mobile callout on all images, videos, thumbnails & avatars */
+img,
+video,
+picture,
+canvas {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+  -webkit-user-drag: none !important;
+}

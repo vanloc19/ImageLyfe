@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { getGroup, getGroupMessages, markGroupRead, type GroupConversation, type GroupMessage } from '@/server/groups';
+import { getGroup, getGroupMessages, markGroupRead, type GroupConversation, type GroupMessage } from '@/services/GroupService';
 import { getSessionUserId } from '@/utils/authSession';
 
 type Conversation = { messages: GroupMessage[]; hasMore: boolean; nextCursor: string | null };

@@ -1,6 +1,6 @@
 import { createSlice, createAsyncThunk, PayloadAction } from "@reduxjs/toolkit";
-import { getCommentsForItem, CommentableItemType } from "@/server/posts";
-import { socketService } from "@/server/socket";
+import { getCommentsForItem, CommentableItemType } from "@/services/PostService";
+import { socketService } from "@/libs/SocketClient";
 import { getSessionUserId } from "@/utils/authSession";
 
 export interface Comment {

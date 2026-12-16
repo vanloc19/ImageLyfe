@@ -11,11 +11,11 @@ import React, {
 } from "react";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { getStoryById } from "@/store/story";
-import { getStoriesByUser } from "@/server/story";
+import { getStoriesByUser } from "@/services/StoryService";
 import StoryModal, {
   type StoryAuthorCarouselItem,
-} from "@/components/Modal/Story/StoryModal";
-import type { Story, StoryMusicInfo } from "@/types/story.type";
+} from "@/components/story/StoryModal";
+import type { Story, StoryMusicInfo } from "@/types/Story";
 import { clearLegacyStoryLocalStorage } from "@/utils/storyLocalStorage";
 import { prefetchStoryItems } from "@/utils/mediaPrefetch";
 import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";

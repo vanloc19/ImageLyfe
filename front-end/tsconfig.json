@@ -25,6 +25,9 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@/public/*": [
+        "./public/*"
       ]
     }
   },
@@ -32,8 +35,7 @@
     "**/*.ts",
     "**/*.tsx",
     ".next/types/**/*.ts",
-    "next-env.d.ts",
-    "src/app/hooks/useTimeOffline.tss"
+    "next-env.d.ts"
   ],
   "exclude": [
     "node_modules"

@@ -1,9 +1,9 @@
 import type { MetadataRoute } from "next";
-import { SITE_LAUNCH_DATE_ISO, getSiteUrl } from "@/lib/seo";
+import { SITE_LAUNCH_DATE_ISO, getSiteUrl } from "@/libs/Seo";
 import {
   fetchPublicSitemapPosts,
   fetchPublicSitemapUsers,
-} from "@/lib/postSeo";
+} from "@/libs/PostSeo";
 
 export const revalidate = 300;
 

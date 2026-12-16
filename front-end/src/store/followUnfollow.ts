@@ -1,7 +1,7 @@
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 // ⚙️ Action: Điều chỉnh đường dẫn đến các hàm API của bạn.
-import { followUserApi } from '@/server/user';
-import { ToggleFollowResponse } from '@/server/user'; // Hoặc từ file types của bạn
+import { followUserApi } from '@/services/UserService';
+import { ToggleFollowResponse } from '@/services/UserService'; // Hoặc từ file types của bạn
 
 export type ActionStatus = 'idle' | 'loading' | 'success' | 'error';
 

@@ -1,0 +1,498 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
+import type { Post, PostMediaItem } from "@/types/Home";
+import VideoPlayer from "./VideoPlayer";
+import IgSlideArrow from "./IgSlideArrow";
+import styles from "./MediaCarousel.module.scss";
+
+export function getPostMediaItems(
+  post: Pick<Post, "fileUrl" | "type" | "media">,
+): PostMediaItem[] {
+  if (Array.isArray(post.media) && post.media.length > 0) {
+    return post.media.filter((item) => Boolean(item?.url));
+  }
+  if (post.fileUrl) {
+    return [{ url: post.fileUrl, type: post.type || "image" }];
+  }
+  return [];
+}
+
+interface MediaCarouselProps {
+  items: PostMediaItem[];
+  alt?: string;
+  objectFit?: "cover" | "contain";
+  rounded?: boolean;
+  dotsPlacement?: "overlay" | "below";
+  autoPlayVideo?: boolean;
+  initialVideoTime?: number;
+  isModalPlayer?: boolean;
+  showFullscreen?: boolean;
+  videoRef?: React.Ref<HTMLVideoElement>;
+  onImageLoad?: (e: React.SyntheticEvent<HTMLImageElement>) => void;
+  onVideoLoadedMetadata?: (e: React.SyntheticEvent<HTMLVideoElement>) => void;
+  onActiveMediaDimensions?: (dims: { width: number; height: number }) => void;
+  onActiveIndexChange?: (index: number, item: PostMediaItem) => void;
+  onActiveVideoElement?: (el: HTMLVideoElement | null) => void;
+  hasPrevBoundary?: boolean;
+  hasNextBoundary?: boolean;
+  onPrevBoundary?: () => void;
+  onNextBoundary?: () => void;
+}
+
+const DOT_SLOT_PX = 10;
+
+function getImageLyfeDotLayout(active: number, total: number) {
+  if (total <= 4) {
+    return {
+      scales: Array.from({ length: total }, () => 1),
+      viewportWidth: total * DOT_SLOT_PX,
+      translateX: 0,
+    };
+  }
+
+  // ImageLyfe3-dot full-size core window [coreStart .. coreStart + 2]
+  // Dots immediately outside shrink to 0.67 (medium), next outer to 0.42 (tiny), rest 0.
+  const coreStart = Math.max(0, Math.min(total - 3, active - 1));
+  const coreEnd = coreStart + 2;
+
+  const scales: number[] = [];
+  let firstVisible = total - 1;
+  let lastVisible = 0;
+
+  for (let i = 0; i < total; i++) {
+    let scale = 0;
+    if (i >= coreStart && i <= coreEnd) {
+      scale = 1;
+    } else if (i === coreStart - 1 || i === coreEnd + 1) {
+      scale = 0.67;
+    } else if (i === coreStart - 2 || i === coreEnd + 2) {
+      scale = 0.42;
+    }
+    scales.push(scale);
+    if (scale > 0) {
+      if (i < firstVisible) firstVisible = i;
+      if (i > lastVisible) lastVisible = i;
+    }
+  }
+
+  const visibleSlots = Math.min(total, 7);
+  const viewportWidth = visibleSlots * DOT_SLOT_PX;
+  const visibleCenter = (firstVisible + lastVisible) / 2;
+  const translateX =
+    viewportWidth / 2 - (visibleCenter * DOT_SLOT_PX + DOT_SLOT_PX / 2);
+
+  return { scales, viewportWidth, translateX };
+}
+
+export default function MediaCarousel({
+  items,
+  alt = "Post",
+  objectFit = "cover",
+  rounded = false,
+  dotsPlacement = "overlay",
+  autoPlayVideo = false,
+  initialVideoTime = 0,
+  isModalPlayer = false,
+  showFullscreen = false,
+  videoRef,
+  onImageLoad,
+  onVideoLoadedMetadata,
+  onActiveMediaDimensions,
+  onActiveIndexChange,
+  onActiveVideoElement,
+  hasPrevBoundary = false,
+  hasNextBoundary = false,
+  onPrevBoundary,
+  onNextBoundary,
+}: MediaCarouselProps) {
+  const [index, setIndex] = useState(0);
+  const [dragOffsetPx, setDragOffsetPx] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const pointerStateRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    lockedAxis: "x" | "y" | null;
+  } | null>(null);
+  const dimsByIndexRef = useRef<
+    Record<number, { width: number; height: number }>
+  >({});
+  const videoElsByIndexRef = useRef<Record<number, HTMLVideoElement | null>>(
+    {},
+  );
+
+  const safeIndex = Math.min(index, Math.max(0, items.length - 1));
+  const hasMultiple = items.length > 1;
+  const canPrev = safeIndex > 0 || (hasPrevBoundary && Boolean(onPrevBoundary));
+  const canNext =
+    safeIndex < items.length - 1 ||
+    (hasNextBoundary && Boolean(onNextBoundary));
+  const canDrag = hasMultiple || canPrev || canNext;
+  const activeItem = items[safeIndex];
+  const firstItemUrl = items[0]?.url || "";
+
+  const onActiveIndexChangeRef = useRef(onActiveIndexChange);
+  onActiveIndexChangeRef.current = onActiveIndexChange;
+  const onActiveVideoElementRef = useRef(onActiveVideoElement);
+  onActiveVideoElementRef.current = onActiveVideoElement;
+  const onActiveMediaDimensionsRef = useRef(onActiveMediaDimensions);
+  onActiveMediaDimensionsRef.current = onActiveMediaDimensions;
+
+  // Reset slide index & dimension cache smoothly when the carousel receives a different post
+  useEffect(() => {
+    setIndex(0);
+    setDragOffsetPx(0);
+    dimsByIndexRef.current = {};
+    videoElsByIndexRef.current = {};
+  }, [firstItemUrl]);
+
+  const activeItemUrl = activeItem?.url;
+  const activeItemType = activeItem?.type;
+
+  useEffect(() => {
+    if (!activeItemUrl || !activeItemType) return;
+    onActiveIndexChangeRef.current?.(safeIndex, {
+      url: activeItemUrl,
+      type: activeItemType,
+    });
+    onActiveVideoElementRef.current?.(
+      activeItemType === "video"
+        ? videoElsByIndexRef.current[safeIndex] || null
+        : null,
+    );
+  }, [safeIndex, activeItemUrl, activeItemType]);
+
+  useEffect(() => {
+    if (!activeItemUrl || !activeItemType) return;
+    const cached = dimsByIndexRef.current[safeIndex];
+    if (cached && cached.width > 0 && cached.height > 0) {
+      onActiveMediaDimensionsRef.current?.(cached);
+      return;
+    }
+    if (activeItemType !== "video" && typeof window !== "undefined") {
+      let cancelled = false;
+      const probe = new window.Image();
+      probe.onload = () => {
+        if (cancelled || probe.naturalWidth <= 0 || probe.naturalHeight <= 0) {
+          return;
+        }
+        const dims = { width: probe.naturalWidth, height: probe.naturalHeight };
+        dimsByIndexRef.current[safeIndex] = dims;
+        onActiveMediaDimensionsRef.current?.(dims);
+      };
+      probe.src = activeItemUrl;
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [safeIndex, activeItemUrl, activeItemType]);
+
+  if (items.length === 0) return null;
+
+  const recordDimensions = (idx: number, width: number, height: number) => {
+    if (width <= 0 || height <= 0) return;
+    dimsByIndexRef.current[idx] = { width, height };
+    if (idx === safeIndex) {
+      onActiveMediaDimensionsRef.current?.({ width, height });
+    }
+  };
+
+  const goPrev = (e?: React.SyntheticEvent) => {
+    e?.stopPropagation();
+    if (safeIndex > 0) {
+      setIndex(safeIndex - 1);
+    } else if (hasPrevBoundary && onPrevBoundary) {
+      onPrevBoundary();
+    }
+  };
+
+  const goNext = (e?: React.SyntheticEvent) => {
+    e?.stopPropagation();
+    if (safeIndex < items.length - 1) {
+      setIndex(safeIndex + 1);
+    } else if (hasNextBoundary && onNextBoundary) {
+      onNextBoundary();
+    }
+  };
+
+  const stopNavEvent = (e: React.SyntheticEvent) => {
+    e.stopPropagation();
+  };
+
+  // Mouse & touch pointer drag-to-slide with elastic edge resistance
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canDrag) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    // Do not hijack clicks on interactive controls (arrows, dots, video scrub/mute)
+    if ((e.target as HTMLElement).closest("button, input, a")) return;
+
+    pointerStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      lockedAxis: null,
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const st = pointerStateRef.current;
+    if (!st || st.pointerId !== e.pointerId) return;
+
+    const dx = e.clientX - st.startX;
+    const dy = e.clientY - st.startY;
+
+    if (!st.lockedAxis) {
+      if (Math.hypot(dx, dy) < 6) return;
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        st.lockedAxis = "x";
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore if capture not available
+        }
+        setIsDragging(true);
+      } else {
+        st.lockedAxis = "y";
+        return;
+      }
+    }
+
+    if (st.lockedAxis !== "x") return;
+
+    // Gentle rubber-band resistance only at hard boundaries (no prev/next post fallback)
+    let nextOffset = dx;
+    if (
+      (safeIndex === 0 && dx > 0 && !(hasPrevBoundary && onPrevBoundary)) ||
+      (safeIndex === items.length - 1 &&
+        dx < 0 &&
+        !(hasNextBoundary && onNextBoundary))
+    ) {
+      nextOffset = dx * 0.28;
+    }
+    setDragOffsetPx(nextOffset);
+  };
+
+  const finishPointerDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const st = pointerStateRef.current;
+    if (!st || st.pointerId !== e.pointerId) return;
+
+    if (st.lockedAxis === "x") {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore if already released
+      }
+      const dx = e.clientX - st.startX;
+      const viewportW = viewportRef.current?.clientWidth || 400;
+      const threshold = Math.min(84, viewportW * 0.14);
+
+      if (dx < -threshold) {
+        if (safeIndex < items.length - 1) {
+          setIndex(safeIndex + 1);
+        } else if (hasNextBoundary && onNextBoundary) {
+          onNextBoundary();
+        }
+      } else if (dx > threshold) {
+        if (safeIndex > 0) {
+          setIndex(safeIndex - 1);
+        } else if (hasPrevBoundary && onPrevBoundary) {
+          onPrevBoundary();
+        }
+      }
+    }
+
+    pointerStateRef.current = null;
+    setIsDragging(false);
+    setDragOffsetPx(0);
+  };
+
+  const renderDots = (placement: "overlay" | "below") => {
+    const { scales, viewportWidth, translateX } = getImageLyfeDotLayout(
+      safeIndex,
+      items.length,
+    );
+
+    return (
+      <div
+        className={`${styles.dots} ${
+          placement === "below" ? styles.dotsBelow : styles.dotsOverlay
+        }`}
+        role="tablist"
+        aria-label={`Ảnh ${safeIndex + 1} trên ${items.length}`}
+      >
+        <div
+          className={styles.dotsViewport}
+          style={{ width: `${viewportWidth}px` }}
+        >
+          <div
+            className={styles.dotsTrack}
+            style={{ transform: `translate3d(${translateX}px, 0, 0)` }}
+          >
+            {items.map((_, idx) => {
+              const scale = scales[idx] ?? 0;
+              const isActive = idx === safeIndex;
+              return (
+                <div key={idx} className={styles.dotSlot}>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    tabIndex={scale === 0 ? -1 : 0}
+                    className={`${styles.dot} ${
+                      placement === "below"
+                        ? isActive
+                          ? styles.dotBelowActive
+                          : styles.dotBelowIdle
+                        : isActive
+                          ? styles.dotOverlayActive
+                          : ""
+                    }`}
+                    style={{
+                      transform: `scale(${scale})`,
+                      opacity: scale === 0 ? 0 : 1,
+                      pointerEvents: scale === 0 ? "none" : "auto",
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIndex(idx);
+                    }}
+                    aria-label={`Ảnh ${idx + 1} trên ${items.length}`}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className={styles.carouselRoot}>
+      <div
+        ref={viewportRef}
+        className={`${styles.viewport} ${rounded ? styles.viewportRounded : ""} ${
+          canDrag ? styles.viewportDraggable : ""
+        } ${isDragging ? styles.viewportDragging : ""}`}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={finishPointerDrag}
+        onPointerCancel={finishPointerDrag}
+      >
+        <div
+          key={firstItemUrl}
+          className={`${styles.track} ${isDragging ? styles.trackDragging : ""}`}
+          style={{
+            transform: `translate3d(calc(-${safeIndex * 100}% + ${dragOffsetPx}px), 0, 0)`,
+          }}
+        >
+          {items.map((item, idx) => (
+            <div key={`${item.url}-${idx}`} className={styles.slide}>
+              {item.type === "video" ? (
+                <VideoPlayer
+                  ref={idx === 0 ? videoRef : undefined}
+                  src={item.url}
+                  initialTime={idx === 0 ? initialVideoTime : 0}
+                  autoPlay={autoPlayVideo && idx === safeIndex}
+                  preload={
+                    autoPlayVideo &&
+                    (idx === safeIndex || idx === safeIndex + 1)
+                      ? "auto"
+                      : "none"
+                  }
+                  loop
+                  playsInline
+                  objectFit={objectFit}
+                  showFullscreen={showFullscreen}
+                  isModalPlayer={isModalPlayer}
+                  onVideoElement={(el) => {
+                    videoElsByIndexRef.current[idx] = el;
+                    if (idx === safeIndex) {
+                      onActiveVideoElement?.(el);
+                    }
+                  }}
+                  onLoadedMetadata={(e) => {
+                    const v = e.currentTarget;
+                    recordDimensions(idx, v.videoWidth, v.videoHeight);
+                    if (idx === 0) onVideoLoadedMetadata?.(e);
+                  }}
+                />
+              ) : (
+                <Image
+                  src={item.url}
+                  alt={
+                    hasMultiple ? `${alt} (${idx + 1}/${items.length})` : alt
+                  }
+                  fill
+                  sizes="(max-width: 768px) 100vw, 820px"
+                  unoptimized={
+                    item.url.startsWith("data:") ||
+                    item.url.startsWith("blob:")
+                  }
+                  draggable={false}
+                  className={styles.slideImage}
+                  style={{ objectFit }}
+                  onLoad={(e) => {
+                    const img = e.currentTarget;
+                    recordDimensions(
+                      idx,
+                      img.naturalWidth,
+                      img.naturalHeight,
+                    );
+                    if (idx === 0) onImageLoad?.(e);
+                  }}
+                />
+              )}
+            </div>
+          ))}
+        </div>
+
+        {canPrev && (
+          <span
+            className={`${styles.navHitWrap} ${styles.navPrev}`}
+            onPointerDown={stopNavEvent}
+            onTouchStart={stopNavEvent}
+            onMouseDown={stopNavEvent}
+            onClick={goPrev}
+          >
+            <IgSlideArrow
+              direction="prev"
+              className={styles.navBtn}
+              onClick={goPrev}
+              ariaLabel={safeIndex > 0 ? "Ảnh trước" : "Bài viết trước"}
+            />
+          </span>
+        )}
+
+        {canNext && (
+          <span
+            className={`${styles.navHitWrap} ${styles.navNext}`}
+            onPointerDown={stopNavEvent}
+            onTouchStart={stopNavEvent}
+            onMouseDown={stopNavEvent}
+            onClick={goNext}
+          >
+            <IgSlideArrow
+              direction="next"
+              className={styles.navBtn}
+              onClick={goNext}
+              ariaLabel={
+                safeIndex < items.length - 1
+                  ? "Ảnh tiếp theo"
+                  : "Bài viết tiếp theo"
+              }
+            />
+          </span>
+        )}
+
+        {hasMultiple && dotsPlacement === "overlay" && renderDots("overlay")}
+      </div>
+
+      {hasMultiple && dotsPlacement === "below" && renderDots("below")}
+    </div>
+  );
+}

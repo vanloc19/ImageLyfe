@@ -6,7 +6,8 @@
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "check:types": "tsc --noEmit --pretty"
   },
   "dependencies": {
     "@n8tb1t/use-scroll-position": "^2.0.3",

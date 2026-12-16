@@ -1,4 +1,4 @@
-import { store } from '@/store';
+import { store } from './index';
 import { fetchMessages } from './messengerSlice';
 import { loadGroup, useGroupStore } from './groups';
 import { useRecentChatsStore } from './recentChatsStore';

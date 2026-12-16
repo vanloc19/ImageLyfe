@@ -1,5 +1,5 @@
+import './config/env.config.js';
 import express from 'express';
-import dotenv from 'dotenv';
 import http from 'http';
 import applyMiddlewares from './middlewares/cors.middleware.js';
 import connectDB from './config/db.config.js';
@@ -11,8 +11,6 @@ import compression from './middlewares/compression.middleware.js';
 import helmet from './middlewares/helmet.middleware.js';
 import cache from './middlewares/cache.middleware.js';
 import { mediaMaskMiddleware } from './middlewares/mediaMask.middleware.js';
-
-dotenv.config();
 
 const app = express();
 app.disable('x-powered-by');

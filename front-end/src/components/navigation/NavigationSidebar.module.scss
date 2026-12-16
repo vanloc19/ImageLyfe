@@ -1,0 +1,584 @@
+.sidebar {
+  width: 240px;
+  box-sizing: border-box;
+  color: var(--ig-primary-text);
+  height: 100dvh;
+  padding: 16px 12px 20px 12px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--ig-separator);
+  background-color: var(--ig-primary-background);
+  z-index: 900;
+  position: fixed;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  scrollbar-width: none;
+  transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  @media (max-width: 1264px) {
+    width: 72px;
+  }
+
+  @media (min-width: 769px) and (max-height: 560px) {
+    padding-top: 8px;
+    padding-bottom: 10px;
+  }
+
+  @media (min-width: 769px) and (max-height: 450px) {
+    padding-top: 4px;
+    padding-bottom: 6px;
+  }
+
+  @media (max-width: 768px) {
+    display: flex;
+    width: 100% !important;
+    height: calc(52px + var(--pwa-bottom-inset, 0px));
+    position: fixed;
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 950;
+    flex-direction: row;
+    align-items: stretch;
+    padding: 0 0 var(--pwa-bottom-inset, 0px) 0;
+    border-right: none;
+    border-top: 1px solid var(--ig-border-subtle);
+    background-color: var(--ig-primary-background, #0c1014);
+    overflow: hidden;
+    transition: transform 0.28s ease;
+    transform: translate3d(0, 0, 0);
+    -webkit-transform: translate3d(0, 0, 0);
+    will-change: transform;
+
+    &.mobileHidden {
+      transform: translate3d(0, 100%, 0);
+      -webkit-transform: translate3d(0, 100%, 0);
+      pointer-events: none;
+    }
+  }
+}
+
+.logo {
+  margin-top: 10px;
+  margin-bottom: 12px;
+  padding-left: 11px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-shrink: 0;
+
+  @media (min-width: 769px) and (max-height: 560px) {
+    margin-top: 4px;
+    margin-bottom: 10px;
+    height: 30px;
+  }
+
+  @media (min-width: 769px) and (max-height: 450px) {
+    margin-top: 2px;
+    margin-bottom: 6px;
+    height: 26px;
+  }
+
+  @media (max-width: 768px) {
+    display: none !important;
+  }
+}
+
+.logoLink {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  color: var(--ig-primary-text);
+  text-decoration: none;
+}
+
+.logoExpanded {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  height: 36px;
+
+  @media (max-width: 1264px) {
+    display: none;
+  }
+}
+
+.logoCollapsed {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+
+  @media (max-width: 1264px) {
+    display: inline-flex;
+  }
+}
+
+.wordmarkLogo {
+  span {
+    font-size: 2.05rem;
+  }
+
+  @media (min-width: 769px) and (max-height: 450px) {
+    span {
+      font-size: 1.6rem;
+    }
+  }
+}
+
+.miniLogo {
+  svg {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  @media (max-width: 768px) {
+    flex-direction: row;
+    flex: 1 1 100%;
+    height: 100%;
+    width: 100%;
+    justify-content: stretch;
+    align-items: stretch;
+    margin: 0;
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+  }
+}
+
+.navMainGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+  margin-bottom: auto;
+  width: 100%;
+
+  @media (min-width: 769px) and (max-height: 560px) {
+    gap: 2px;
+  }
+
+  @media (min-width: 769px) and (max-height: 450px) {
+    gap: 1px;
+  }
+
+  @media (max-width: 768px) {
+    flex-direction: row;
+    flex: 1 1 100%;
+    height: 100%;
+    width: 100%;
+    justify-content: stretch;
+    align-items: stretch;
+    margin: 0;
+    padding: 0;
+    gap: 0;
+  }
+}
+
+.navItem {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  gap: 16px;
+  padding: 11px 11px;
+  border-radius: 8px;
+  transition: background-color 0.15s ease;
+  font-size: 15px;
+  cursor: pointer;
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: inherit;
+  text-align: left;
+
+  &:hover {
+    background-color: var(--ig-hover-overlay);
+
+    @media (max-width: 768px) {
+      background-color: transparent;
+    }
+  }
+
+  @media (min-width: 769px) and (max-height: 560px) {
+    padding: 7px 11px;
+    gap: 12px;
+    font-size: 14px;
+  }
+
+  @media (min-width: 769px) and (max-height: 450px) {
+    padding: 5px 11px;
+    gap: 10px;
+    font-size: 13.5px;
+  }
+
+  @media (max-width: 768px) {
+    flex: 1 1 0%;
+    min-width: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 52px;
+    justify-content: center;
+    align-items: center;
+    padding: 0 !important;
+    border-radius: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.iconBox {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  transition: width 0.18s ease, height 0.18s ease;
+
+  svg {
+    transition: width 0.18s ease, height 0.18s ease;
+  }
+
+  @media (min-width: 769px) and (max-height: 560px) {
+    width: 23px;
+    height: 23px;
+
+    svg {
+      width: 22px;
+      height: 22px;
+    }
+  }
+
+  @media (min-width: 769px) and (max-height: 450px) {
+    width: 20px;
+    height: 20px;
+
+    svg {
+      width: 19px;
+      height: 19px;
+    }
+  }
+}
+
+.notificationDot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background-color: #ff3040;
+  border: 1.5px solid var(--ig-primary-background, #0c1014);
+  pointer-events: none;
+}
+
+.navLabel {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  @media (max-width: 1264px) {
+    display: none;
+  }
+}
+
+.active {
+  background-color: transparent;
+  font-weight: 700;
+
+  &:hover {
+    background-color: var(--ig-hover-overlay);
+
+    @media (max-width: 768px) {
+      background-color: transparent;
+    }
+  }
+}
+
+.avatar {
+  img {
+    border: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+    transition: border 0.15s ease, width 0.18s ease, height 0.18s ease;
+
+    @media (min-width: 769px) and (max-height: 560px) {
+      width: 23px !important;
+      height: 23px !important;
+    }
+
+    @media (min-width: 769px) and (max-height: 450px) {
+      width: 20px !important;
+      height: 20px !important;
+    }
+  }
+}
+
+.navItem.avatar.active img {
+  border: 2px solid var(--ig-primary-text);
+  padding: 1px;
+}
+
+.navItemContainer {
+  @media (max-width: 768px) {
+    flex: 1 1 0%;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+  }
+}
+
+.bottomItem {
+  margin-top: 0;
+  flex-shrink: 0;
+
+  @media (max-width: 768px) {
+    display: none !important;
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .item2,
+  .item6,
+  .item7,
+  .item8 {
+    display: none !important;
+  }
+}
+
+.sidebar.collapsed {
+  width: 72px;
+  overflow: visible;
+
+  .logoExpanded {
+    display: none;
+  }
+
+  .logoCollapsed {
+    display: inline-flex;
+  }
+
+  .navLabel {
+    display: none;
+  }
+
+  @media (max-width: 768px) {
+    height: calc(52px + var(--pwa-bottom-inset, 0px));
+    padding: 0 0 var(--pwa-bottom-inset, 0px) 0;
+
+    .navItem {
+      padding: 0 !important;
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .item1 {
+    order: 1;
+  }
+
+  .item3 {
+    order: 2;
+  }
+
+  .item4 {
+    order: 3;
+  }
+
+  .item5 {
+    order: 4;
+  }
+
+  .avatar {
+    order: 5;
+    img {
+      width: 26px;
+      height: 26px;
+    }
+  }
+}
+
+/* Large desktop & ultrawide scaling (identical padding/alignment expanded vs collapsed -> zero icon jump) */
+@media (min-width: 1680px) {
+  .sidebar {
+    width: 296px;
+    padding: 22px 16px 24px 16px;
+  }
+
+  .logo {
+    margin-top: 6px;
+    margin-bottom: 16px;
+    height: 44px;
+    padding-left: 12px;
+  }
+
+  .logoExpanded {
+    width: auto;
+    height: 44px;
+  }
+
+  .wordmarkLogo {
+    span {
+      font-size: 2.4rem;
+    }
+  }
+
+  .logoCollapsed {
+    width: 34px;
+    height: 34px;
+
+    svg {
+      width: 34px;
+      height: 34px;
+    }
+  }
+
+  .navMainGroup {
+    gap: 8px;
+  }
+
+  .navItem {
+    padding: 12px 12px;
+    gap: 20px;
+    font-size: 18px;
+    line-height: 24px;
+    border-radius: 12px;
+  }
+
+  .iconBox {
+    width: 32px;
+    height: 32px;
+
+    svg {
+      width: 29px;
+      height: 29px;
+    }
+  }
+
+  .avatar img,
+  .avatar > div {
+    width: 32px !important;
+    height: 32px !important;
+  }
+
+  .notificationDot {
+    width: 10px;
+    height: 10px;
+  }
+
+  .bottomItem {
+    padding-top: 12px;
+    border-top: 1px solid var(--ig-border-subtle);
+  }
+
+  .sidebar.collapsed {
+    width: 88px;
+  }
+}
+
+@media (min-width: 2400px) {
+  .sidebar {
+    width: 360px;
+    padding: clamp(16px, 2dvh, 32px) 18px clamp(16px, 2.2dvh, 32px) 18px;
+  }
+
+  .logo {
+    margin-top: 8px;
+    margin-bottom: 16px;
+    height: clamp(44px, 3.6dvh, 56px);
+    padding-left: 15px;
+  }
+
+  .logoExpanded {
+    width: auto;
+    height: clamp(44px, 3.6dvh, 56px);
+  }
+
+  .wordmarkLogo {
+    span {
+      font-size: 2.85rem;
+    }
+  }
+
+  .logoCollapsed {
+    width: 40px;
+    height: 40px;
+
+    svg {
+      width: 40px;
+      height: 40px;
+    }
+  }
+
+  .navMainGroup {
+    gap: 10px;
+  }
+
+  .navItem {
+    padding: clamp(10px, 1.3dvh, 15px) 15px;
+    gap: 24px;
+    font-size: 21px;
+    line-height: 28px;
+    border-radius: 14px;
+  }
+
+  .iconBox {
+    width: 38px;
+    height: 38px;
+
+    svg {
+      width: 35px;
+      height: 35px;
+    }
+  }
+
+  .avatar img,
+  .avatar > div {
+    width: 38px !important;
+    height: 38px !important;
+  }
+
+  .notificationDot {
+    width: 12px;
+    height: 12px;
+    border-width: 2px;
+  }
+
+  .bottomItem {
+    padding-top: 16px;
+    border-top: 1px solid var(--ig-border-subtle);
+  }
+
+  .sidebar.collapsed {
+    width: 104px;
+  }
+}

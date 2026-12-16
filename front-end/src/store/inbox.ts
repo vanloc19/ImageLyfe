@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { getInbox, type RecentChat } from '@/server/messenger';
+import { getInbox, type RecentChat } from '@/services/MessengerService';
 import { useRecentChatsStore } from './recentChatsStore';
 import { usePresenceStore } from './presenceStore';
 import { clearGroupCache, useGroupStore } from './groups';

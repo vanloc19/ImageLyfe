@@ -1,51 +1,18 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-
-const PRIVATE_PREFIXES = ["/messages", "/setting", "/call-modal"];
-
-function isAuthRoute(pathname: string): boolean {
-  return pathname === "/accounts" || pathname.startsWith("/accounts/");
-}
-
-function isPublicContentRoute(pathname: string): boolean {
-  if (
-    pathname === "/" ||
-    pathname === "/about" ||
-    pathname === "/privacy" ||
-    pathname === "/terms" ||
-    pathname === "/explore" ||
-    pathname.startsWith("/explore/") ||
-    pathname === "/reels" ||
-    pathname.startsWith("/reels/") ||
-    pathname === "/posts" ||
-    pathname.startsWith("/posts/") ||
-    pathname.startsWith("/post/") ||
-    pathname.startsWith("/story/")
-  ) {
-    return true;
-  }
-
-  // Single-segment public profile route (e.g. /vanloc19_6) — exclude private prefixes and root
-  if (
-    pathname !== "/" &&
-    !isAuthRoute(pathname) &&
-    !PRIVATE_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`)) &&
-    /^\/[^/]+$/.test(pathname)
-  ) {
-    return true;
-  }
-
-  return false;
-}
+import { isAuthRoute, isPublicContentRoute } from "@/utils/RouteConfig";
 
 export function middleware(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
 
   const signedOut = request.cookies.get("ig_signed_out")?.value === "1";
-  const hasRefreshCookie = !signedOut && Boolean(
-    request.cookies.get("ig_rt")?.value || request.cookies.get("token")?.value
-  );
-  const hasSessionHint = !signedOut && request.cookies.get("ig_session_hint")?.value === "1";
+  const hasRefreshCookie =
+    !signedOut &&
+    Boolean(
+      request.cookies.get("ig_rt")?.value || request.cookies.get("token")?.value,
+    );
+  const hasSessionHint =
+    !signedOut && request.cookies.get("ig_session_hint")?.value === "1";
   const hasAnySession = hasRefreshCookie || hasSessionHint;
 
   // Auth pages: if user already holds an active refresh cookie (and isn't forcing reauth),
@@ -73,7 +40,7 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Protected routes (`/`, `/messages`, `/setting`, `/call-modal`):
+  // Protected routes (`/messages`, `/setting`, `/call-modal`):
   // redirect unauthenticated visitors cleanly at the Edge before rendering any shell.
   if (!hasAnySession) {
     return NextResponse.redirect(new URL("/accounts/login", request.url));

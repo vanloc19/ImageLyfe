@@ -1,0 +1,61 @@
+import type { StoryMusicTrack } from "@/types/Story";
+import { apiFetch, getApiBaseUrl } from "@/utils/authSession";
+import { invalidateSWR } from "@/utils/fastCache";
+
+const getBaseUrl = () => `${getApiBaseUrl()}/story`;
+
+export const getStoryMusicList = async (): Promise<StoryMusicTrack[]> => {
+  try {
+    const response = await apiFetch(`${getBaseUrl()}/music`, {
+      method: "GET",
+    });
+    if (!response.ok) return [];
+    const data = await response.json();
+    return Array.isArray(data.music) ? data.music : [];
+  } catch {
+    return [];
+  }
+};
+
+export const createStoryApi = async (formData: FormData) => {
+  const response = await apiFetch(`${getBaseUrl()}/createStory`, {
+    method: "POST",
+    body: formData,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.message || "Không thể đăng tin, vui lòng thử lại");
+  }
+  invalidateSWR("stories:");
+  invalidateSWR("profile:");
+  return data;
+};
+
+export const getStoriesByUser = async (userIdOrUsername: string) => {
+  const response = await apiFetch(
+    `${getBaseUrl()}/getStoryId/${encodeURIComponent(userIdOrUsername)}`,
+    {
+      method: "GET",
+      headers: { "Content-Type": "application/json" },
+    }
+  );
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.message || "Không thể lấy stories của user");
+  }
+  const data = await response.json();
+  return data.stories;
+};
+
+export const markStoryViewedApi = async (storyId: string) => {
+  try {
+    const response = await apiFetch(`${getBaseUrl()}/view/${storyId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+    });
+    if (!response.ok) return null;
+    return await response.json();
+  } catch {
+    return null;
+  }
+};

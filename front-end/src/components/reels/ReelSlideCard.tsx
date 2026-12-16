@@ -1,0 +1,396 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import Image from "next/image";
+import VideoPlayer from "@/components/common/VideoPlayer";
+import AmbientGlow from "@/components/common/AmbientGlow";
+import { hasClientAuthSession } from "@/utils/authSession";
+import { prefetchProfileBundle } from "@/utils/profilePrefetch";
+import {
+  IgBookmarkIcon,
+  IgCommentIcon,
+  IgHeartIcon,
+  IgMoreIcon,
+  IgMusicNoteIcon,
+  IgRepostIcon,
+  IgShareIcon,
+  IgVerifiedIcon,
+} from "./ReelsIcons";
+import { formatReelCount, getReelVideoUrl } from "./ReelHelpers";
+import type { ReelPost } from "./ReelTypes";
+import styles from "./ReelsView.module.scss";
+
+export interface ReelSlideCardProps {
+  reel: ReelPost;
+  isActive: boolean;
+  preloadVideo?: boolean;
+  pausedByOverlay?: boolean;
+  isMobile: boolean;
+  isOwnPost: boolean;
+  isSaved: boolean;
+  isReposted: boolean;
+  isFollowing: boolean;
+  followPending: boolean;
+  onLike: (reel: ReelPost) => void;
+  onOpenComments: (reel: ReelPost) => void;
+  onRepost: (reel: ReelPost) => void;
+  onShare: (reel: ReelPost) => void;
+  onSave: (reel: ReelPost) => void;
+  onOpenMore: (reel: ReelPost) => void;
+  onFollow: (reel: ReelPost) => void;
+  onAuthorClick: (username: string) => void;
+}
+
+export function ReelSlideCard({
+  reel,
+  isActive,
+  preloadVideo = false,
+  pausedByOverlay = false,
+  isMobile,
+  isOwnPost,
+  isSaved,
+  isReposted,
+  isFollowing,
+  followPending,
+  onLike,
+  onOpenComments,
+  onRepost,
+  onShare,
+  onSave,
+  onOpenMore,
+  onFollow,
+  onAuthorClick,
+}: ReelSlideCardProps) {
+  const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
+  const [captionExpanded, setCaptionExpanded] = useState(false);
+  const [showHeartBurst, setShowHeartBurst] = useState(false);
+  const [isVideoPlaying, setIsVideoPlaying] = useState(false);
+  const [isVideoMuted, setIsVideoMuted] = useState(false);
+  const fallbackAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  const videoUrl = getReelVideoUrl(reel);
+  const caption = (reel.caption || "").trim();
+  const hasLongCaption = caption.length > 72 || caption.includes("\n");
+  const avatarSrc = reel.author?.profilePicture || "";
+  const username = reel.author?.username || "imagelyfe";
+  const fallbackTrack = reel.fallbackAudio?.url ? reel.fallbackAudio : null;
+
+  // Lightweight synced fallback audio ONLY for silent stock videos without native audio
+  useEffect(() => {
+    const audio = fallbackAudioRef.current;
+    if (!audio || !fallbackTrack) return;
+
+    audio.muted = isVideoMuted;
+    audio.volume = 0.72;
+
+    if (isActive && !pausedByOverlay && isVideoPlaying && !isVideoMuted) {
+      let retryBound = false;
+      const retryPlay = () => {
+        if (!audio.paused) return;
+        audio
+          .play()
+          .then(() => {
+            window.removeEventListener("touchend", retryPlay, true);
+            window.removeEventListener("click", retryPlay, true);
+            retryBound = false;
+          })
+          .catch(() => {});
+      };
+      audio.play().catch(() => {
+        if (!retryBound) {
+          retryBound = true;
+          window.addEventListener("touchend", retryPlay, {
+            capture: true,
+            passive: true,
+          });
+          window.addEventListener("click", retryPlay, {
+            capture: true,
+            passive: true,
+          });
+        }
+      });
+      return () => {
+        if (retryBound) {
+          window.removeEventListener("touchend", retryPlay, true);
+          window.removeEventListener("click", retryPlay, true);
+        }
+      };
+    } else {
+      audio.pause();
+      if (!isActive) {
+        try {
+          audio.currentTime = 0;
+        } catch {
+          // Ignore seek errors before metadata loads
+        }
+      }
+    }
+  }, [fallbackTrack, isActive, pausedByOverlay, isVideoPlaying, isVideoMuted]);
+
+  const handleDoubleClick = () => {
+    if (!hasClientAuthSession()) {
+      onLike(reel);
+      return;
+    }
+    setShowHeartBurst(false);
+    requestAnimationFrame(() => setShowHeartBurst(true));
+    if (!reel.isLike) {
+      onLike(reel);
+    }
+  };
+
+  const renderAuthorAndCaption = (variant: "desktop" | "mobile") => (
+    <>
+      <div className={styles.authorRow}>
+        <button
+          type="button"
+          className={styles.avatarBtn}
+          onPointerEnter={() => prefetchProfileBundle(username)}
+          onTouchStart={() => prefetchProfileBundle(username)}
+          onClick={() => onAuthorClick(username)}
+          aria-label={`Xem trang cá nhân ${username}`}
+        >
+          {avatarSrc ? (
+            <Image
+              src={avatarSrc}
+              alt={username}
+              width={32}
+              height={32}
+              unoptimized={
+                avatarSrc.startsWith("data:") || avatarSrc.startsWith("blob:")
+              }
+              className={styles.avatarImg}
+            />
+          ) : null}
+        </button>
+
+        <button
+          type="button"
+          className={styles.usernameBtn}
+          onPointerEnter={() => prefetchProfileBundle(username)}
+          onTouchStart={() => prefetchProfileBundle(username)}
+          onClick={() => onAuthorClick(username)}
+        >
+          <span>{username}</span>
+          {reel.author?.checkMark && <IgVerifiedIcon size={14} />}
+        </button>
+
+        {!isOwnPost && (
+          <button
+            type="button"
+            disabled={followPending}
+            className={
+              variant === "mobile"
+                ? styles.mobileFollowPill
+                : `${styles.followTextBtn} ${isFollowing ? styles.followingTextBtn : ""}`
+            }
+            onClick={() => onFollow(reel)}
+          >
+            {isFollowing ? "Đang theo dõi" : "Theo dõi"}
+          </button>
+        )}
+      </div>
+
+      {caption && (
+        <div className={styles.captionWrap}>
+          <div
+            className={
+              !captionExpanded && hasLongCaption
+                ? styles.captionClamped
+                : undefined
+            }
+          >
+            {caption}
+          </div>
+          {hasLongCaption && (
+            <button
+              type="button"
+              className={styles.captionToggleBtn}
+              onClick={() => setCaptionExpanded((prev) => !prev)}
+            >
+              {captionExpanded ? "Ẩn bớt" : "Xem thêm"}
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className={styles.audioRow}>
+        <IgMusicNoteIcon size={12} />
+        <span>
+          {fallbackTrack
+            ? `${fallbackTrack.title} · ${fallbackTrack.author}`
+            : `Âm thanh gốc · ${username}`}
+        </span>
+      </div>
+    </>
+  );
+
+  return (
+    <div className={styles.reelStage} data-reel-id={reel._id}>
+      <div className={styles.desktopMetaCol}>
+        {renderAuthorAndCaption("desktop")}
+      </div>
+
+      <div className={styles.videoCard}>
+        {!isMobile && (
+          <AmbientGlow
+            src={videoUrl}
+            type="video"
+            videoElement={videoEl}
+            variant="reels"
+            active={isActive}
+          />
+        )}
+        <div className={styles.videoFrame} onDoubleClick={handleDoubleClick}>
+          <div className={styles.videoInner}>
+            <VideoPlayer
+              src={videoUrl}
+              posterUrl={reel.posterUrl}
+              autoPlay={isActive}
+              preload={isActive || preloadVideo ? "auto" : "none"}
+              loop
+              playsInline
+              useSharedPool
+              objectFit="cover"
+              showProgressBar={false}
+              containerStyle={
+                isMobile
+                  ? {
+                      width: "100%",
+                      height: "100%",
+                      minHeight: "100%",
+                      borderRadius: 0,
+                    }
+                  : undefined
+              }
+              style={
+                isMobile
+                  ? {
+                      width: "100%",
+                      height: "100%",
+                      minHeight: "100%",
+                      objectFit: "cover",
+                      borderRadius: 0,
+                    }
+                  : undefined
+              }
+              onVideoElement={setVideoEl}
+              onPlay={() => setIsVideoPlaying(true)}
+              onPause={() => setIsVideoPlaying(false)}
+              onMuteChange={setIsVideoMuted}
+            />
+            {fallbackTrack && (
+              <audio
+                ref={fallbackAudioRef}
+                src={fallbackTrack.url}
+                loop
+                preload={isActive ? "auto" : "none"}
+                aria-hidden="true"
+              />
+            )}
+          </div>
+
+          {showHeartBurst && (
+            <div
+              className={styles.doubleTapHeart}
+              onAnimationEnd={() => setShowHeartBurst(false)}
+            >
+              <IgHeartIcon filled size={86} />
+            </div>
+          )}
+
+          <div className={styles.mobileMetaOverlay}>
+            {renderAuthorAndCaption("mobile")}
+          </div>
+        </div>
+      </div>
+
+      <div className={styles.actionRail} aria-label="Tương tác thước phim">
+        <button
+          type="button"
+          className={styles.actionBtn}
+          onClick={() => onLike(reel)}
+          aria-label={reel.isLike ? "Bỏ thích" : "Thích"}
+          aria-pressed={Boolean(reel.isLike)}
+        >
+          <IgHeartIcon filled={Boolean(reel.isLike)} size={24} />
+          <span className={styles.actionCount}>
+            {reel.totalLikes > 0
+              ? formatReelCount(reel.totalLikes)
+              : "Lượt thích"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={styles.actionBtn}
+          onClick={() => onOpenComments(reel)}
+          aria-label="Bình luận"
+        >
+          <IgCommentIcon size={24} />
+          <span className={styles.actionCount}>
+            {formatReelCount(reel.totalComments || 0)}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={`${styles.actionBtn} ${styles.desktopOnlyAction}`}
+          onClick={() => onRepost(reel)}
+          aria-label={isReposted ? "Hủy đăng lại" : "Đăng lại"}
+          aria-pressed={isReposted}
+        >
+          <IgRepostIcon active={isReposted} size={24} />
+          <span className={styles.actionCount}>{isReposted ? 1 : 0}</span>
+        </button>
+
+        <button
+          type="button"
+          className={`${styles.actionBtn} ${styles.desktopOnlyAction}`}
+          onClick={() => onShare(reel)}
+          aria-label="Chia sẻ"
+        >
+          <IgShareIcon size={24} />
+        </button>
+
+        <button
+          type="button"
+          className={styles.actionBtn}
+          onClick={() => onSave(reel)}
+          aria-label={isSaved ? "Bỏ lưu" : "Lưu"}
+          aria-pressed={isSaved}
+        >
+          <IgBookmarkIcon filled={isSaved} size={24} />
+        </button>
+
+        <button
+          type="button"
+          className={styles.actionBtn}
+          onClick={() => onOpenMore(reel)}
+          aria-label="Tùy chọn khác"
+        >
+          <IgMoreIcon size={24} />
+        </button>
+
+        <button
+          type="button"
+          className={styles.audioSquareBtn}
+          onClick={() => onAuthorClick(username)}
+          aria-label={`Âm thanh gốc của ${username}`}
+        >
+          {avatarSrc ? (
+            <Image
+              src={avatarSrc}
+              alt={username}
+              width={28}
+              height={28}
+              unoptimized={
+                avatarSrc.startsWith("data:") || avatarSrc.startsWith("blob:")
+              }
+            />
+          ) : null}
+        </button>
+      </div>
+    </div>
+  );
+}

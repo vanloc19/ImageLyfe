@@ -3,9 +3,9 @@ import {
   getAvailableUsers,
   getMessagesWithPagination,
   getUserStatus,
-} from "@/server/messenger";
-import { Message, User } from "@/types/user.type";
-import { MessengerState } from "@/types/messenger.types";
+} from "@/services/MessengerService";
+import { Message, User } from "@/types/User";
+import { MessengerState } from "@/types/Messenger";
 import { createRef } from "react";
 
 const PAGE_SIZE = 50;

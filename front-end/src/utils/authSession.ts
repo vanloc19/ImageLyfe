@@ -1,6 +1,6 @@
 "use client";
 
-import type { User } from "@/types/user.type";
+import type { User } from "@/types/User";
 
 // In-memory-only Access Token & Session Store (Facebook / OAuth2 BFF pattern):
 // - Access Token (1h) lives ONLY in RAM — never written to localStorage/sessionStorage.

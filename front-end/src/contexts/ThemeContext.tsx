@@ -13,7 +13,7 @@ import {
   THEME_STORAGE_KEY,
   type ResolvedTheme,
   type ThemePreference,
-} from "@/lib/theme";
+} from "@/libs/Theme";
 
 export { THEME_STORAGE_KEY, type ResolvedTheme, type ThemePreference };
 

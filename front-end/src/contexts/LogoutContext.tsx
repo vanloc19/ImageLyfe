@@ -1,8 +1,8 @@
 "use client";
 
 import React, { createContext, useRef, useState } from "react";
-import { logout } from "@/server/auth";
-import { socketService } from "@/server/socket";
+import { logout } from "@/services/AuthService";
+import { socketService } from "@/libs/SocketClient";
 import { resetInbox } from '@/store/inbox';
 import { store } from '@/store';
 import { resetMessagesState } from '@/store/messengerSlice';

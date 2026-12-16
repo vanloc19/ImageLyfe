@@ -7,8 +7,8 @@ import React, {
   useCallback,
   ReactNode,
 } from "react";
-import { getUser } from "@/server/user";
-import { GetUserResponse, User } from "@/types/user.type";
+import { getUser } from "@/services/UserService";
+import { GetUserResponse, User } from "@/types/User";
 import {
   getSessionUser,
   getSessionUsername,

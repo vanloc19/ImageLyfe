@@ -1,9 +1,9 @@
 // Unified Profile & App-Boot prefetcher for near-0ms navigation across Profile, Reels, and Stories.
 
-import { getUser } from "@/server/user";
-import { getUserPosts, getReels } from "@/server/posts";
-import { getUserHighlights, type Highlight } from "@/server/highlights";
-import type { GetUserResponse, User } from "@/types/user.type";
+import { getUser } from "@/services/UserService";
+import { getUserPosts, getReels } from "@/services/PostService";
+import { getUserHighlights, type Highlight } from "@/services/HighlightService";
+import type { GetUserResponse, User } from "@/types/User";
 import {
   getSessionUserId,
   getSessionUsername,

@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl } from "@/libs/Seo";
 
 export default function robots(): MetadataRoute.Robots {
   const siteUrl = getSiteUrl();

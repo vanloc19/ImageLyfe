@@ -8,7 +8,7 @@ import React, {
   useState,
   useEffect,
 } from "react";
-import { socketService } from "@/server/socket";
+import { socketService } from "@/libs/SocketClient";
 
 interface CallContextProps {
   inCall: boolean;

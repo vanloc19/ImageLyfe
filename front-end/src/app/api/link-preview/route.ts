@@ -22,9 +22,11 @@ interface CacheEntry {
 }
 
 const previewCache = new Map<string, CacheEntry>();
-const MAX_CACHE_ENTRIES = 250;
-const SUCCESS_TTL_MS = 30 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 500;
+const SUCCESS_TTL_MS = 6 * 60 * 60 * 1000;
 const FALLBACK_TTL_MS = 5 * 60 * 1000;
+const SUCCESS_CACHE_CONTROL =
+  "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400";
 const MAX_HTML_BYTES = 180 * 1024;
 const MAX_REDIRECTS = 3;
 
@@ -355,7 +357,7 @@ export async function GET(request: NextRequest) {
   const cached = previewCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return NextResponse.json(cached.data, {
-      headers: { "Cache-Control": "public, max-age=3600" },
+      headers: { "Cache-Control": SUCCESS_CACHE_CONTROL },
     });
   }
 
@@ -401,7 +403,7 @@ export async function GET(request: NextRequest) {
     const result: LinkPreviewData = { ok: true, ...meta };
     setCache(cacheKey, result, SUCCESS_TTL_MS);
     return NextResponse.json(result, {
-      headers: { "Cache-Control": "public, max-age=3600" },
+      headers: { "Cache-Control": SUCCESS_CACHE_CONTROL },
     });
   } catch {
     setCache(cacheKey, fallbackData, FALLBACK_TTL_MS);

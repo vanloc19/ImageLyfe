@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { RecentChat } from "@/server/messenger";
+import { RecentChat } from "@/services/MessengerService";
 
 interface RecentChatsState {
   recentChats: RecentChat[];

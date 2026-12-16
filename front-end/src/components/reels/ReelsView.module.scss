@@ -1,0 +1,991 @@
+.reelsPage {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  background-color: var(--ig-primary-background);
+  color: var(--ig-primary-text);
+  overflow: hidden;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
+    sans-serif;
+}
+
+.reelsScroller {
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  touch-action: pan-y pinch-zoom;
+  overscroll-behavior-x: none;
+  scroll-snap-type: y mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.reelSlide {
+  width: 100%;
+  height: 100dvh;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 24px;
+  box-sizing: border-box;
+  position: relative;
+}
+
+/* Official ImageLyfeDesktop 3-column stage:
+   Slightly left-weighted grid (0.86fr | auto | 1.14fr) matches official ImageLyfeReels
+   and leaves generous space on the right for the wider Comments popover */
+.reelStage {
+  --reel-card-h: min(calc(100dvh - 36px), 960px);
+  display: grid;
+  grid-template-columns: minmax(240px, 0.86fr) auto minmax(0, 1.14fr);
+  align-items: end;
+  width: 100%;
+  height: var(--reel-card-h);
+  max-width: 100%;
+  position: relative;
+
+  @media (min-width: 1920px) {
+    --reel-card-h: min(calc(100dvh - 36px), 1080px);
+  }
+
+  @media (min-width: 2400px) {
+    --reel-card-h: min(calc(100dvh - 44px), 1360px);
+  }
+}
+
+/* Left metadata column on Desktop */
+.desktopMetaCol {
+  justify-self: end;
+  width: min(260px, 100%);
+  padding: 0 22px 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  z-index: 2;
+
+  @media (min-width: 1920px) {
+    width: min(300px, 100%);
+    padding: 0 26px 20px 0;
+  }
+
+  @media (min-width: 2400px) {
+    width: min(350px, 100%);
+    padding: 0 32px 24px 0;
+  }
+}
+
+.authorRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.avatarBtn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 0;
+  padding: 0;
+  background: var(--ig-secondary-background);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.avatarImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.usernameBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--ig-primary-text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+  cursor: pointer;
+  min-width: 0;
+  max-width: 145px;
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &:hover span {
+    text-decoration: underline;
+  }
+}
+
+.followTextBtn {
+  background: transparent;
+  border: 0;
+  padding: 0 4px;
+  color: var(--ig-borderless-button-text);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 140ms ease;
+
+  &:hover {
+    color: var(--ig-borderless-button-text-hover);
+  }
+}
+
+.followingTextBtn {
+  color: var(--ig-secondary-text);
+
+  &:hover {
+    color: var(--ig-primary-text);
+  }
+}
+
+.captionWrap {
+  font-size: 14px;
+  line-height: 19px;
+  color: var(--ig-primary-text);
+  word-break: break-word;
+}
+
+.captionClamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.captionToggleBtn {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin-top: 2px;
+  color: var(--ig-secondary-text);
+  font-size: 13px;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ig-primary-text);
+  }
+}
+
+.audioRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ig-secondary-text);
+  font-size: 12px;
+  line-height: 16px;
+  max-width: 100%;
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* Center 9:16 rounded video card (explicit width + height so CSS Grid never inflates width) */
+.videoCard {
+  position: relative;
+  height: var(--reel-card-h);
+  width: min(calc(var(--reel-card-h) * 9 / 16), 540px, calc(100vw - 380px));
+  flex-shrink: 0;
+}
+
+.videoFrame {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #000000;
+  box-shadow: 0 10px 38px rgba(0, 0, 0, 0.52);
+
+  :global(html[data-theme="light"]) & {
+    box-shadow:
+      0 18px 48px -8px rgba(15, 23, 42, 0.28),
+      0 4px 16px rgba(15, 23, 42, 0.12);
+  }
+}
+
+.videoInner {
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+/* Heart burst on double click */
+.doubleTapHeart {
+  position: absolute;
+  inset: 0;
+  z-index: 14;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  animation: heartPop 720ms cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
+}
+
+@keyframes heartPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  28% {
+    opacity: 0.96;
+    transform: scale(1.18);
+  }
+  58% {
+    opacity: 0.92;
+    transform: scale(0.98);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+
+/* Right action rail (outside card on Desktop, overlaid bottom-right on Mobile) */
+.actionRail {
+  justify-self: start;
+  width: 58px;
+  padding: 0 0 6px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  flex-shrink: 0;
+  z-index: 4;
+}
+
+.actionBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--ig-primary-text);
+  cursor: pointer;
+  transition:
+    transform 120ms ease,
+    opacity 140ms ease;
+
+  &:hover {
+    opacity: 0.78;
+  }
+
+  &:active {
+    transform: scale(0.88);
+  }
+}
+
+.actionCount {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 15px;
+  color: var(--ig-primary-text);
+  white-space: nowrap;
+}
+
+.desktopOnlyAction {
+  display: flex;
+}
+
+.audioSquareBtn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1.5px solid var(--ig-border-light);
+  padding: 0;
+  background: var(--ig-secondary-background);
+  cursor: pointer;
+  margin-top: 4px;
+  transition: transform 140ms ease;
+
+  &:hover {
+    transform: scale(1.06);
+  }
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+}
+
+/* Floating Desktop Up / Down navigation buttons on far right */
+.desktopNavBtns {
+  position: fixed;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.navCircleBtn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--ig-hover-overlay);
+  color: var(--ig-primary-text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    opacity 150ms ease,
+    transform 120ms ease;
+
+  &:hover:not(:disabled) {
+    background: var(--ig-secondary-button-hover);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.92);
+  }
+
+  &:disabled {
+    opacity: 0.28;
+    cursor: default;
+  }
+}
+
+/* Mobile-only bottom-left overlay (hidden on Desktop) */
+.mobileMetaOverlay {
+  display: none;
+}
+
+/* Compact ImageLyfeComments Popover (Desktop non-blocking beside actionRail / Mobile bottom sheet) */
+.commentsBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  background: transparent;
+  pointer-events: none;
+}
+
+.commentsPanel {
+  position: fixed;
+  top: 50%;
+  right: 68px;
+  transform: translateY(-50%);
+  width: 368px;
+  max-width: calc(100vw - 32px);
+  height: min(464px, calc(100dvh - 140px));
+  background: var(--ig-elevated-background);
+  border: 1px solid var(--ig-border-subtle);
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.56);
+  pointer-events: auto;
+
+  :global(html[data-theme="light"]) & {
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.16);
+  }
+}
+
+.commentsHeader {
+  height: 48px;
+  padding: 6px 16px 2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.commentsTitle {
+  margin: 0;
+  flex: 1;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ig-primary-text);
+}
+
+.commentsHeaderSpacer {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+.commentsCloseBtn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: var(--ig-primary-text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+
+  &:hover {
+    background: var(--ig-hover-overlay);
+  }
+}
+
+.commentsBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.commentsReplyBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  background-color: #2b2d33;
+  border-top: 1px solid #2e2f34;
+  border-bottom: 1px solid #2e2f34;
+  font-size: 12px;
+  color: var(--ig-secondary-text);
+  flex-shrink: 0;
+
+  :global(html[data-theme="light"]) & {
+    background-color: #f5f5f5;
+    border-top-color: #dbdbdb;
+    border-bottom-color: #dbdbdb;
+  }
+
+  strong {
+    color: var(--ig-primary-text);
+    font-weight: 600;
+  }
+
+  button {
+    background: transparent;
+    border: 0;
+    color: var(--ig-secondary-text);
+    cursor: pointer;
+    padding: 2px;
+    display: grid;
+    place-items: center;
+
+    &:hover {
+      color: var(--ig-primary-text);
+    }
+  }
+}
+
+.commentsInputWrap {
+  padding: 10px 14px 14px;
+  background: var(--ig-elevated-background);
+  flex-shrink: 0;
+}
+
+.commentsPillRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 4px 10px 4px 6px;
+  border: 1px solid #3c424b;
+  border-radius: 22px;
+  background: #1b1e23;
+  transition: border-color 140ms ease;
+
+  &:focus-within {
+    border-color: #6b7280;
+  }
+
+  :global(html[data-theme="light"]) & {
+    background: #efefef;
+    border-color: #dbdbdb;
+
+    &:focus-within {
+      border-color: #a8a8a8;
+    }
+  }
+}
+
+.commentsUserAvatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  margin-bottom: 1px;
+}
+
+.commentsUserAvatarFallback {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--ig-secondary-button-hover);
+  flex-shrink: 0;
+  margin-bottom: 1px;
+}
+
+.commentsInputInner {
+  flex: 1;
+  min-width: 0;
+
+  :global(form) {
+    border: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    min-height: 30px !important;
+  }
+}
+
+/* Toast notification */
+.toast {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1200;
+  background: var(--ig-toast-background);
+  border: 1px solid var(--ig-elevated-separator);
+  color: #f5f5f5;
+  padding: 10px 18px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+/* Empty state */
+.centerState {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  text-align: center;
+  padding: 24px;
+  color: var(--ig-secondary-text);
+}
+
+/* Medium laptop tweak so 368px comment popover stays clear of right arrows */
+@media (max-width: 1380px) and (min-width: 769px) {
+  .reelStage {
+    grid-template-columns: minmax(210px, 0.78fr) auto minmax(0, 1.22fr);
+  }
+}
+
+/* Tablet tweak */
+@media (max-width: 1120px) and (min-width: 769px) {
+  .desktopMetaCol {
+    width: 210px;
+    padding-right: 14px;
+  }
+
+  .videoCard {
+    max-width: calc(100vw - 360px);
+  }
+}
+
+/* Mobile TikTok-style Full-Bleed Layout */
+@media (max-width: 768px) {
+  /* Keep scroller and slides fixed at 100dvh forever so scroll-snap offsetTop NEVER shifts during swipe;
+     only shrink/expand .reelStage inside each slide to match mobile SiderBar visibility seamlessly. */
+  .reelsPage {
+    --reel-h: calc(100dvh - 52px - var(--pwa-bottom-inset, 0px));
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    min-height: 100dvh;
+    padding: 0;
+    margin: 0;
+    background-color: #000000;
+    overflow: hidden;
+    touch-action: pan-y;
+    overscroll-behavior: none;
+  }
+
+  .reelsPage.mobileNavHidden {
+    --reel-h: 100dvh;
+  }
+
+  .reelsScroller {
+    width: 100%;
+    height: 100dvh;
+    min-height: 100dvh;
+    padding: 0;
+    margin: 0;
+    scroll-behavior: auto;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+  }
+
+  .reelSlide {
+    width: 100%;
+    height: 100dvh;
+    min-height: 100dvh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
+  }
+
+  .reelStage {
+    width: 100%;
+    height: var(--reel-h);
+    min-height: var(--reel-h);
+    display: block;
+    position: relative;
+    overflow: hidden;
+    transition:
+      height 0.28s ease,
+      min-height 0.28s ease;
+  }
+
+  .desktopMetaCol,
+  .desktopNavBtns,
+  .desktopOnlyAction {
+    display: none !important;
+  }
+
+  .videoCard {
+    width: 100%;
+    height: 100%;
+    min-height: 100%;
+    max-width: none;
+    max-height: none;
+    aspect-ratio: auto;
+    overflow: hidden;
+  }
+
+  .videoFrame {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 100%;
+    border-radius: 0;
+    box-shadow: none;
+
+    /* Move VideoPlayer's mute button to top-right on mobile so it never collides with TikTok action rail */
+    :global(button[aria-label*="âm thanh"]) {
+      top: 14px !important;
+      right: 14px !important;
+      bottom: auto !important;
+    }
+  }
+
+  .videoInner {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 100%;
+
+    /* Target direct wrapper & media without relying on hashed CSS module class names in production */
+    > div {
+      position: absolute !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      min-height: 100% !important;
+      max-height: none !important;
+      border-radius: 0 !important;
+    }
+
+    video,
+    img {
+      position: absolute !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      min-height: 100% !important;
+      max-height: none !important;
+      object-fit: cover !important;
+      border-radius: 0 !important;
+    }
+  }
+
+  .mobileMetaOverlay {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 6;
+    padding: 48px 76px 18px 14px;
+    background: linear-gradient(
+      to top,
+      rgba(0, 0, 0, 0.78) 0%,
+      rgba(0, 0, 0, 0.36) 62%,
+      transparent 100%
+    );
+    color: #f5f5f5;
+    pointer-events: none;
+
+    .usernameBtn,
+    .captionWrap,
+    .audioRow,
+    .captionToggleBtn,
+    .followingTextBtn {
+      color: #f5f5f5;
+    }
+
+    button,
+    a {
+      pointer-events: auto;
+    }
+  }
+
+  .mobileFollowPill {
+    padding: 3px 10px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    background: transparent;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .actionRail {
+    position: absolute;
+    right: 10px;
+    bottom: 18px;
+    width: 52px;
+    padding: 0;
+    gap: 18px;
+    z-index: 12;
+  }
+
+  .reelsPage.mobileNavHidden {
+    .mobileMetaOverlay {
+      padding-bottom: calc(18px + var(--pwa-bottom-inset, 0px));
+    }
+
+    .actionRail {
+      bottom: calc(18px + var(--pwa-bottom-inset, 0px));
+    }
+
+    .toast {
+      bottom: calc(24px + var(--pwa-bottom-inset, 0px));
+    }
+  }
+
+  .actionBtn {
+    filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.55));
+    color: #f5f5f5;
+  }
+
+  .actionCount {
+    color: #f5f5f5;
+  }
+
+  .commentsBackdrop {
+    padding: 0;
+    background: rgba(0, 0, 0, 0.72);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    pointer-events: auto;
+  }
+
+  .commentsPanel {
+    position: relative;
+    top: auto;
+    left: auto !important;
+    right: auto !important;
+    transform: none;
+    width: 100%;
+    max-width: 100%;
+    height: 72dvh;
+    border-radius: 16px 16px 0 0;
+    border-bottom: 0;
+  }
+
+  .toast {
+    bottom: 76px;
+  }
+}
+
+/* Large desktop & 2K/4K Reels scaling (<= 1919px untouched) */
+@media (min-width: 1920px) {
+  .videoCard {
+    width: min(calc(var(--reel-card-h) * 9 / 16), 608px, calc(100vw - 440px));
+  }
+
+  .avatarBtn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .usernameBtn {
+    font-size: 16px;
+    line-height: 20px;
+    max-width: 180px;
+  }
+
+  .followTextBtn {
+    font-size: 16px;
+  }
+
+  .captionWrap {
+    font-size: 15.5px;
+    line-height: 22px;
+  }
+
+  .captionToggleBtn {
+    font-size: 14.5px;
+  }
+
+  .audioRow {
+    font-size: 13.5px;
+    line-height: 18px;
+  }
+
+  .actionRail {
+    width: 68px;
+    padding: 0 0 8px 18px;
+    gap: 22px;
+  }
+
+  .actionBtn svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  .actionCount {
+    font-size: 13.5px;
+    line-height: 17px;
+  }
+
+  .audioSquareBtn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .desktopNavBtns {
+    right: 22px;
+    gap: 14px;
+  }
+
+  .navCircleBtn {
+    width: 46px;
+    height: 46px;
+  }
+
+  .commentsPanel {
+    width: 420px;
+    height: min(540px, calc(100dvh - 140px));
+  }
+
+  .commentsTitle {
+    font-size: 17px;
+  }
+}
+
+@media (min-width: 2400px) {
+  .videoCard {
+    width: min(calc(var(--reel-card-h) * 9 / 16), 765px, calc(100vw - 520px));
+  }
+
+  .avatarBtn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .usernameBtn {
+    font-size: 18px;
+    line-height: 23px;
+    max-width: 220px;
+  }
+
+  .followTextBtn {
+    font-size: 17.5px;
+  }
+
+  .captionWrap {
+    font-size: 17px;
+    line-height: 24px;
+  }
+
+  .captionToggleBtn {
+    font-size: 16px;
+  }
+
+  .audioRow {
+    font-size: 15px;
+    line-height: 20px;
+  }
+
+  .actionRail {
+    width: 78px;
+    padding: 0 0 10px 22px;
+    gap: 26px;
+  }
+
+  .actionBtn svg {
+    width: 32px;
+    height: 32px;
+  }
+
+  .actionCount {
+    font-size: 15px;
+    line-height: 19px;
+  }
+
+  .audioSquareBtn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .desktopNavBtns {
+    right: 28px;
+    gap: 16px;
+  }
+
+  .navCircleBtn {
+    width: 52px;
+    height: 52px;
+  }
+
+  .commentsPanel {
+    width: 468px;
+    height: min(620px, calc(100dvh - 160px));
+  }
+
+  .commentsTitle {
+    font-size: 19px;
+  }
+}

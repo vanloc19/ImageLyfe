@@ -7,9 +7,9 @@ import React, {
   ReactNode,
   useEffect,
 } from "react";
-import { Post } from "@/types/home.type";
-import { socketService } from "@/server/socket";
-import { useUser } from "@/app/hooks/useUser";
+import { Post } from "@/types/Home";
+import { socketService } from "@/libs/SocketClient";
+import { useUser } from "@/hooks/useUser";
 
 export const POST_CREATED_EVENT = "ig-post-created";
 
@@ -50,7 +50,7 @@ export function PostProvider({ children }: { children: ReactNode }) {
       return;
     }
     try {
-      const { getPostById } = await import("@/server/posts");
+      const { getPostById } = await import("@/services/PostService");
       const postData = await getPostById(postId);
       setSelectedPost(postData);
       setIsModalOpen(true);

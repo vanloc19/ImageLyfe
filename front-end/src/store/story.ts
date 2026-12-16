@@ -1,10 +1,10 @@
 // @/store/story.ts
 
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
-import { getStoryHome } from "@/server/home";
-import { getStoriesByUser } from "@/server/story";
-import { socketService } from "@/server/socket";
-import { initialState, Story, GroupedStory } from "@/types/story.type";
+import { getStoryHome } from "@/services/HomeService";
+import { getStoriesByUser } from "@/services/StoryService";
+import { socketService } from "@/libs/SocketClient";
+import { initialState, Story, GroupedStory } from "@/types/Story";
 
 // Thunk async để lấy stories từ API
 export const fetchStoryHome = createAsyncThunk(
@@ -195,7 +195,7 @@ export const storySlice = createSlice({
 export const { clearStories, markStorySlideViewed, setIsPlaying, setIsMuted, setCurrentUserStories, setStoryViewers } = storySlice.actions;
 
 // Lắng nghe realtime story:viewed từ socket và dispatch vào store
-import type { AppDispatch } from "@/store"; // Add this import at the top if not present
+import type { AppDispatch } from "./index"; // Add this import at the top if not present
 
 export const listenStoryViewedSocket = () => (dispatch: AppDispatch) => {
   socketService.onStoryViewed(({ storyId, viewers }) => {
