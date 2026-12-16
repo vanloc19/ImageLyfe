@@ -14,14 +14,16 @@ import styles from "@/templates/InfoPage.module.scss";
 export const metadata: Metadata = createPageMetadata({
   title: "Giới thiệu — Mạng xã hội chia sẻ ảnh, Reels & Story",
   description:
-    "Tìm hiểu về ImageLyfe (imagelyfe.vercel.app): mạng xã hội chia sẻ ảnh đẹp, video ngắn Reels, Story 24h, nhắn tin và gọi video miễn phí ngay trên web.",
+    "Tìm hiểu chính thức về ImageLyfe (imagelyfe.vercel.app): mạng xã hội Việt Nam chia sẻ ảnh đẹp, video ngắn Reels, Story 24h, nhắn tin và gọi video miễn phí trên web & PWA.",
   path: "/about",
   keywords: [
     "giới thiệu ImageLyfe",
     "ImageLyfe là gì",
     "mạng xã hội ImageLyfe",
+    "mạng xã hội chia sẻ ảnh Việt Nam",
     "tính năng ImageLyfe",
     "chia sẻ ảnh và video Reels",
+    "ứng dụng web mạng xã hội miễn phí",
   ],
 });
 
@@ -169,14 +171,18 @@ export default async function AboutPage() {
         </nav>
 
         <section className={styles.hero}>
-          <span className={styles.badge}>Nền tảng mạng xã hội trực tuyến</span>
+          <span className={styles.badge}>
+            Mạng xã hội trực tuyến Việt Nam • Web &amp; PWA
+          </span>
           <h1 className={styles.title}>
-            {SITE_NAME} — Lưu giữ khoảnh khắc, chia sẻ ảnh đẹp và video ngắn Reels mỗi ngày
+            {SITE_NAME} — Mạng xã hội chia sẻ ảnh đẹp, video ngắn Reels &amp; Story 24h
           </h1>
           <p className={styles.lead}>
-            {SITE_NAME} được xây dựng để kết nối bạn bè và cộng đồng sáng tạo qua hình ảnh
-            chân thực, video ngắn Reels cuốn hút, Story 24 giờ giàu cảm xúc và tin nhắn thời
-            gian thực — tất cả mượt mà ngay trên trình duyệt web.
+            <strong>{SITE_NAME}</strong> (viết chính thức là <strong>ImageLyfe</strong> tại{" "}
+            <code>imagelyfe.vercel.app</code>) là mạng xã hội trực tuyến miễn phí kết nối
+            bạn bè và cộng đồng sáng tạo Việt Nam qua ảnh đẹp sắc nét, video ngắn Reels cuốn
+            hút, Story 24 giờ giàu cảm xúc cùng nhắn tin và gọi video thời gian thực ngay
+            trên trình duyệt web.
           </p>
           <div className={styles.ctaRow}>
             <Link href="/accounts/register" className={styles.primaryBtn}>

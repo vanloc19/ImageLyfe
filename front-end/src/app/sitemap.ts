@@ -7,7 +7,7 @@ import {
 
 export const revalidate = 300;
 
-const STATIC_EDITORIAL_LASTMOD = new Date("2026-12-12T00:00:00.000Z");
+const STATIC_EDITORIAL_LASTMOD = new Date("2026-12-16T00:00:00.000Z");
 
 const RESERVED_ROOT_SEGMENTS = new Set([
   "about",

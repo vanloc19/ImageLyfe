@@ -45,10 +45,10 @@ export default function Login({
         </div>
 
         <div className={styles.heroCenter}>
-          <h1 className={styles.heroHeading}>
+          <p className={styles.heroHeading}>
             Hãy xem các khoảnh khắc thường ngày của{" "}
             <span className={styles.gradientText}>bạn thân</span> nhé.
-          </h1>
+          </p>
 
           <div className={styles.collageStage} aria-hidden="true">
             <div className={styles.floatingReaction}>😍🔥✨</div>

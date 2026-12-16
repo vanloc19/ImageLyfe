@@ -31,40 +31,74 @@ export const SITE_ALTERNATE_NAMES: string[] = [
   "ImageLyfe",
   "Imagelyfe",
   "ImageLyfe Web",
-  "ImageLyfe Mạng xã hội",
+  "Mạng xã hội ImageLyfe",
+  "ImageLyfe Việt Nam",
   "imagelyfe.vercel.app",
 ];
 
 export const DEFAULT_SEO_TITLE =
-  "ImageLyfe — Mạng xã hội chia sẻ ảnh, video ngắn Reels & Story 24h";
+  "ImageLyfe — Mạng xã hội chia sẻ ảnh, video ngắn Reels & Story";
 
 export const OG_HOME_TITLE =
-  "ImageLyfe — Chia sẻ ảnh đẹp, video ngắn Reels & Story 24h";
+  "ImageLyfe — Mạng xã hội chia sẻ ảnh đẹp, Reels, Story 24h & Nhắn tin";
 
 export const DEFAULT_SEO_DESCRIPTION =
-  "ImageLyfe là mạng xã hội chia sẻ ảnh đẹp, video ngắn Reels, Story 24h và nhắn tin trực tuyến miễn phí. Kết nối bạn bè và khám phá xu hướng ngay trên web.";
+  "ImageLyfe là mạng xã hội trực tuyến miễn phí giúp chia sẻ ảnh đẹp, video ngắn Reels, Story 24h, nhắn tin và gọi video cùng bạn bè ngay trên web và điện thoại.";
 
 export const SEO_KEYWORDS: string[] = [
   "ImageLyfe",
   "Imagelyfe",
+  "mạng xã hội ImageLyfe",
   "ImageLyfe mạng xã hội",
   "ImageLyfe Web",
+  "ImageLyfe Việt Nam",
   "ImageLyfe Reels",
   "imagelyfe.vercel.app",
+  "mạng xã hội",
+  "mạng xã hội Việt Nam",
   "mạng xã hội chia sẻ ảnh",
   "mạng xã hội chia sẻ video",
-  "mạng xã hội trực tuyến",
-  "video ngắn Reels",
-  "xem Reels online",
-  "chia sẻ khoảnh khắc",
+  "mạng xã hội trực tuyến miễn phí",
+  "mạng xã hội trên web",
+  "mạng xã hội video ngắn",
+  "xem video ngắn Reels online",
+  "chia sẻ ảnh đẹp",
   "Story 24h",
-  "đăng ảnh đẹp",
   "nhắn tin trực tuyến miễn phí",
   "gọi video trực tuyến",
   "khám phá xu hướng",
   "cộng đồng sáng tạo Việt Nam",
+  "ứng dụng web PWA mạng xã hội",
   "photo sharing social network",
   "short video reels platform",
+];
+
+export interface BrandFaqItem {
+  question: string;
+  answer: string;
+}
+
+export const BRAND_FAQ_ITEMS: BrandFaqItem[] = [
+  {
+    question: "ImageLyfe là gì?",
+    answer:
+      "ImageLyfe (tại imagelyfe.vercel.app) là nền tảng mạng xã hội trực tuyến miễn phí dành cho người dùng chia sẻ ảnh đẹp, album khoảnh khắc, xem và đăng video ngắn Reels, chia sẻ Story 24h cũng như nhắn tin và gọi video trực tiếp trên trình duyệt web.",
+  },
+  {
+    question: "Mạng xã hội ImageLyfe có miễn phí và cần tải app không?",
+    answer:
+      "ImageLyfe hoàn toàn miễn phí và chạy mượt ngay trên trình duyệt Chrome, Safari, Edge trên điện thoại iOS/Android và máy tính. Bạn cũng có thể nhấn Thêm vào màn hình chính để dùng như ứng dụng di động (PWA) mà không cần tải nặng máy.",
+  },
+  {
+    question: "ImageLyfe có những tính năng mạng xã hội nào nổi bật?",
+    answer:
+      "ImageLyfe tích hợp đầy đủ bảng tin chia sẻ ảnh và album nhiều khung hình, bộ lọc và chỉnh sửa ảnh trực tiếp, luồng video ngắn Reels 9:16, Story 24 giờ kèm nhạc nền và Highlights, cùng Messenger nhắn tin thời gian thực, chat nhóm và gọi video.",
+  },
+  {
+    question: "Có thể khám phá ảnh và Reels trên ImageLyfe khi chưa đăng nhập không?",
+    answer:
+      "Có. Khách truy cập có thể xem công khai trang Khám phá, thư viện Bài viết, luồng video ngắn Reels và các trang cá nhân công khai trước khi đăng ký tài khoản miễn phí bằng email hoặc đăng nhập một chạm với Google.",
+  },
 ];
 
 export const sharedViewport: Viewport = {
@@ -265,6 +299,9 @@ export function createBaseMetadata(): Metadata {
 export function createHomeMetadata(): Metadata {
   return {
     ...createBaseMetadata(),
+    title: {
+      absolute: DEFAULT_SEO_TITLE,
+    },
     alternates: {
       canonical: "/",
       languages: {

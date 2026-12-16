@@ -11,13 +11,14 @@ import { fetchPublicPostsDirectory } from "@/libs/PostSeo";
 import ExploreUi from "@/components/explore/ExploreView";
 
 export const metadata: Metadata = createPageMetadata({
-  title: "Bài viết nổi bật từ cộng đồng",
+  title: "Bài viết & ảnh đẹp nổi bật từ cộng đồng mạng xã hội",
   description:
-    "Xem nhanh bộ sưu tập ảnh, album khoảnh khắc và video công khai mới nhất từ bạn bè và nhà sáng tạo trên ImageLyfe.",
+    "Xem nhanh bộ sưu tập ảnh đẹp, album khoảnh khắc và video công khai mới nhất từ bạn bè và nhà sáng tạo trên mạng xã hội ImageLyfe.",
   path: "/posts",
   keywords: [
     "bài viết ImageLyfe",
-    "ảnh công khai",
+    "mạng xã hội chia sẻ ảnh",
+    "ảnh đẹp công khai",
     "album khoảnh khắc",
     "cộng đồng ImageLyfe",
   ],
@@ -42,6 +43,7 @@ export default async function PostsDirectoryPage() {
         description: `Thư viện ảnh và video công khai mới nhất từ cộng đồng ${SITE_NAME}.`,
         inLanguage: "vi-VN",
         isPartOf: { "@id": `${siteUrl}/#website` },
+        about: { "@id": `${siteUrl}/#organization` },
         mainEntity: {
           "@type": "ItemList",
           numberOfItems: items.length,

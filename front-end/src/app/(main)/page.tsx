@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { cookies } from "next/headers";
 import HomeGate from "@/components/feed/HomeGate";
+import GuestLandingShowcase from "@/components/seo/GuestLandingShowcase";
 import {
+  BRAND_FAQ_ITEMS,
   DEFAULT_SEO_DESCRIPTION,
   DEFAULT_SEO_TITLE,
-  SITE_NAME,
   createHomeMetadata,
   getSiteUrl,
   serializeJsonLd,
@@ -31,7 +31,7 @@ export default async function HomePage({
   const initialHasSession = Boolean(
     cookieStore.get("ig_rt")?.value ||
       cookieStore.get("token")?.value ||
-      cookieStore.get("ig_session_hint")?.value
+      cookieStore.get("ig_session_hint")?.value,
   );
   const initialPendingOAuth = Boolean(resolvedSearchParams?.oauthCode);
 
@@ -39,97 +39,89 @@ export default async function HomePage({
     initialHasSession || initialPendingOAuth
       ? [[], [], []]
       : await Promise.all([
-          fetchPublicSitemapUsers(10, 300),
-          fetchPublicExplorePreview(10),
-          fetchPublicReelsPreview(10),
+          fetchPublicSitemapUsers(12, 300),
+          fetchPublicExplorePreview(8),
+          fetchPublicReelsPreview(8),
         ]);
 
-  const homeWebPageJsonLd = {
+  const featuredContent = [...featuredPosts.slice(0, 6), ...featuredReels.slice(0, 6)];
+
+  const homeJsonLd = {
     "@context": "https://schema.org",
-    "@type": "WebPage",
-    "@id": `${siteUrl}/#webpage`,
-    url: `${siteUrl}/`,
-    name: DEFAULT_SEO_TITLE,
-    description: DEFAULT_SEO_DESCRIPTION,
-    inLanguage: "vi-VN",
-    isPartOf: {
-      "@id": `${siteUrl}/#website`,
-    },
-    about: {
-      "@id": `${siteUrl}/#organization`,
-    },
-    primaryImageOfPage: {
-      "@type": "ImageObject",
-      url: `${siteUrl}/og-image.png`,
-      width: 1200,
-      height: 630,
-    },
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": `${siteUrl}/#webpage`,
+        url: `${siteUrl}/`,
+        name: DEFAULT_SEO_TITLE,
+        description: DEFAULT_SEO_DESCRIPTION,
+        inLanguage: "vi-VN",
+        isPartOf: {
+          "@id": `${siteUrl}/#website`,
+        },
+        about: {
+          "@id": `${siteUrl}/#organization`,
+        },
+        mainEntity: {
+          "@id": `${siteUrl}/#webapp`,
+        },
+        primaryImageOfPage: {
+          "@type": "ImageObject",
+          url: `${siteUrl}/og-image.png`,
+          width: 1200,
+          height: 630,
+        },
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${siteUrl}/#faq`,
+        mainEntity: BRAND_FAQ_ITEMS.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
+      },
+      ...(featuredContent.length > 0
+        ? [
+            {
+              "@type": "ItemList",
+              "@id": `${siteUrl}/#featured`,
+              name: "Nội dung công khai nổi bật trên ImageLyfe",
+              numberOfItems: featuredContent.length,
+              itemListElement: featuredContent.map((item, idx) => ({
+                "@type": "ListItem",
+                position: idx + 1,
+                url:
+                  item.type === "video"
+                    ? `${siteUrl}/reels/${encodeURIComponent(item._id)}`
+                    : `${siteUrl}/post/${encodeURIComponent(item._id)}`,
+                name: item.caption || `Bài viết của @${item.authorUsername}`,
+              })),
+            },
+          ]
+        : []),
+    ],
   };
 
   return (
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(homeWebPageJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(homeJsonLd) }}
       />
       <HomeGate
         initialHasSession={initialHasSession}
         initialPendingOAuth={initialPendingOAuth}
       />
       {!initialHasSession && !initialPendingOAuth && (
-        <section
-          className="sr-only"
-          aria-label={`Khám phá nội dung nổi bật trên ${SITE_NAME}`}
-        >
-          <h2>{SITE_NAME} — Mạng xã hội chia sẻ ảnh, video ngắn Reels &amp; Story 24h</h2>
-          <p>{DEFAULT_SEO_DESCRIPTION}</p>
-          <nav aria-label="Điều hướng khám phá công khai">
-            <ul>
-              <li>
-                <Link href="/about">Giới thiệu về {SITE_NAME} và tính năng nổi bật</Link>
-              </li>
-              <li>
-                <Link href="/explore">Khám phá ảnh đẹp và video xu hướng trên {SITE_NAME}</Link>
-              </li>
-              <li>
-                <Link href="/posts">Thư viện bài viết công khai mới nhất</Link>
-              </li>
-              <li>
-                <Link href="/reels">Xem video ngắn Reels giải trí mỗi ngày</Link>
-              </li>
-              <li>
-                <Link href="/accounts/register">Đăng ký tài khoản {SITE_NAME} miễn phí</Link>
-              </li>
-              {featuredUsers.map((user) => (
-                <li key={user.username}>
-                  <Link href={`/${encodeURIComponent(user.username)}`}>
-                    Trang cá nhân @{user.username}
-                  </Link>
-                </li>
-              ))}
-              {featuredPosts.map((post) => (
-                <li key={`post-${post._id}`}>
-                  <Link
-                    href={
-                      post.type === "video"
-                        ? `/reels/${encodeURIComponent(post._id)}`
-                        : `/post/${encodeURIComponent(post._id)}`
-                    }
-                  >
-                    {post.caption || `Bài viết của @${post.authorUsername}`}
-                  </Link>
-                </li>
-              ))}
-              {featuredReels.map((reel) => (
-                <li key={`reel-${reel._id}`}>
-                  <Link href={`/reels/${encodeURIComponent(reel._id)}`}>
-                    {reel.caption || `Video Reels của @${reel.authorUsername}`}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        </section>
+        <GuestLandingShowcase
+          featuredUsers={featuredUsers}
+          featuredPosts={featuredPosts}
+          featuredReels={featuredReels}
+        />
       )}
     </>
   );

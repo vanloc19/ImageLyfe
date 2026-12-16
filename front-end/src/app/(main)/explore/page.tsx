@@ -11,15 +11,16 @@ import { fetchPublicExplorePreview } from "@/libs/PostSeo";
 import ExploreUi from "@/components/explore/ExploreView";
 
 export const metadata: Metadata = createPageMetadata({
-  title: "Khám phá ảnh đẹp và video xu hướng",
+  title: "Khám phá ảnh đẹp & video xu hướng mạng xã hội",
   description:
-    "Khám phá hàng nghìn ảnh đẹp, video ngắn Reels xu hướng và các nhà sáng tạo nổi bật mỗi ngày trên ImageLyfe.",
+    "Khám phá hàng nghìn ảnh đẹp, video ngắn Reels xu hướng và các nhà sáng tạo nổi bật mỗi ngày trên mạng xã hội chia sẻ ảnh ImageLyfe miễn phí.",
   path: "/explore",
   keywords: [
     "khám phá ImageLyfe",
+    "mạng xã hội chia sẻ ảnh",
     "ảnh đẹp xu hướng",
     "video nổi bật",
-    "cộng đồng sáng tạo",
+    "cộng đồng sáng tạo Việt Nam",
     "explore ImageLyfe",
   ],
 });
@@ -43,6 +44,7 @@ export default async function ExplorePage() {
         description: `Khám phá ảnh đẹp, video ngắn Reels xu hướng và các nhà sáng tạo nổi bật trên ${SITE_NAME}.`,
         inLanguage: "vi-VN",
         isPartOf: { "@id": `${siteUrl}/#website` },
+        about: { "@id": `${siteUrl}/#organization` },
         mainEntity: {
           "@type": "ItemList",
           numberOfItems: previewPosts.length,

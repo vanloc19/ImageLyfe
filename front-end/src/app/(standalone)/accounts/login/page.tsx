@@ -48,6 +48,9 @@ export default async function LoginPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
       />
+      <h1 className="sr-only">
+        Đăng nhập tài khoản mạng xã hội {SITE_NAME}
+      </h1>
       <LoginComponent />
       <nav className="sr-only" aria-label="Khám phá nội dung công khai không cần đăng nhập">
         <h2>Khám phá công khai trên {SITE_NAME}</h2>

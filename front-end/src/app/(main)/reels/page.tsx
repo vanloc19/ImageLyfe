@@ -11,13 +11,14 @@ import { fetchPublicReelsPreview } from "@/libs/PostSeo";
 import ReelsView from "@/components/reels/ReelsView";
 
 export const metadata: Metadata = createPageMetadata({
-  title: "Reels — Xem video ngắn xu hướng",
+  title: "Reels — Xem video ngắn xu hướng trực tuyến",
   description:
-    "Thưởng thức video ngắn Reels sáng tạo, giải trí và bắt trend mới nhất mỗi ngày cùng cộng đồng ImageLyfe ngay trên web.",
+    "Thưởng thức video ngắn Reels sáng tạo, giải trí và bắt trend mới nhất mỗi ngày cùng cộng đồng mạng xã hội ImageLyfe miễn phí ngay trên web.",
   path: "/reels",
   keywords: [
     "Reels",
     "ImageLyfe Reels",
+    "mạng xã hội video ngắn",
     "xem video ngắn online",
     "video xu hướng",
     "clip giải trí ngắn",
@@ -43,6 +44,7 @@ export default async function ReelsPage() {
         description: `Danh sách video ngắn Reels mới nhất và nổi bật trên ${SITE_NAME}.`,
         inLanguage: "vi-VN",
         isPartOf: { "@id": `${siteUrl}/#website` },
+        about: { "@id": `${siteUrl}/#organization` },
         mainEntity: {
           "@type": "ItemList",
           numberOfItems: previewReels.length,
