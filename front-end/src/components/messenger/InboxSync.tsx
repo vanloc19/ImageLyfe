@@ -15,7 +15,7 @@ import { socketService, type MessageData } from '@/libs/SocketClient';
 import type { GroupConversation, GroupMessage } from '@/services/GroupService';
 import type { Message } from '@/types/User';
 import { useNotification } from '@/hooks/useNotification';
-import { initTabAlertAudioUnlock, playSoftNotificationChime, ensureUnreadTabTitleRestored, setUnreadTabTitle, triggerTabActivityAlert } from '@/utils/tabAlert';
+import { initTabAlertAudioUnlock, playSoftNotificationChime, clearUnreadTabTitle, setUnreadTabTitle, triggerTabActivityAlert } from '@/utils/tabAlert';
 import { getAccessToken, getSessionUserId } from '@/utils/authSession';
 
 const getId = (value: unknown): string => typeof value === 'string' ? value
@@ -33,7 +33,6 @@ function syncUnreadTitle() {
   const label = group && (!latest || group.updatedAt >= latest.lastMessage.createdAt)
     ? `Tin nhắn nhóm từ ${group.lastMessage?.sender?.fullName || group.lastMessage?.sender?.username || group.name}`
     : latest ? `Tin nhắn từ ${latest.user.username}` : '';
-  try { sessionStorage.setItem('imagelyfe-unread-tab-count', String(unread)); } catch { /* Tab state is best effort. */ }
   setUnreadTabTitle(unread, label);
 }
 
@@ -49,10 +48,9 @@ export default function InboxSync() {
     if (popup) return;
     if (!owner) return;
     if (getSessionUserId() !== owner || !getAccessToken()) {
-      setUnreadTabTitle(0, '');
+      clearUnreadTabTitle();
       return;
     }
-    ensureUnreadTabTitleRestored();
     initTabAlertAudioUnlock();
     const socket = socketService.getSocket();
     const active = () => getSessionUserId() === owner && useInboxStore.getState().owner === owner;

@@ -1,8 +1,6 @@
 "use client";
 
 const ORIGINAL_FAVICON = "/favicon.ico?v=3";
-const UNREAD_TITLE_KEY = "imagelyfe-unread-tab-title";
-const UNREAD_TITLE_SESSION_KEY = "imagelyfe-tab-session";
 
 let baseTitle = "";
 let blinkTimer: number | null = null;
@@ -13,7 +11,6 @@ let activityCount = 0;
 let activityLabel = "";
 let unreadTitle = "";
 let lastFrame = "";
-let restoredUnread = false;
 let audioCtx: AudioContext | null = null;
 let unlockBound = false;
 let visibilityBound = false;
@@ -84,42 +81,6 @@ export async function playSoftNotificationChime(): Promise<void> {
     playTone(1174.66, 0.11, 0.18);
   } catch {
     // non-fatal audio chime error
-  }
-}
-
-function ensureUnreadTabSession(): string {
-  try {
-    let id = sessionStorage.getItem(UNREAD_TITLE_SESSION_KEY);
-    if (!id) {
-      id = crypto.randomUUID();
-      sessionStorage.setItem(UNREAD_TITLE_SESSION_KEY, id);
-    }
-    return id;
-  } catch {
-    return "";
-  }
-}
-
-function currentTabSession(): string {
-  try { return sessionStorage.getItem(UNREAD_TITLE_SESSION_KEY) || ""; } catch { return ""; }
-}
-
-function readUnreadTabTitle(): string {
-  try {
-    const saved = sessionStorage.getItem(UNREAD_TITLE_KEY) || "";
-    const count = Number(sessionStorage.getItem("imagelyfe-unread-tab-count")) || 0;
-    const prefix = `${currentTabSession()}|`;
-    return count && saved.startsWith(prefix) ? saved.slice(prefix.length) : "";
-  } catch { return ""; }
-}
-
-function persistUnreadTabTitle(title: string): void {
-  try {
-    const sessionId = title ? ensureUnreadTabSession() : currentTabSession();
-    if (title && sessionId) sessionStorage.setItem(UNREAD_TITLE_KEY, `${sessionId}|${title}`);
-    else sessionStorage.removeItem(UNREAD_TITLE_KEY);
-  } catch {
-    // The notification still works for this document when session storage is unavailable.
   }
 }
 
@@ -238,45 +199,19 @@ function syncAlertLoop(): void {
 }
 
 export function ensureUnreadTabTitleRestored(): void {
-  if (restoredUnread || typeof window === "undefined") return;
-  let sessionId = currentTabSession();
-  if (!sessionId) {
-    sessionId = ensureUnreadTabSession();
-    try { sessionStorage.setItem("imagelyfe-unread-tab-count", "1"); } catch { /* best effort */ }
-  }
-  if (sessionId) unreadTitle = readUnreadTabTitle();
-  restoredUnread = true;
-  if (unreadTitle) {
-    baseTitle = document.title || "Imagelyfe";
-    syncAlertLoop();
-  }
+  // Reloads intentionally start with no unread title alert.
 }
 
 export function setUnreadTabTitle(count: number, label: string): void {
-  ensureUnreadTabTitleRestored();
   const title = count ? `(${count}) ${label}` : "";
-  try {
-    if (title) {
-      const existing = Number(sessionStorage.getItem("imagelyfe-unread-tab-count")) || 0;
-      sessionStorage.setItem("imagelyfe-unread-tab-count", String(Math.max(existing, count)));
-    } else {
-      sessionStorage.removeItem("imagelyfe-unread-tab-count");
-    }
-  } catch { /* Tab state is best effort. */ }
-  if (title === unreadTitle) {
-    if (count) persistUnreadTabTitle(title);
-    return;
-  }
+  if (title === unreadTitle) return;
   captureBaseTitleIfIdle();
   unreadTitle = title;
-  persistUnreadTabTitle(title);
   syncAlertLoop();
 }
 
 export function clearUnreadTabTitle(): void {
   unreadTitle = "";
-  try { sessionStorage.removeItem("imagelyfe-unread-tab-count"); } catch { /* Tab state is best effort. */ }
-  persistUnreadTabTitle("");
   syncAlertLoop();
 }
 
