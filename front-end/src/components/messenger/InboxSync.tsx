@@ -16,24 +16,30 @@ import type { GroupConversation, GroupMessage } from '@/services/GroupService';
 import type { Message } from '@/types/User';
 import { useNotification } from '@/hooks/useNotification';
 import { initTabAlertAudioUnlock, playSoftNotificationChime, clearUnreadTabTitle, setUnreadTabTitle, triggerTabActivityAlert } from '@/utils/tabAlert';
-import { getAccessToken, getSessionUserId } from '@/utils/authSession';
+import { getAccessToken, getSessionUserId, subscribeAuthSession } from '@/utils/authSession';
 
 const getId = (value: unknown): string => typeof value === 'string' ? value
   : value && typeof value === 'object' && '_id' in value ? String(value._id) : '';
 
-// The title counts unread conversations, not socket events. Snapshot refreshes stay silent.
+const unreadAlertLabels = new Map<string, string>();
+let unreadAlertOwner: string | null = null;
+
+// Only current-runtime message events populate this map; inbox snapshots never restore title alerts.
 function syncUnreadTitle() {
-  if (!useInboxStore.getState().ready) return;
-  const direct = useRecentChatsStore.getState().recentChats.filter(({ lastMessage: m }) =>
-    !m.isOwnMessage && !m.isRead && !m.isRecalled);
-  const groups = useGroupStore.getState().groups.filter(group => group.unreadCount > 0);
-  const unread = direct.length + groups.length;
-  const latest = direct[0];
-  const group = groups[0];
-  const label = group && (!latest || group.updatedAt >= latest.lastMessage.createdAt)
-    ? `Tin nhắn nhóm từ ${group.lastMessage?.sender?.fullName || group.lastMessage?.sender?.username || group.name}`
-    : latest ? `Tin nhắn từ ${latest.user.username}` : '';
-  setUnreadTabTitle(unread, label);
+  const direct = useRecentChatsStore.getState().recentChats;
+  const groups = useGroupStore.getState().groups;
+  for (const [key] of unreadAlertLabels) {
+    const [kind, id] = key.split(':', 2);
+    if (kind === 'direct') {
+      const chat = direct.find(row => row.user._id === id);
+      if (!chat || chat.lastMessage.isRead || chat.lastMessage.isOwnMessage || chat.lastMessage.isRecalled) unreadAlertLabels.delete(key);
+    } else {
+      const group = groups.find(row => row._id === id);
+      if (!group || group.unreadCount === 0) unreadAlertLabels.delete(key);
+    }
+  }
+  const labels = [...unreadAlertLabels.values()];
+  setUnreadTabTitle(labels.length, labels.at(-1) || '');
 }
 
 // Subscriptions outlive the full-page and mini views; neither view fetches the inbox.
@@ -46,14 +52,33 @@ export default function InboxSync() {
   const { notify } = useNotification();
   useEffect(() => {
     if (popup) return;
-    if (!owner) return;
-    if (getSessionUserId() !== owner || !getAccessToken()) {
+    if (!owner) {
+      unreadAlertLabels.clear();
+      unreadAlertOwner = null;
       clearUnreadTabTitle();
       return;
+    }
+    if (getSessionUserId() !== owner || !getAccessToken()) {
+      unreadAlertLabels.clear();
+      unreadAlertOwner = null;
+      clearUnreadTabTitle();
+      return;
+    }
+    if (unreadAlertOwner !== owner) {
+      unreadAlertLabels.clear();
+      unreadAlertOwner = owner;
+      clearUnreadTabTitle();
     }
     initTabAlertAudioUnlock();
     const socket = socketService.getSocket();
     const active = () => getSessionUserId() === owner && useInboxStore.getState().owner === owner;
+    const stopAuth = subscribeAuthSession(() => {
+      if (getSessionUserId() !== owner || useInboxStore.getState().owner !== owner) {
+        unreadAlertLabels.clear();
+        unreadAlertOwner = null;
+        clearUnreadTabTitle();
+      }
+    });
     const message = (raw: MessageData & { tempId?: string; mediaUrl?: string; mediaType?: Message['mediaType']; storyReply?: Message['storyReply'] }) => {
       if (!active()) return;
       const senderId = getId(raw.senderId), receiverId = getId(raw.receiverId);
@@ -74,7 +99,7 @@ export default function InboxSync() {
           lastActive: String(identity?.lastActive || previous?.user.lastActive || ''), lastOnline: String(identity?.lastOnline || previous?.user.lastOnline || '') },
         lastMessage: { _id: raw._id, message: raw.message || '', senderId, isOwnMessage: own, createdAt, isRead: own || !!raw.isRead, call: raw.call, storyReply: raw.storyReply },
       });
-      if (!own && !seen) {
+      if (!own && !seen && !raw.isRead) {
         const senderLabel = identity?.username || previous?.user.username || 'Người dùng';
         const storyBody = raw.storyReply
           ? raw.storyReply.reaction
@@ -82,6 +107,9 @@ export default function InboxSync() {
             : `${senderLabel} đã trả lời tin của bạn`
           : `Bạn có tin nhắn mới từ ${senderLabel}`;
         void playSoftNotificationChime();
+        unreadAlertLabels.set(`direct:${partnerId}`, `Tin nhắn từ ${senderLabel}`);
+        unreadAlertOwner = owner;
+        syncUnreadTitle();
         notify('Tin nhắn mới', {
           body: storyBody, icon: '/favicon.ico',
           onClick: () => router.push(`/messages?id=${encodeURIComponent(senderId)}`),
@@ -94,7 +122,13 @@ export default function InboxSync() {
       applyInboxDelta(value.groupId, () => receiveGroupMessage(value));
       if (value.message.sender._id !== owner && value.message.type !== 'system') {
         const senderLabel = value.message.sender.fullName?.trim() || value.message.sender.username || 'Nhóm';
-        void playSoftNotificationChime();
+        if (!value.message.readBy.includes(owner)) {
+          void playSoftNotificationChime();
+          unreadAlertLabels.delete(`group:${value.groupId}`);
+          unreadAlertLabels.set(`group:${value.groupId}`, `Tin nhắn nhóm từ ${senderLabel}`);
+          unreadAlertOwner = owner;
+          syncUnreadTitle();
+        }
         notify('Tin nhắn nhóm mới', {
           body: `${senderLabel}: ${value.message.text || 'Tệp đính kèm'}`, icon: '/favicon.ico',
           onClick: () => router.push(`/messages?groupId=${encodeURIComponent(value.groupId)}`),
@@ -116,14 +150,18 @@ export default function InboxSync() {
       const partnerId = payload.senderId === owner ? payload.receiverId : payload.senderId;
       dispatch(markDirectMessageRecalled({ messageId: payload.messageId, partnerId, recalledAt: payload.recalledAt }));
       useRecentChatsStore.getState().markLastMessageRecalled(payload.messageId);
+      syncUnreadTitle();
     };
     const groupRecalled = (payload: { groupId: string; messageId: string; recalledAt?: string }) => {
       if (!active() || !payload?.groupId || !payload?.messageId) return;
       receiveGroupMessageRecalled(payload);
+      syncUnreadTitle();
     };
     const groupExited = (payload: { groupId: string }) => {
       if (!active() || !payload?.groupId) return;
       removeGroup(payload.groupId);
+      unreadAlertLabels.delete(`group:${payload.groupId}`);
+      syncUnreadTitle();
     };
     const directRead = ({ messageId, chatUserId }: { messageId: string; chatUserId: string }) => {
       if (active()) {
@@ -225,7 +263,6 @@ export default function InboxSync() {
     const stopGroups = useGroupStore.subscribe((next, prev) => {
       if (next.groups !== prev.groups) syncTitle();
     });
-    syncTitle();
     void loadInbox(owner).then(() => prefetchInbox(owner));
     const unsubscribe = useInboxStore.subscribe((next, previous) => {
       if (next.owner === owner && previous.loadingMore && !next.loadingMore) void prefetchInbox(owner);
@@ -240,6 +277,7 @@ export default function InboxSync() {
       unsubscribe();
       stopDirect();
       stopGroups();
+      stopAuth();
       socket.off('onlineUsersSnapshot', onlineSnapshot);
       socket.off('userStatusChange', statusChange);
       socket.off('receiveMessage', message); socket.off('group:updated', updated); socket.off('group:message', grouped);

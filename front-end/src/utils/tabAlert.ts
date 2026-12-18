@@ -198,10 +198,6 @@ function syncAlertLoop(): void {
   blinkTimer = window.setInterval(applyFrame, callAlertLabel ? 900 : 1100);
 }
 
-export function ensureUnreadTabTitleRestored(): void {
-  // Reloads intentionally start with no unread title alert.
-}
-
 export function setUnreadTabTitle(count: number, label: string): void {
   const title = count ? `(${count}) ${label}` : "";
   if (title === unreadTitle) return;
@@ -249,7 +245,6 @@ export function stopCallTabAlert(): void {
 
 export function triggerTabActivityAlert(label: string): void {
   if (typeof window === "undefined" || typeof document === "undefined" || !document.hidden) return;
-  ensureUnreadTabTitleRestored();
   ensureVisibilityCleanup();
   captureBaseTitleIfIdle();
   activityCount += 1;
