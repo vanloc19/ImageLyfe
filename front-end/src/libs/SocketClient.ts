@@ -2,7 +2,13 @@
 "use client";
 
 import { io, Socket } from "socket.io-client";
-import { getAccessToken, subscribeAuthSession } from "@/utils/authSession";
+import {
+  getAccessToken,
+  hasSessionHintCookie,
+  isAccessTokenExpiringSoon,
+  refreshAccessToken,
+  subscribeAuthSession,
+} from "@/utils/authSession";
 
 // --- Type Definitions (from your "after" code) ---
 export type MessageData = {
@@ -82,6 +88,11 @@ export const socketService = {
           callback({ token });
         },
       });
+      socket.on("connect_error", () => {
+        if (hasSessionHintCookie() && isAccessTokenExpiringSoon(90_000)) {
+          void refreshAccessToken();
+        }
+      });
     }
     if (!sessionSubInstalled && typeof window !== "undefined") {
       sessionSubInstalled = true;
@@ -99,6 +110,9 @@ export const socketService = {
   ensureAuthenticatedSocket: (): Socket | null => {
     const currentSocket = socketService.initSocket();
     if (!currentSocket || typeof window === "undefined") return currentSocket;
+    if (hasSessionHintCookie() && isAccessTokenExpiringSoon(90_000)) {
+      void refreshAccessToken();
+    }
     const currentToken = getAccessToken();
     if (currentToken && currentToken !== lastSocketAuthToken) {
       lastSocketAuthToken = currentToken;

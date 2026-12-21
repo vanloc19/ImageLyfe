@@ -71,12 +71,95 @@ let sessionUser: User | null = null;
 let refreshInFlight: Promise<{ accessToken: string; user: User } | null> | null =
   null;
 let proactiveTimer: ReturnType<typeof setTimeout> | null = null;
+let retryRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 let purgedOnce = false;
 let sessionVersion = 0;
+let authClearEpoch = 0;
 let authController: AbortController | null = null;
 let oauthInFlight: Promise<{ accessToken: string; user: User } | null> | null = null;
 let isAccountSwitching = false;
+let authChannel: BroadcastChannel | null = null;
+let wakeupListenersInstalled = false;
+const AUTH_CHANNEL_NAME = "ig_auth_session";
 const listeners = new Set<SessionListener>();
+
+type AuthBroadcastMessage =
+  | { type: "session"; accessToken: string; expiresIn: number; user: User | null }
+  | { type: "signed_out" };
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function broadcastAuthMessage(msg: AuthBroadcastMessage): void {
+  if (!authChannel) return;
+  try {
+    authChannel.postMessage(msg);
+  } catch {
+    // Ignore closed or unsupported BroadcastChannel
+  }
+}
+
+function clearRetryRefreshTimer(): void {
+  if (retryRefreshTimer) {
+    clearTimeout(retryRefreshTimer);
+    retryRefreshTimer = null;
+  }
+}
+
+function scheduleRetryRefresh(): void {
+  clearRetryRefreshTimer();
+  if (typeof window === "undefined") return;
+  if (isSignedOut() || isAccountSwitching || !hasSessionHintCookie()) return;
+  retryRefreshTimer = setTimeout(() => {
+    retryRefreshTimer = null;
+    if (!isSignedOut() && !isAccountSwitching && hasSessionHintCookie()) {
+      void refreshAccessToken();
+    }
+  }, 15_000);
+}
+
+function installCrossTabAndWakeup(): void {
+  if (typeof window === "undefined") return;
+  if (!authChannel && typeof BroadcastChannel !== "undefined") {
+    try {
+      authChannel = new BroadcastChannel(AUTH_CHANNEL_NAME);
+      authChannel.onmessage = (event: MessageEvent<AuthBroadcastMessage>) => {
+        const msg = event.data;
+        if (!msg || isAccountSwitching) return;
+        if (msg.type === "signed_out") {
+          clearAuthSession();
+          return;
+        }
+        if (msg.type === "session" && msg.accessToken && !isSignedOut()) {
+          setAuthSession(
+            {
+              accessToken: msg.accessToken,
+              expiresIn: msg.expiresIn,
+              user: msg.user,
+            },
+            false
+          );
+        }
+      };
+    } catch {
+      authChannel = null;
+    }
+  }
+  if (!wakeupListenersInstalled) {
+    wakeupListenersInstalled = true;
+    const refreshOnWakeup = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      if (isSignedOut() || isAccountSwitching || !hasSessionHintCookie()) return;
+      if (isAccessTokenExpiringSoon(120_000)) {
+        void refreshAccessToken();
+      }
+    };
+    document.addEventListener("visibilitychange", refreshOnWakeup);
+    window.addEventListener("focus", refreshOnWakeup);
+    window.addEventListener("online", refreshOnWakeup);
+  }
+}
 
 function resolveDirectApiOrigin(): string {
   const raw = (
@@ -127,7 +210,9 @@ export function purgeSensitiveLocalStorage(): void {
 }
 
 function ensurePurged(): void {
-  if (purgedOnce || typeof window === "undefined") return;
+  if (typeof window === "undefined") return;
+  installCrossTabAndWakeup();
+  if (purgedOnce) return;
   purgedOnce = true;
   purgeSensitiveLocalStorage();
 }
@@ -152,11 +237,18 @@ function clearProactiveTimer(): void {
 function scheduleProactiveRefresh(expiresInSeconds: number): void {
   clearProactiveTimer();
   if (typeof window === "undefined") return;
-  // Refresh 60s before expiry (minimum 30s delay) so active sessions never hit a 401
-  const delayMs = Math.max(30_000, (expiresInSeconds - 60) * 1000);
+  // Refresh 10 minutes before 1h expiry (or 20% lead time, min 60s) to survive background timer throttling
+  const leadSec = Math.min(600, Math.max(60, Math.floor(expiresInSeconds * 0.2)));
+  const delayMs = Math.max(30_000, (expiresInSeconds - leadSec) * 1000);
   proactiveTimer = setTimeout(() => {
     void refreshAccessToken();
   }, delayMs);
+}
+
+export function isAccessTokenExpiringSoon(bufferMs = 120_000): boolean {
+  ensurePurged();
+  if (!accessToken) return true;
+  return accessExpiresAt > 0 && Date.now() >= accessExpiresAt - bufferMs;
 }
 
 export function isSignedOut(): boolean {
@@ -199,6 +291,7 @@ export function signOutSession(): void {
     document.cookie = "ig_session_hint=; Max-Age=0; Path=/; SameSite=Lax";
   }
   clearAuthSession();
+  broadcastAuthMessage({ type: "signed_out" });
 }
 
 export function hasSessionHintCookie(): boolean {
@@ -235,19 +328,24 @@ export function hasClientAuthSession(): boolean {
   return Boolean(getSessionUserId() || getAccessToken() || hasSessionHintCookie());
 }
 
-export function setAuthSession(params: {
-  accessToken?: string | null;
-  expiresIn?: number;
-  user?: User | null;
-}): void {
+export function setAuthSession(
+  params: {
+    accessToken?: string | null;
+    expiresIn?: number;
+    user?: User | null;
+  },
+  broadcast = true
+): void {
   ensurePurged();
   sessionVersion++;
+  let resolvedTtlSec = 3600;
   if (params.accessToken !== undefined) {
     accessToken = params.accessToken || null;
-    const ttlSec = params.expiresIn && params.expiresIn > 0 ? params.expiresIn : 3600;
-    accessExpiresAt = accessToken ? Date.now() + ttlSec * 1000 : 0;
+    resolvedTtlSec = params.expiresIn && params.expiresIn > 0 ? params.expiresIn : 3600;
+    accessExpiresAt = accessToken ? Date.now() + resolvedTtlSec * 1000 : 0;
     if (accessToken) {
-      scheduleProactiveRefresh(ttlSec);
+      clearRetryRefreshTimer();
+      scheduleProactiveRefresh(resolvedTtlSec);
     } else {
       clearProactiveTimer();
     }
@@ -268,6 +366,14 @@ export function setAuthSession(params: {
       clearCachedUserAvatar();
     }
   }
+  if (broadcast && params.accessToken) {
+    broadcastAuthMessage({
+      type: "session",
+      accessToken: params.accessToken,
+      expiresIn: resolvedTtlSec,
+      user: sessionUser,
+    });
+  }
   notifyListeners();
 }
 
@@ -282,6 +388,7 @@ export function patchSessionUser(patch: Partial<User>): void {
 
 export function clearAuthSession(): void {
   sessionVersion++;
+  authClearEpoch++;
   authController?.abort();
   authController = null;
   refreshInFlight = null;
@@ -290,6 +397,7 @@ export function clearAuthSession(): void {
   accessExpiresAt = 0;
   sessionUser = null;
   clearProactiveTimer();
+  clearRetryRefreshTimer();
   purgeSensitiveLocalStorage();
   clearCachedUserAvatar();
   notifyListeners();
@@ -302,8 +410,19 @@ export function subscribeAuthSession(cb: SessionListener): () => void {
   };
 }
 
-// Single-flight silent refresh: concurrent 401s share ONE refresh call so refresh-token rotation
-// never triggers false reuse detection.
+async function withCrossTabRefreshLock<T>(run: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== "undefined" && navigator.locks?.request) {
+    try {
+      return await navigator.locks.request("ig_auth_refresh", run);
+    } catch {
+      // Fallback if Web Locks API is blocked in restricted context
+    }
+  }
+  return run();
+}
+
+// Single-flight + cross-tab locked silent refresh: concurrent 401s and sibling tabs share ONE
+// rotation or cleanly retry 409 race responses without wiping valid sessions on transient 5xx.
 export async function refreshAccessToken(): Promise<{
   accessToken: string;
   user: User;
@@ -312,46 +431,99 @@ export async function refreshAccessToken(): Promise<{
   if (isSignedOut() || isAccountSwitching) return null;
   if (oauthInFlight) return oauthInFlight;
   if (refreshInFlight) return refreshInFlight;
-  const version = sessionVersion;
+  const clearEpoch = authClearEpoch;
+  const tokenBeforeRefresh = accessToken;
   const controller = new AbortController();
   authController = controller;
 
-  const task = (async () => {
-    try {
-      const res = await fetch(`${getAuthApiBaseUrl()}/refresh`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        signal: controller.signal,
-      });
-      if (version !== sessionVersion || isSignedOut()) return null;
-
-      if (!res.ok) {
-        clearAuthSession();
-        return null;
-      }
-
-      const data = await res.json();
-      if (version !== sessionVersion || isSignedOut()) return null;
-      const nextToken = data?.accessToken || data?.token || null;
-      const nextUser = (data?.user as User) || null;
-      if (!data?.success || !nextToken || !nextUser) {
-        clearAuthSession();
-        return null;
-      }
-
-      setAuthSession({
-        accessToken: nextToken,
-        expiresIn: typeof data.expiresIn === "number" ? data.expiresIn : 3600,
-        user: nextUser,
-      });
-
-      return { accessToken: nextToken, user: nextUser };
-    } catch {
-      return null;
+  const task = withCrossTabRefreshLock(async () => {
+    if (clearEpoch !== authClearEpoch || isSignedOut() || isAccountSwitching) return null;
+    if (
+      accessToken &&
+      accessToken !== tokenBeforeRefresh &&
+      accessExpiresAt > Date.now() + 60_000 &&
+      sessionUser
+    ) {
+      return { accessToken, user: sessionUser };
     }
-  })().finally(() => {
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (clearEpoch !== authClearEpoch || isSignedOut() || isAccountSwitching) return null;
+      try {
+        const res = await fetch(`${getAuthApiBaseUrl()}/refresh`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (clearEpoch !== authClearEpoch || isSignedOut()) return null;
+
+        if (res.status === 409) {
+          await sleep(250 * (attempt + 1));
+          if (
+            accessToken &&
+            accessToken !== tokenBeforeRefresh &&
+            accessExpiresAt > Date.now() + 60_000 &&
+            sessionUser
+          ) {
+            return { accessToken, user: sessionUser };
+          }
+          continue;
+        }
+
+        if (res.status === 401 || res.status === 403) {
+          clearAuthSession();
+          broadcastAuthMessage({ type: "signed_out" });
+          return null;
+        }
+
+        if (!res.ok) {
+          if (attempt < 1) {
+            await sleep(600);
+            continue;
+          }
+          scheduleRetryRefresh();
+          return null;
+        }
+
+        const data = await res.json();
+        if (clearEpoch !== authClearEpoch || isSignedOut()) return null;
+        const nextToken = data?.accessToken || data?.token || null;
+        const nextUser = (data?.user as User) || null;
+        if (!data?.success || !nextToken || !nextUser) {
+          clearAuthSession();
+          broadcastAuthMessage({ type: "signed_out" });
+          return null;
+        }
+
+        setAuthSession({
+          accessToken: nextToken,
+          expiresIn: typeof data.expiresIn === "number" ? data.expiresIn : 3600,
+          user: nextUser,
+        });
+        clearRetryRefreshTimer();
+
+        return { accessToken: nextToken, user: nextUser };
+      } catch (err) {
+        if (
+          (err as { name?: string })?.name === "AbortError" ||
+          clearEpoch !== authClearEpoch ||
+          isSignedOut()
+        ) {
+          return null;
+        }
+        if (attempt < 1) {
+          await sleep(600);
+          continue;
+        }
+        scheduleRetryRefresh();
+        return null;
+      }
+    }
+
+    return null;
+  }).finally(() => {
     if (refreshInFlight === task) {
       refreshInFlight = null;
     }

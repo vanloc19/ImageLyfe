@@ -166,8 +166,11 @@ export const checkAuth = async (): Promise<User | null> => {
     return getSessionUser() as unknown as User | null;
   }
   if (!response.ok) {
-    clearAuthSession();
-    return null;
+    if (response.status === 401 || response.status === 403) {
+      clearAuthSession();
+      return null;
+    }
+    return getSessionUser() as unknown as User | null;
   }
 
   if (responseData?.user) {
