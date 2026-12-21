@@ -715,15 +715,22 @@ export default function ReelsView({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [activeIndex, moreReel, scrollToIndex]);
 
-  const requireAuth = () => {
-    if (!user?._id && !hasClientAuthSession()) {
+  const userIdRef = useRef<string | undefined>(user?._id);
+  userIdRef.current = user?._id;
+  const isMobileRef = useRef<boolean>(isMobile);
+  isMobileRef.current = isMobile;
+  const followingMapRef = useRef<Record<string, boolean>>(followingMap);
+  followingMapRef.current = followingMap;
+
+  const requireAuth = useCallback(() => {
+    if (!userIdRef.current && !hasClientAuthSession()) {
       router.push("/accounts/login");
       return false;
     }
     return true;
-  };
+  }, [router]);
 
-  const handleLike = async (reel: ReelPost) => {
+  const handleLike = useCallback(async (reel: ReelPost) => {
     if (!requireAuth()) return;
     const nextLiked = !reel.isLike;
     setReels((prev) =>
@@ -764,13 +771,13 @@ export default function ReelsView({
         ),
       );
     }
-  };
+  }, [requireAuth]);
 
-  const handleFollow = async (reel: ReelPost) => {
+  const handleFollow = useCallback(async (reel: ReelPost) => {
     if (!requireAuth()) return;
     const authorId = reel.author?._id;
-    if (!authorId || authorId === user?._id) return;
-    const prevFollowed = Boolean(followingMap[authorId]);
+    if (!authorId || authorId === userIdRef.current) return;
+    const prevFollowed = Boolean(followingMapRef.current[authorId]);
 
     setFollowPendingMap((prev) => ({ ...prev, [authorId]: true }));
     setFollowingMap((prev) => ({ ...prev, [authorId]: !prevFollowed }));
@@ -788,9 +795,9 @@ export default function ReelsView({
     } finally {
       setFollowPendingMap((prev) => ({ ...prev, [authorId]: false }));
     }
-  };
+  }, [requireAuth, showToast]);
 
-  const handleRepost = (reel: ReelPost) => {
+  const handleRepost = useCallback((reel: ReelPost) => {
     if (!requireAuth()) return;
     setRepostedIds((prev) => {
       const next = new Set(prev);
@@ -804,12 +811,12 @@ export default function ReelsView({
       persistIdSet(REPOSTED_STORAGE_KEY, next);
       return next;
     });
-  };
+  }, [requireAuth, showToast]);
 
-  const handleShare = async (reel: ReelPost) => {
+  const handleShare = useCallback(async (reel: ReelPost) => {
     const shareUrl = `${window.location.origin}/post/${reel._id}`;
     try {
-      if (navigator.share && isMobile) {
+      if (navigator.share && isMobileRef.current) {
         await navigator.share({
           title: `Thước phim của ${reel.author?.username || "Imagelyfe"}`,
           text: reel.caption || "",
@@ -822,9 +829,9 @@ export default function ReelsView({
     } catch {
       showToast("Đã sao chép liên kết thước phim");
     }
-  };
+  }, [showToast]);
 
-  const handleSave = (reel: ReelPost) => {
+  const handleSave = useCallback((reel: ReelPost) => {
     if (!requireAuth()) return;
     setSavedIds((prev) => {
       const next = new Set(prev);
@@ -838,7 +845,12 @@ export default function ReelsView({
       persistIdSet(SAVED_STORAGE_KEY, next);
       return next;
     });
-  };
+  }, [requireAuth, showToast]);
+
+  const handleOpenComments = useCallback((target: ReelPost) => {
+    setReplyTo(null);
+    setCommentReelId((prev) => (prev === target._id ? null : target._id));
+  }, []);
 
   const buildMoreMenuItems = (reel: ReelPost): MenuItem[] => {
     const isOwner = Boolean(user?._id && reel.author?._id === user._id);
@@ -1037,12 +1049,7 @@ export default function ReelsView({
                 isFollowing={Boolean(followingMap[authorId])}
                 followPending={Boolean(followPendingMap[authorId])}
                 onLike={handleLike}
-                onOpenComments={(target) => {
-                  setReplyTo(null);
-                  setCommentReelId((prev) =>
-                    prev === target._id ? null : target._id,
-                  );
-                }}
+                onOpenComments={handleOpenComments}
                 onRepost={handleRepost}
                 onShare={handleShare}
                 onSave={handleSave}

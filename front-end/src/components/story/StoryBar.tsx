@@ -13,6 +13,7 @@ import StoryAvatar from "./StoryAvatar";
 import AddStoryItem from "./AddStoryItem";
 import SeketonStory from "./StoryBarSkeleton";
 import { useDelayedLoading } from "@/hooks/useDelayedLoading";
+import { isMobileVideoEnvironment } from "@/utils/iosVideoPool";
 import CreateStoryModal from "./CreateStoryModal";
 
 interface StoryAuthor {
@@ -58,16 +59,16 @@ export default function StoryUserHome() {
     return () => window.clearTimeout(timer);
   }, [stories.length, syncNavArrows]);
 
-  // Proactively warm the first 5 story authors (API + images + opening video buffers + audio)
-  // so tapping any Story ring opens instantaneously
+  // Proactively warm upcoming story authors (capped on mobile/iOS to preserve Home active video bandwidth)
   useEffect(() => {
     if (stories.length === 0) return;
+    const mobile = isMobileVideoEnvironment();
     const timer = window.setTimeout(() => {
       prefetchStoryAuthors(
         stories.map((g) => g.author),
-        5
+        mobile ? 2 : 5
       );
-    }, 350);
+    }, mobile ? 750 : 350);
     return () => window.clearTimeout(timer);
   }, [stories, prefetchStoryAuthors]);
 

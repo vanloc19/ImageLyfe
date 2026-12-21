@@ -25,6 +25,10 @@ import {
 } from "lucide-react";
 import type { Highlight } from "@/services/HighlightService";
 import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
+import {
+  isMobileVideoEnvironment,
+  shouldUseVideoCrossOrigin,
+} from "@/utils/iosVideoPool";
 import AmbientGlow from "@/components/common/AmbientGlow";
 import ImagelyfeLogo from "@/components/common/BrandLogo";
 import { sendMessage as sendMessageApi } from "@/services/MessengerService";
@@ -447,29 +451,31 @@ export default function HighlightViewerModal({
           if (showMoreMenu) setShowMoreMenu(false);
         }}
       >
-        {/* Reused Ambient Glow fixed smoothly behind the active center card */}
-        <div className={styles.ambientHost} aria-hidden="true">
-          {item.mediaType === "video" ? (
-            <AmbientGlow
-              src={compatibleVideoSrc}
-              type="video"
-              videoElement={videoEl}
-              variant="story"
-              active={!effectivePaused || Boolean(videoEl)}
-            />
-          ) : (
-            <div className={styles.photoAmbientLayer}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                key={item.media}
-                src={item.media}
-                alt=""
-                className={styles.photoAmbientImg}
-                draggable={false}
+        {/* Reused Ambient Glow fixed smoothly behind the active center card (desktop only) */}
+        {!isMobileVideoEnvironment() && (
+          <div className={styles.ambientHost} aria-hidden="true">
+            {item.mediaType === "video" ? (
+              <AmbientGlow
+                src={compatibleVideoSrc}
+                type="video"
+                videoElement={videoEl}
+                variant="story"
+                active={!effectivePaused || Boolean(videoEl)}
               />
-            </div>
-          )}
-        </div>
+            ) : (
+              <div className={styles.photoAmbientLayer}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  key={item.media}
+                  src={item.media}
+                  alt=""
+                  className={styles.photoAmbientImg}
+                  draggable={false}
+                />
+              </div>
+            )}
+          </div>
+        )}
 
         {/* External Left & Right Navigation Arrows beside center card */}
         <div className={styles.navArrowHost}>
@@ -614,9 +620,14 @@ export default function HighlightViewerModal({
                                   ref={setVideoEl}
                                   src={getCompatibleVideoUrl(sl.media)}
                                   poster={getVideoPosterUrl(sl.media)}
-                                  crossOrigin="anonymous"
+                                  crossOrigin={
+                                    shouldUseVideoCrossOrigin()
+                                      ? "anonymous"
+                                      : undefined
+                                  }
                                   autoPlay
                                   playsInline
+                                  preload="auto"
                                   muted={muted}
                                   className={styles.mediaEl}
                                   onTimeUpdate={(e) => {

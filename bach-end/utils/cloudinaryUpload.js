@@ -17,13 +17,22 @@ export const uploadImage = async (filePath, folder = 'images') => {
   }
 };
 
-// Upload video nhanh (bỏ transcode đồng bộ chặn lâu; đầu phát tự chuẩn hóa H.264/AAC qua getCompatibleVideoUrl)
+// Upload video nhanh + async eager transcode H.264/AAC để mobile iOS luôn nhận HTTP 206 faststart tức thì
 export const uploadVideo = async (filePath, folder = 'videos') => {
   try {
     const result = await cloudinary.uploader.upload(filePath, {
       folder,
       resource_type: 'video',
       chunk_size: 6000000,
+      eager: [
+        {
+          format: 'mp4',
+          video_codec: 'h264',
+          audio_codec: 'aac',
+          quality: 'auto',
+        },
+      ],
+      eager_async: true,
     });
     fs.unlinkSync(filePath); // Xóa file tạm sau khi upload thành công
     return result;

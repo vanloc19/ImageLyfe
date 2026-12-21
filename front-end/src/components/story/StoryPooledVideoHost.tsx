@@ -1,13 +1,19 @@
 "use client";
 
 import React from "react";
-import { claimStoryVideo, releaseStoryVideo } from "@/utils/iosVideoPool";
+import {
+  applyVideoCrossOrigin,
+  claimStoryVideo,
+  markStoryVideoUnlocked,
+  releaseStoryVideo,
+} from "@/utils/iosVideoPool";
 
 export interface StoryPooledVideoHostProps {
   storyId: string;
   src: string;
   poster?: string;
   muted: boolean;
+  autoPlay?: boolean;
   fitClass: string;
   setVideoRef: React.Dispatch<React.SetStateAction<HTMLVideoElement | null>>;
   onLoadedMetadata: (video: HTMLVideoElement) => void;
@@ -19,6 +25,7 @@ export function StoryPooledVideoHost({
   src,
   poster,
   muted,
+  autoPlay = true,
   fitClass,
   setVideoRef,
   onLoadedMetadata,
@@ -35,6 +42,8 @@ export function StoryPooledVideoHost({
   fitClassRef.current = fitClass;
   const mutedRef = React.useRef(muted);
   mutedRef.current = muted;
+  const autoPlayRef = React.useRef(autoPlay);
+  autoPlayRef.current = autoPlay;
   const videoNodeRef = React.useRef<HTMLVideoElement | null>(null);
 
   React.useLayoutEffect(() => {
@@ -65,6 +74,7 @@ export function StoryPooledVideoHost({
     videoNodeRef.current = video;
 
     video.className = `relative z-[1] w-full h-full ${fitClassRef.current} select-none pointer-events-none`;
+    video.style.visibility = "visible";
     video.controls = false;
     video.setAttribute(
       "controlsList",
@@ -79,16 +89,12 @@ export function StoryPooledVideoHost({
     video.preload = "auto";
     video.loop = false;
     video.muted = mutedRef.current;
-    if (poster) {
-      video.poster = poster;
-    } else {
-      video.removeAttribute("poster");
-    }
-    if (src.startsWith("http")) {
-      video.crossOrigin = "anonymous";
-    } else {
-      video.removeAttribute("crossorigin");
-    }
+    video.volume = 1;
+    // StoryViewer renders a dedicated <img> poster directly beneath this host,
+    // so omit video.poster to prevent iOS Safari from double-decoding poster frames on swap.
+    video.removeAttribute("poster");
+    void poster;
+    applyVideoCrossOrigin(video, src);
 
     const handleMeta = () => {
       if (disposed) return;
@@ -104,7 +110,10 @@ export function StoryPooledVideoHost({
     video.addEventListener("loadedmetadata", handleMeta);
     video.addEventListener("ended", handleEnded);
 
-    const srcChanged = video.dataset.poolSrc !== src || Boolean(video.error);
+    const srcChanged =
+      video.dataset.poolSrc !== src ||
+      Boolean(video.error) ||
+      video.networkState === HTMLMediaElement.NETWORK_EMPTY;
     if (srcChanged) {
       video.pause();
       video.dataset.poolSrc = src;
@@ -120,6 +129,30 @@ export function StoryPooledVideoHost({
       }
       if (video.videoWidth > 0 && video.videoHeight > 0) {
         onLoadedMetadataRef.current(video);
+      }
+    }
+
+    // Start playback immediately before paint instead of waiting for a second StoryModal render+effect cycle.
+    // StoryModal's effect still attaches buffering/policy-mute fallback listeners cleanly.
+    if (autoPlayRef.current && video.paused) {
+      const p = video.play();
+      if (p && typeof p.then === "function") {
+        p.then(() => {
+          if (disposed || video.dataset.poolOwner !== ownerId) {
+            try {
+              video.pause();
+              video.muted = true;
+            } catch {
+              // Ignore stale pause errors
+            }
+            return;
+          }
+          if (!video.muted) {
+            markStoryVideoUnlocked();
+          }
+        }).catch(() => {
+          // StoryModal effect handles NotAllowedError muted fallback & UI sync
+        });
       }
     }
 

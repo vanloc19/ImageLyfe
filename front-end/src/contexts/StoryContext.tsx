@@ -20,7 +20,9 @@ import { clearLegacyStoryLocalStorage } from "@/utils/storyLocalStorage";
 import { prefetchStoryItems } from "@/utils/mediaPrefetch";
 import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 import {
+  isMobileVideoEnvironment,
   pauseAllStoryVideos,
+  prepareStoryVideoOnGesture,
   primeStoryVideoOnGesture,
   warmStoryVideoUrl,
 } from "@/utils/iosVideoPool";
@@ -254,18 +256,21 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         return;
       }
 
-      // Lookahead 6 upcoming story authors (TikTok-style) + 1 previous author
+      // Lookahead upcoming story authors: on mobile/iOS cap to +1..+2 so background fetches
+      // never starve the active Story video's cellular/Wi-Fi startup bandwidth.
+      const mobile = isMobileVideoEnvironment();
       const nextAuthor = queue[idx + 1] || null;
       if (!nextAuthor) {
         setNextAuthorPreview(null);
       } else {
         const cachedNext = prefetchedByAuthorRef.current[nextAuthor._id];
+        const nextMediaCount = mobile ? 2 : 6;
         if (cachedNext && cachedNext.length > 0) {
           setNextAuthorPreview({ author: nextAuthor, story: cachedNext[0] });
-          prefetchStoryItems(cachedNext, 0, 6);
+          prefetchStoryItems(cachedNext, 0, nextMediaCount);
         } else {
           setNextAuthorPreview(null);
-          void warmSingleAuthor(nextAuthor, 6).then((list) => {
+          void warmSingleAuthor(nextAuthor, nextMediaCount).then((list) => {
             if (list.length > 0 && activeAuthorIdRef.current === currentAuthorId) {
               setNextAuthorPreview({ author: nextAuthor, story: list[0] });
             }
@@ -273,11 +278,12 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         }
       }
 
-      // Prefetch authors +2 .. +6 ahead in background
-      for (let offset = 2; offset <= 6; offset++) {
+      // Prefetch authors ahead in background (desktop: +2..+6; mobile/iOS: only +2)
+      const maxAheadOffset = mobile ? 2 : 6;
+      for (let offset = 2; offset <= maxAheadOffset; offset++) {
         const upcoming = queue[idx + offset];
         if (!upcoming?._id) break;
-        void warmSingleAuthor(upcoming, offset <= 3 ? 4 : 2);
+        void warmSingleAuthor(upcoming, mobile ? 1 : offset <= 3 ? 4 : 2);
       }
 
       const prevAuthor = queue[idx - 1] || null;
@@ -326,14 +332,18 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         Math.max(0, Math.min(startIndex, transformed.length - 1))
       );
       setShowModal(true);
-      // Warm current/upcoming video in the persistent primed Story video pool immediately
+      // Warm NEXT slide (not active slide 0) in the standby pool slot; active slide is claimed immediately by StoryPooledVideoHost
       const safeStart = Math.max(0, Math.min(startIndex, transformed.length - 1));
-      const initialSlide = transformed[safeStart];
-      if (initialSlide?.mediaType === "video" && initialSlide.mediaUrl) {
-        warmStoryVideoUrl(getCompatibleVideoUrl(initialSlide.mediaUrl));
+      const nextSlide = transformed[safeStart + 1];
+      if (nextSlide?.mediaType === "video" && nextSlide.mediaUrl) {
+        warmStoryVideoUrl(getCompatibleVideoUrl(nextSlide.mediaUrl));
       }
-      // Warm remaining slides of the current author immediately
-      prefetchStoryItems(transformed, Math.max(0, startIndex + 1), 8);
+      // Warm remaining slides of the current author (capped on mobile/iOS to protect active video bandwidth)
+      prefetchStoryItems(
+        transformed,
+        Math.max(0, startIndex + 1),
+        isMobileVideoEnvironment() ? 3 : 8
+      );
       prefetchAdjacentAuthor(queue, author._id);
     },
     [prefetchAdjacentAuthor]
@@ -347,7 +357,33 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     ) => {
       if (isLoading) return;
       primeSharedAudioOnGesture();
-      primeStoryVideoOnGesture();
+
+      // Synchronously start first video inside the user's tap gesture when already cached or present in Home stories
+      const existingCached = prefetchedByAuthorRef.current[author._id];
+      const homeGroup = homeStoryGroups.find((g) => g.author._id === author._id);
+      const homeTransformed =
+        !existingCached?.length && homeGroup?.stories?.length
+          ? transformRawStories(homeGroup.stories)
+          : null;
+      const immediateList =
+        existingCached && existingCached.length > 0
+          ? existingCached
+          : homeTransformed;
+      const safeIdx = immediateList?.length
+        ? Math.max(0, Math.min(initialIndex, immediateList.length - 1))
+        : 0;
+      const firstSlide = immediateList?.[safeIdx];
+      if (firstSlide?.mediaType === "video" && firstSlide.mediaUrl) {
+        const shouldMuteFirst = firstSlide.audioUrl
+          ? firstSlide.muteOriginalAudio !== false
+          : false;
+        prepareStoryVideoOnGesture(
+          getCompatibleVideoUrl(firstSlide.mediaUrl),
+          shouldMuteFirst
+        );
+      } else {
+        primeStoryVideoOnGesture();
+      }
 
       // When an explicit multi-author queue is passed (e.g., Home story tray),
       // traverse that queue. When opened from a single-user entry point
@@ -362,16 +398,28 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
       setModalAuthor(author);
       setModalInitialIndex(initialIndex);
 
-      // Instant 0ms open if already prefetched, with silent background revalidation when stale
-      const existingCached = prefetchedByAuthorRef.current[author._id];
+      // Instant 0ms open if already prefetched or available from homeStoryGroups, with silent background revalidation when stale
       const fetchedAt = prefetchedAtRef.current[author._id] || 0;
-      const isFresh = Date.now() - fetchedAt <= STORY_PREFETCH_TTL_MS;
-      if (existingCached && existingCached.length > 0) {
-        applyAuthorStories(author, existingCached, initialIndex, finalQueue);
+      const isFresh =
+        Boolean(existingCached?.length) &&
+        Date.now() - fetchedAt <= STORY_PREFETCH_TTL_MS;
+      if (immediateList && immediateList.length > 0) {
+        applyAuthorStories(author, immediateList, initialIndex, finalQueue);
         if (!isFresh) {
           void loadAuthorStories(author, { forceFresh: true }).then((fresh) => {
             if (fresh.length > 0 && activeAuthorIdRef.current === author._id) {
-              setModalStories(fresh);
+              setModalStories((prev) => {
+                // Keep reference stable if slide IDs/URLs are identical so active video never restarts
+                const sameSlides =
+                  prev.length === fresh.length &&
+                  prev.every(
+                    (p, i) =>
+                      p._id === fresh[i]._id &&
+                      p.mediaUrl === fresh[i].mediaUrl &&
+                      p.audioUrl === fresh[i].audioUrl
+                  );
+                return sameSlides ? prev : fresh;
+              });
             }
           });
         }
@@ -392,7 +440,13 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         setIsLoading(false);
       }
     },
-    [isLoading, loadAuthorStories, applyAuthorStories, primeSharedAudioOnGesture]
+    [
+      isLoading,
+      homeStoryGroups,
+      loadAuthorStories,
+      applyAuthorStories,
+      primeSharedAudioOnGesture,
+    ]
   );
 
   const silenceSharedAudio = useCallback(() => {

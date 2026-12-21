@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { memo, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import VideoPlayer from "@/components/common/VideoPlayer";
 import AmbientGlow from "@/components/common/AmbientGlow";
@@ -41,7 +41,7 @@ export interface ReelSlideCardProps {
   onAuthorClick: (username: string) => void;
 }
 
-export function ReelSlideCard({
+export const ReelSlideCard = memo(function ReelSlideCard({
   reel,
   isActive,
   preloadVideo = false,
@@ -274,10 +274,10 @@ export function ReelSlideCard({
                     }
                   : undefined
               }
-              onVideoElement={setVideoEl}
-              onPlay={() => setIsVideoPlaying(true)}
-              onPause={() => setIsVideoPlaying(false)}
-              onMuteChange={setIsVideoMuted}
+              onVideoElement={isMobile ? undefined : setVideoEl}
+              onPlay={fallbackTrack ? () => setIsVideoPlaying(true) : undefined}
+              onPause={fallbackTrack ? () => setIsVideoPlaying(false) : undefined}
+              onMuteChange={fallbackTrack ? setIsVideoMuted : undefined}
             />
             {fallbackTrack && (
               <audio
@@ -393,4 +393,4 @@ export function ReelSlideCard({
       </div>
     </div>
   );
-}
+});

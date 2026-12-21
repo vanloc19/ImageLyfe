@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { isMobileVideoEnvironment } from "@/utils/iosVideoPool";
 import styles from "./AmbientGlow.module.scss";
 
 interface AmbientGlowProps {
@@ -367,7 +368,8 @@ export default function AmbientGlow({
   }, [src, type]);
 
   useEffect(() => {
-    if (type !== "video" || !videoElement || !active) return;
+    // Never run 2D canvas GPU->CPU video readback loops on mobile/iOS viewports
+    if (type !== "video" || !videoElement || !active || isMobileVideoEnvironment()) return;
 
     const canvas = canvasRef.current;
     if (!canvas) return;

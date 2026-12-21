@@ -2,6 +2,7 @@
 
 import React, {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   forwardRef,
@@ -16,12 +17,17 @@ import { HiMiniPlay } from "react-icons/hi2";
 import { Volume2, VolumeX } from "lucide-react";
 import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 import {
+  applyVideoCrossOrigin,
   claimSharedVideo,
   markSharedVideoUnlocked,
   primeSharedVideoOnGesture,
   releaseSharedVideo,
+  shouldUseVideoCrossOrigin,
   subscribeMediaGestureUnlock,
 } from "@/utils/iosVideoPool";
+
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
 import {
   acquireVideoModalLock,
   clearActivePlayingVideo,
@@ -316,9 +322,9 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       [autoPlay, isModalPlayer, mutedProp, getActiveVideo],
     );
 
-    // Claim the persistent shared <video> element when active so iOS Safari keeps unmuted playback
-    // unlocked across Reel slides, Home feed videos, and route transitions without per-video taps.
-    useEffect(() => {
+    // Claim the persistent shared <video> element synchronously before paint when active so iOS Safari
+    // keeps unmuted playback unlocked and starts frame decode with zero post-paint delay.
+    useIsomorphicLayoutEffect(() => {
       if (!shouldUseSharedPool) {
         if (sharedVideoRef.current) {
           sharedVideoRef.current = null;
@@ -392,11 +398,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       video.setAttribute("playsinline", "true");
       video.setAttribute("webkit-playsinline", "true");
       video.preload = "auto";
-      if (expectedSrc.startsWith("http")) {
-        video.crossOrigin = "anonymous";
-      } else {
-        video.removeAttribute("crossorigin");
-      }
+      applyVideoCrossOrigin(video, expectedSrc);
 
       const desiredMuted =
         mutedProp !== undefined ? mutedProp : getGlobalMutedState();
@@ -404,8 +406,10 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       video.volume = getGlobalVolumeState();
       setIsMutedState(desiredMuted);
 
+      const trackPlaybackTime = showProgressBar || isModalPlayer;
+
       const syncValidDuration = (v: HTMLVideoElement) => {
-        if (Number.isFinite(v.duration) && v.duration > 0) {
+        if (trackPlaybackTime && Number.isFinite(v.duration) && v.duration > 0) {
           setDuration(v.duration);
         }
       };
@@ -421,7 +425,9 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           setSharedFrameReady(true);
           setHasFirstFrame(true);
         }
-        setCurrentTime(t);
+        if (trackPlaybackTime) {
+          setCurrentTime(t);
+        }
       };
 
       const handleDurationChange = () => {
@@ -622,6 +628,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       objectFit,
       autoPlay,
       isModalPlayer,
+      showProgressBar,
       mutedProp,
       attemptPlay,
       primarySrc,
@@ -987,7 +994,9 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           ref={localRef}
           src={shouldAttachLocalSrc ? compatibleSrc : undefined}
           crossOrigin={
-            shouldAttachLocalSrc && compatibleSrc.startsWith("http")
+            shouldAttachLocalSrc &&
+            shouldUseVideoCrossOrigin() &&
+            compatibleSrc.startsWith("http")
               ? "anonymous"
               : undefined
           }
@@ -1011,12 +1020,14 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             if (shouldUseSharedPool) return;
             if (localRef.current) {
               const v = localRef.current;
-              if (Number.isFinite(v.duration) && v.duration > 0) {
-                setDuration(v.duration);
-              }
               const t = Number.isFinite(v.currentTime) ? v.currentTime : 0;
               if (t > 0 && !hasFirstFrame) setHasFirstFrame(true);
-              setCurrentTime(t);
+              if (showProgressBar || isModalPlayer) {
+                if (Number.isFinite(v.duration) && v.duration > 0) {
+                  setDuration(v.duration);
+                }
+                setCurrentTime(t);
+              }
               if (isModalPlayer) {
                 setActiveModalPlayback({ src: compatibleSrc, currentTime: t });
               }
@@ -1133,14 +1144,14 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           }}
         />
 
-        {/* Imperative host slot for the persistent iOS shared <video> pool (never contains React children) */}
+        {/* Imperative host slot for the persistent iOS shared <video> pool (never contains React children).
+            Keep opacity:1 as soon as sharedActive is true so iOS WebKit never throttles decode on an opacity:0 video;
+            the poster <img> sits above at z-[2] until the first frame is decoded. */}
         {useSharedPool && !isModalPlayer && !compact && (
           <div
             ref={sharedSlotRef}
             className={`${styles.sharedVideoSlot} ${
-              sharedActive && sharedFrameReady
-                ? styles.sharedVideoSlotReady
-                : ""
+              sharedActive ? styles.sharedVideoSlotReady : ""
             }`}
           />
         )}
@@ -1156,7 +1167,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             draggable={false}
             onLoad={() => setPosterLoaded(true)}
             onError={() => setPosterFailed(true)}
-            className={`absolute inset-0 w-full h-full pointer-events-none select-none z-[1] transition-opacity duration-200 ${
+            className={`absolute inset-0 w-full h-full pointer-events-none select-none z-[2] transition-opacity duration-200 ${
               posterLoaded ? "opacity-100" : "opacity-0"
             }`}
             style={{ objectFit }}

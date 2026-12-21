@@ -56,7 +56,7 @@ interface StoryUiProps {
   author: Author;
   stories: Story[];
   current: number;
-  progress: number;
+  attachProgressBarFill: (el: HTMLDivElement | null) => void;
   isMuted: boolean;
   isPlaying: boolean;
   onViewersOpenChange?: (open: boolean) => void;
@@ -93,7 +93,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
   author,
   stories,
   current,
-  progress,
+  attachProgressBarFill,
   isMuted,
   isPlaying,
   onViewersOpenChange,
@@ -690,29 +690,31 @@ const StoryUi: React.FC<StoryUiProps> = ({
           isMounted ? styles.carouselStageVisible : ""
         } ${canShowViewers && useDesktopSidePanel ? styles.viewersOpen : ""}`}
       >
-        {/* Ambient Glow fixed smoothly behind the active center card (video + photo) */}
-        <div className={styles.ambientHost} aria-hidden="true">
-          {isVideoStory ? (
-            <AmbientGlow
-              src={getCompatibleVideoUrl(story.mediaUrl)}
-              type="video"
-              videoElement={activeVideoEl}
-              variant="story"
-              active={isPlaying || Boolean(activeVideoEl)}
-            />
-          ) : story?.mediaUrl ? (
-            <div className={styles.photoAmbientLayer}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                key={story.mediaUrl}
-                src={story.mediaUrl}
-                alt=""
-                className={styles.photoAmbientImg}
-                draggable={false}
+        {/* Ambient Glow fixed smoothly behind the active center card (desktop only — never mount on mobile/iOS) */}
+        {!isMobile && (
+          <div className={styles.ambientHost} aria-hidden="true">
+            {isVideoStory ? (
+              <AmbientGlow
+                src={getCompatibleVideoUrl(story.mediaUrl)}
+                type="video"
+                videoElement={activeVideoEl}
+                variant="story"
+                active={isPlaying || Boolean(activeVideoEl)}
               />
-            </div>
-          ) : null}
-        </div>
+            ) : story?.mediaUrl ? (
+              <div className={styles.photoAmbientLayer}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  key={story.mediaUrl}
+                  src={story.mediaUrl}
+                  alt=""
+                  className={styles.photoAmbientImg}
+                  draggable={false}
+                />
+              </div>
+            ) : null}
+          </div>
+        )}
 
         {/* External Left & Right Navigation Arrows beside active center card */}
         <div className={styles.navArrowHost}>
@@ -941,16 +943,16 @@ const StoryUi: React.FC<StoryUiProps> = ({
                       className="flex-1 h-[2.5px] bg-white/30 rounded-full relative overflow-hidden"
                     >
                       <div
-                        className="h-full bg-white rounded-full absolute left-0 top-0"
-                        style={{
-                          width:
-                            idx < current
-                              ? "100%"
-                              : idx === current
-                              ? `${progress}%`
-                              : "0%",
-                          transition: "none",
-                        }}
+                        ref={idx === current ? attachProgressBarFill : undefined}
+                        className="h-full w-full bg-white rounded-full absolute left-0 top-0 origin-left will-change-transform"
+                        style={
+                          idx === current
+                            ? { transition: "none" }
+                            : {
+                                transform: `scaleX(${idx < current ? 1 : 0})`,
+                                transition: "none",
+                              }
+                        }
                       />
                     </div>
                   ))}
@@ -1057,16 +1059,16 @@ const StoryUi: React.FC<StoryUiProps> = ({
                       className="flex-1 h-[2.5px] bg-white/30 rounded-full relative overflow-hidden"
                     >
                       <div
-                        className="h-full bg-white rounded-full absolute left-0 top-0"
-                        style={{
-                          width:
-                            idx < current
-                              ? "100%"
-                              : idx === current
-                              ? `${progress}%`
-                              : "0%",
-                          transition: "none",
-                        }}
+                        ref={idx === current ? attachProgressBarFill : undefined}
+                        className="h-full w-full bg-white rounded-full absolute left-0 top-0 origin-left will-change-transform"
+                        style={
+                          idx === current
+                            ? { transition: "none" }
+                            : {
+                                transform: `scaleX(${idx < current ? 1 : 0})`,
+                                transition: "none",
+                              }
+                        }
                       />
                     </div>
                   ))}
@@ -1233,7 +1235,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                 spaceBetween={16}
                 observer={true}
                 observeParents={true}
-                speed={340}
+                speed={isMobile ? 210 : 340}
                 allowTouchMove={true}
                 resistanceRatio={0.45}
                 onSlideChange={handleSlideChange}
@@ -1303,6 +1305,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                               storyId={s._id}
                               src={getCompatibleVideoUrl(s.mediaUrl)}
                               poster={posterSrc}
+                              autoPlay={isPlaying}
                               muted={
                                 s.audioUrl
                                   ? s.muteOriginalAudio !== false

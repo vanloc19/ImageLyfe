@@ -310,8 +310,8 @@ const PostItem = memo(
           onContextMenu={(event) => event.preventDefault()}
           onDragStart={(event) => event.preventDefault()}
         >
-          {/* YouTube Ambient Mode real-color glow — VIDEO only */}
-          {glowType === "video" && (
+          {/* YouTube Ambient Mode real-color glow — Desktop VIDEO only */}
+          {!isMobileView && glowType === "video" && (
             <AmbientGlow
               src={glowSrc}
               type="video"
