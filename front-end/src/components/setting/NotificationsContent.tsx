@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import { useUser } from "@/hooks/useUser";
+import { useNotification } from "@/hooks/useNotification";
+import { playSoftNotificationChime } from "@/utils/tabAlert";
 import { updateProfile } from "@/services/UserService";
 import styles from "./SettingsView.module.scss";
 
@@ -23,6 +25,25 @@ const DEFAULT_PREFS: NotifPrefs = {
 
 export default function NotificationsContent() {
   const { user, updateCurrentUser } = useUser();
+  const { requestPermission, notify } = useNotification();
+  const [permission, setPermission] = useState<NotificationPermission>();
+  useEffect(() => {
+    if (!("Notification" in window)) return;
+    const sync = () => setPermission(Notification.permission);
+    sync();
+    window.addEventListener("focus", sync);
+    return () => window.removeEventListener("focus", sync);
+  }, []);
+
+  const enableAlerts = async () => {
+    void playSoftNotificationChime();
+    try {
+      setPermission(await requestPermission());
+    } catch {
+      setStatus({ type: "error", text: "Không thể xin quyền thông báo. Hãy kiểm tra cài đặt trang web trong trình duyệt." });
+    }
+  };
+
   const [prefs, setPrefs] = useState<NotifPrefs>(DEFAULT_PREFS);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [status, setStatus] = useState<{
@@ -40,6 +61,14 @@ export default function NotificationsContent() {
       messages: user.notificationPreferences.messages ?? true,
     });
   }, [user]);
+
+  const testNotification = () => {
+    const test = notify("Thông báo thử ImageLyfe", { body: "Đây là thông báo thử từ trình duyệt.", icon: "/icon-192.png" });
+    const failed = () => setStatus({ type: "error", text: "Không gửi được thông báo. Hãy kiểm tra quyền của trang web trong trình duyệt." });
+    if (!test) return failed();
+    setStatus({ type: "success", text: "Đã gửi yêu cầu. Nếu không thấy biểu ngữ, hãy kiểm tra chế độ Không làm phiền và quyền thông báo của trình duyệt trong hệ điều hành." });
+    test.onerror = failed;
+  };
 
   const togglePref = async (key: keyof NotifPrefs) => {
     const prev = prefs;
@@ -107,6 +136,30 @@ export default function NotificationsContent() {
 
   return (
     <div className={styles.formStack}>
+      <div className={styles.card}>
+        <p className={styles.toggleTitle}>Thông báo trình duyệt</p>
+        <p className={styles.toggleDesc} role="status">
+          {permission === "granted"
+            ? "Đã cho phép thông báo trên trình duyệt này."
+            : permission === "denied"
+              ? "Trình duyệt đã chặn thông báo. Hãy cho phép thông báo trong phần cài đặt trang web."
+              : permission === "default"
+                ? "Nhận thông báo tin nhắn và cuộc gọi khi bạn mở tab khác."
+                : "Thông báo trình duyệt không khả dụng trên thiết bị này."}
+        </p>
+        <button
+          type="button"
+          className={`${styles.primarySmallBtn} mt-3`}
+          onClick={permission === "default" ? enableAlerts : () => void playSoftNotificationChime()}
+        >
+          {permission === "default" ? "Bật thông báo trình duyệt" : "Thử âm báo"}
+        </button>
+        {permission === "granted" && (
+          <button type="button" className={`${styles.primarySmallBtn} mt-3 ms-2`} onClick={testNotification}>
+            Thử thông báo máy tính
+          </button>
+        )}
+      </div>
       {items.map((item) => {
         const disabledByMaster = !item.isMaster && prefs.pauseAll;
         const checked = prefs[item.key];

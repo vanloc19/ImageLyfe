@@ -13,7 +13,13 @@ import {
   callAck,
   notifyCallComplete,
 } from "@/components/call/group/lifecycle";
-import { startCallMedia } from "@/utils/callMedia";
+import { startCallMedia, getVoiceAudioStream } from "@/utils/callMedia";
+import {
+  attachRemoteAudioGuard,
+  createOutboundVoiceProcessor,
+  optimizeVoiceSdp,
+  type OutboundVoiceProcessor,
+} from "@/utils/callAudioPipeline";
 import InvitePeople from "@/components/call/group/InvitePeople";
 import IncomingCall from "./IncomingCall";
 
@@ -80,6 +86,8 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
 
   const promotionWindow = useRef<Window | null>(null);
   const localStream = useRef<MediaStream | null>(null);
+  const voiceProcessor = useRef<OutboundVoiceProcessor | null>(null);
+  const rawAudioTrack = useRef<MediaStreamTrack | null>(null);
   const screenStream = useRef<MediaStream | null>(null);
   const resumeCameraAfterShare = useRef(false);
   const peerConnection = useRef<RTCPeerConnection | null>(null);
@@ -104,6 +112,32 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
   const outgoingRingRef = useRef<HTMLAudioElement>(null);
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
+
+  const bindPeerAudioTrack = useCallback(
+    async (pc: RTCPeerConnection, local: MediaStream, track: MediaStreamTrack) => {
+      const transceiver = pc
+        .getTransceivers()
+        .find(
+          (item) =>
+            item.receiver.track.kind === "audio" ||
+            item.sender.track?.kind === "audio"
+        );
+      if (transceiver) {
+        transceiver.direction = "sendrecv";
+        if (transceiver.sender.track !== track) {
+          await transceiver.sender.replaceTrack(track);
+        }
+        return;
+      }
+      const sender = pc.getSenders().find((s) => s.track?.kind === "audio");
+      if (sender) {
+        if (sender.track !== track) await sender.replaceTrack(track);
+      } else {
+        pc.addTrack(track, local);
+      }
+    },
+    []
+  );
 
   const canShareScreen =
     typeof navigator !== "undefined" &&
@@ -196,6 +230,12 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
         screenStream.current.getTracks().forEach((t) => t.stop());
         screenStream.current = null;
       }
+      voiceProcessor.current?.dispose();
+      voiceProcessor.current = null;
+      if (rawAudioTrack.current) {
+        rawAudioTrack.current.stop();
+        rawAudioTrack.current = null;
+      }
       localStream.current = null;
       peerConnection.current = null;
       if (localVideoRef.current) localVideoRef.current.srcObject = null;
@@ -245,9 +285,12 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
       enqueue(async (pc) => {
         const offer = await pc.createOffer();
         if (owned.closed) return;
-        await pc.setLocalDescription(offer);
+        const tunedOffer = offer.sdp
+          ? { ...offer, sdp: optimizeVoiceSdp(offer.sdp) }
+          : offer;
+        await pc.setLocalDescription(tunedOffer);
         if (!owned.closed)
-          socket.emit("webrtc-offer", { ...payload, from: currentUserId, offer });
+          socket.emit("webrtc-offer", { ...payload, from: currentUserId, offer: tunedOffer });
       });
     };
 
@@ -257,7 +300,10 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
         await pc.setRemoteDescription(value.offer);
         if (owned.closed) return;
         // Guarantee every negotiated audio/video transceiver is sendrecv and bound to our local tracks
-        const localAudio = localStream.current?.getAudioTracks()[0] || null;
+        const localAudio =
+          voiceProcessor.current?.getActiveTrack() ||
+          localStream.current?.getAudioTracks()[0] ||
+          null;
         const localVideo = localStream.current?.getVideoTracks()[0] || null;
         for (const t of pc.getTransceivers()) {
           if (t.receiver.track.kind === "audio") {
@@ -276,12 +322,15 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
         await flushCandidates(pc);
         const answer = await pc.createAnswer();
         if (owned.closed) return;
-        await pc.setLocalDescription(answer);
+        const tunedAnswer = answer.sdp
+          ? { ...answer, sdp: optimizeVoiceSdp(answer.sdp) }
+          : answer;
+        await pc.setLocalDescription(tunedAnswer);
         if (!owned.closed)
           socket.emit("webrtc-answer", {
             ...payload,
             from: currentUserId,
-            answer,
+            answer: tunedAnswer,
           });
       });
     };
@@ -454,6 +503,13 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
         if (!owned.ownStream(local)) return;
         localStream.current = local;
 
+        const bindAudioTrackToPeer = (track: MediaStreamTrack) => {
+          if (!peerConnection.current || owned.closed) return;
+          enqueue(async (activePc) => {
+            await bindPeerAudioTrack(activePc, local, track);
+          });
+        };
+
         // Bind mic/camera tracks seamlessly whenever browser permission resolves without blocking WebRTC connection
         const handleCapturedTrack = (track: MediaStreamTrack) => {
           if (owned.closed) {
@@ -466,6 +522,16 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
               local.removeTrack(track);
               return;
             }
+            rawAudioTrack.current = track;
+            voiceProcessor.current?.dispose();
+            voiceProcessor.current = createOutboundVoiceProcessor(
+              track,
+              (processedTrack) => {
+                if (owned.closed) return;
+                bindAudioTrackToPeer(processedTrack);
+              },
+              false
+            );
             setMicMuted(false);
             setMediaError("");
             socket.emit("micStatusChanged", { ...payload, from: currentUserId, muted: false });
@@ -482,21 +548,29 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
           }
 
           if (peerConnection.current) {
-            enqueue(async (activePc) => {
-              const transceiver = activePc
-                .getTransceivers()
-                .find(
-                  (item) =>
-                    item.receiver.track.kind === track.kind ||
-                    item.sender.track?.kind === track.kind
-                );
-              if (transceiver) {
-                transceiver.direction = "sendrecv";
-                if (transceiver.sender.track !== track) {
-                  await transceiver.sender.replaceTrack(track);
+            const activeTrack =
+              track.kind === "audio"
+                ? voiceProcessor.current?.getActiveTrack() || track
+                : track;
+            if (track.kind === "audio") {
+              bindAudioTrackToPeer(activeTrack);
+            } else {
+              enqueue(async (activePc) => {
+                const transceiver = activePc
+                  .getTransceivers()
+                  .find(
+                    (item) =>
+                      item.receiver.track.kind === "video" ||
+                      item.sender.track?.kind === "video"
+                  );
+                if (transceiver) {
+                  transceiver.direction = "sendrecv";
+                  if (transceiver.sender.track !== activeTrack) {
+                    await transceiver.sender.replaceTrack(activeTrack);
+                  }
                 }
-              }
-            });
+              });
+            }
           }
         };
 
@@ -545,7 +619,8 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
         peerConnection.current = pc;
 
         if (role === "caller") {
-          const audioTrack = local.getAudioTracks()[0];
+          const audioTrack =
+            voiceProcessor.current?.getActiveTrack() || local.getAudioTracks()[0];
           const videoTrack = local.getVideoTracks()[0];
           if (audioTrack) pc.addTrack(audioTrack, local);
           else pc.addTransceiver("audio", { direction: "sendrecv" });
@@ -553,11 +628,12 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
           else pc.addTransceiver("video", { direction: "sendrecv" });
         }
 
+        let disposeRemoteGuard: (() => void) | null = null;
         const tryPlayRemoteAudio = () => {
           const el = remoteAudioRef.current;
           if (!el || !el.srcObject) return;
           el.muted = false;
-          el.volume = 1;
+          if (!disposeRemoteGuard) el.volume = 0.9;
           void el
             .play()
             .then(() => {
@@ -621,6 +697,17 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
             }
             if (remoteAudioRef.current) {
               remoteAudioRef.current.srcObject = remoteAudio;
+              if (!disposeRemoteGuard) {
+                disposeRemoteGuard = attachRemoteAudioGuard(
+                  remoteAudioRef.current,
+                  remoteAudio,
+                  0.9
+                );
+                owned.onDispose(() => {
+                  disposeRemoteGuard?.();
+                  disposeRemoteGuard = null;
+                });
+              }
               tryPlayRemoteAudio();
             }
             event.track.addEventListener("unmute", tryPlayRemoteAudio);
@@ -671,7 +758,7 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
           finish({ notifyPeer: true, closeWindow: false });
       });
     };
-  }, [currentUserId, remoteUserId, directCallId, initialType, role]);
+  }, [currentUserId, remoteUserId, directCallId, initialType, role, bindPeerAudioTrack]);
 
   const getVideoSender = () => {
     const pc = peerConnection.current;
@@ -839,28 +926,25 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
 
     if (micMuted && local.getAudioTracks().length === 0) {
       try {
-        const audio = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-        });
+        const audio = await getVoiceAudioStream();
         if (!owned.ownStream(audio)) return;
         const track = audio.getAudioTracks()[0];
         if (!track) return;
         track.enabled = true;
-        const transceiver = pc
-          ?.getTransceivers()
-          .find((item) => item.receiver.track.kind === "audio");
-        if (transceiver) {
-          transceiver.direction = "sendrecv";
-          await transceiver.sender.replaceTrack(track);
-        } else {
-          const sender = pc?.getSenders().find((s) => s.track?.kind === "audio");
-          if (sender) await sender.replaceTrack(track);
-          else pc?.addTrack(track, local);
-        }
+        rawAudioTrack.current = track;
+        voiceProcessor.current?.dispose();
+        voiceProcessor.current = createOutboundVoiceProcessor(
+          track,
+          (processedTrack) => {
+            if (owned.closed) return;
+            const activePc = peerConnection.current;
+            if (activePc) {
+              void bindPeerAudioTrack(activePc, local, processedTrack).catch(() => {});
+            }
+          },
+          false
+        );
+        if (pc) await bindPeerAudioTrack(pc, local, voiceProcessor.current.getActiveTrack());
         local.addTrack(track);
         setMicMuted(false);
         setMediaError("");
@@ -875,14 +959,19 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
       return;
     }
 
-    local.getAudioTracks().forEach((track) => {
-      track.enabled = micMuted;
-    });
-    setMicMuted(!micMuted);
+    const nextMuted = !micMuted;
+    if (voiceProcessor.current) {
+      voiceProcessor.current.setMuted(nextMuted);
+    } else {
+      local.getAudioTracks().forEach((track) => {
+        track.enabled = !nextMuted;
+      });
+    }
+    setMicMuted(nextMuted);
     socketService.getSocket().emit("micStatusChanged", {
       directCallId,
       to: remoteUserId,
-      muted: !micMuted,
+      muted: nextMuted,
     });
   };
 
@@ -1051,7 +1140,6 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
           const el = remoteAudioRef.current;
           if (!el) return;
           el.muted = false;
-          el.volume = 1;
           void el.play().then(() => setAudioBlocked(false)).catch(() => {});
         }}
         callStatus={callStatus}

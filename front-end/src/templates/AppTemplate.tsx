@@ -7,7 +7,6 @@ import SiderBar from "@/components/navigation/NavigationSidebar";
 import Footer from "@/components/common/Footer";
 import MainContent from "./MainContent";
 import NotificationPermissionRequester from "@/components/notification/NotificationPermissionRequester";
-import GlobalMessengerNotificationListener from "@/components/notification/GlobalMessengerNotificationListener";
 
 const MessengerPreview = dynamic(
   () => import("@/components/messenger/MessengerPreview"),
@@ -60,7 +59,6 @@ export default function AppShell({
   return (
     <>
       <NotificationPermissionRequester />
-      <GlobalMessengerNotificationListener />
       <MessengerPreview />
       <div style={{ display: "flex", minHeight: "100vh" }}>
         <SiderBar />

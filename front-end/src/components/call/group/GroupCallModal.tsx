@@ -8,7 +8,8 @@ import { notifyCallComplete } from './lifecycle';
 import { useUser } from '@/hooks/useUser';
 import { socketService } from '@/libs/SocketClient';
 import { createPeerConnection } from '@/services/MessengerService';
-import { startCallMedia } from '@/utils/callMedia';
+import { startCallMedia, getVoiceAudioStream } from '@/utils/callMedia';
+import { attachRemoteAudioGuard, createOutboundVoiceProcessor, type OutboundVoiceProcessor } from '@/utils/callAudioPipeline';
 import { addGroupMembers, getActiveGroupCall, getGroup, inviteGroupCall, type CallParticipant, type GroupCall as Call } from '@/services/GroupService';
 import { Mesh, type Signal } from './call';
 import InvitePeople from './InvitePeople';
@@ -21,9 +22,16 @@ function Tile({ participant, stream, local }: { participant: CallParticipant; st
     const video = ref.current;
     if (!video) return;
     video.srcObject = stream || null;
-    if (stream) void video.play().catch(() => setBlocked(true));
-    return () => { video.srcObject = null; };
-  }, [stream]);
+    let disposeGuard: (() => void) | null = null;
+    if (stream) {
+      if (!local) disposeGuard = attachRemoteAudioGuard(video, stream, 0.9);
+      void video.play().catch(() => setBlocked(true));
+    }
+    return () => {
+      disposeGuard?.();
+      video.srcObject = null;
+    };
+  }, [stream, local]);
   return <div className={styles.tile}>
     <video ref={ref} autoPlay playsInline muted={local} className={participant.videoOff ? styles.hiddenVideo : ''} />
     {(participant.videoOff || !stream) && <div className={styles.avatar}>
@@ -47,11 +55,33 @@ export default function GroupCall({ callId, groupId, onEnd }: { callId: string; 
   const [reconnect, setReconnect] = useState(0);
   const [disconnected, setDisconnected] = useState(false);
   const stream = useRef<MediaStream | null>(null);
+  const voiceProcessor = useRef<OutboundVoiceProcessor | null>(null);
+  const rawAudioTrack = useRef<MediaStreamTrack | null>(null);
   const mesh = useRef<Mesh | null>(null);
   const stop = useRef<() => void>(() => {});
   const toggling = useRef(false);
   const onEndRef = useRef(onEnd);
   onEndRef.current = onEnd;
+
+  const attachAudioProcessor = (
+    rawTrack: MediaStreamTrack,
+    localStream: MediaStream,
+    initialMuted: boolean,
+    isStale: () => boolean
+  ) => {
+    rawAudioTrack.current = rawTrack;
+    voiceProcessor.current?.dispose();
+    voiceProcessor.current = createOutboundVoiceProcessor(
+      rawTrack,
+      processedTrack => {
+        if (isStale() || stream.current !== localStream) return;
+        localStream.getAudioTracks().forEach(t => { if (t !== processedTrack) localStream.removeTrack(t); });
+        if (!localStream.getAudioTracks().includes(processedTrack)) localStream.addTrack(processedTrack);
+        void mesh.current?.audio(processedTrack).catch(() => {});
+      },
+      initialMuted
+    );
+  };
 
   useEffect(() => {
     if (!self) return;
@@ -66,6 +96,8 @@ export default function GroupCall({ callId, groupId, onEnd }: { callId: string; 
       if (attempted && socket.connected) socket.emit('group:call-leave', { callId });
       attempted = false; joined = false;
       mesh.current?.close(); mesh.current = null;
+      voiceProcessor.current?.dispose(); voiceProcessor.current = null;
+      rawAudioTrack.current?.stop(); rawAudioTrack.current = null;
       stream.current?.getTracks().forEach(track => track.stop()); stream.current = null;
     };
     const finish = () => { release(); notifyCallComplete(callId); onEndRef.current(); };
@@ -105,6 +137,8 @@ export default function GroupCall({ callId, groupId, onEnd }: { callId: string; 
         if (mediaError) setError(mediaError);
         const hasAudio = local.getAudioTracks().length > 0;
         const hasVideo = local.getVideoTracks().length > 0;
+        const initialRawAudio = local.getAudioTracks()[0];
+        if (initialRawAudio) attachAudioProcessor(initialRawAudio, local, false, () => cancelled);
         stream.current = local; setVideoOff(!hasVideo); setMuted(!hasAudio);
         setStreams({ [self]: local });
         const config = await createPeerConnection();
@@ -172,19 +206,29 @@ export default function GroupCall({ callId, groupId, onEnd }: { callId: string; 
     <div className={styles.controls}>
       {disconnected ? <button onClick={() => setReconnect(n => n + 1)}>Kết nối lại</button> : <>
         <button aria-label={muted ? 'Bật mic' : 'Tắt mic'} aria-pressed={muted} onClick={async () => {
-          if (!stream.current) return;
-          if (muted && !stream.current.getAudioTracks().length) {
+          const local = stream.current;
+          if (!local) return;
+          if (muted && local.getAudioTracks().length === 0) {
             try {
-              const audio = await navigator.mediaDevices.getUserMedia({ audio: true });
+              const audio = await getVoiceAudioStream();
               const track = audio.getAudioTracks()[0];
-              if (track) stream.current.addTrack(track);
+              if (track) {
+                local.addTrack(track);
+                attachAudioProcessor(track, local, false, () => stream.current !== local);
+                if (voiceProcessor.current) {
+                  await mesh.current?.audio(voiceProcessor.current.getActiveTrack());
+                }
+              }
               setMuted(false); publish(false, videoOff);
             } catch {
               setError('Không thể bật micro.');
             }
             return;
           }
-          stream.current.getAudioTracks().forEach(t => { t.enabled = muted; }); setMuted(!muted); publish(!muted, videoOff);
+          const nextMuted = !muted;
+          if (voiceProcessor.current) voiceProcessor.current.setMuted(nextMuted);
+          else local.getAudioTracks().forEach(t => { t.enabled = !nextMuted; });
+          setMuted(nextMuted); publish(nextMuted, videoOff);
         }}><span style={{ display: 'block', width: 24, height: 24, opacity: muted ? 0.55 : 1 }}><MicrophoneIcon /></span></button>
         <button aria-label={videoOff ? 'Bật camera' : 'Tắt camera'} aria-pressed={!videoOff} onClick={toggleVideo}><VideoIcon style={{ opacity: videoOff ? 0.55 : 1 }} /></button>
         <button aria-label="Thêm người" disabled={participants.length >= 6} onClick={() => setInvite(true)}>Thêm người</button>

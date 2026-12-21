@@ -376,7 +376,10 @@ export const register = async (req, res) => {
   }
 };
 
-// Rotate HttpOnly refresh token -> mint fresh 15m access token + new refresh token (with reuse detection)
+const REFRESH_ROTATION_GRACE_MS = 15_000;
+const REFRESH_INFLIGHT_GRACE_MS = 3_000;
+
+// Rotate HttpOnly refresh token -> mint fresh 1h access token + new 90d refresh token (race-safe reuse detection)
 export const refreshSession = async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store');
@@ -414,35 +417,63 @@ export const refreshSession = async (req, res) => {
       });
     }
 
+    const now = new Date();
     const presentedHash = hashToken(rawRt);
-    const storedToken = await RefreshToken.findOne({ tokenHash: presentedHash });
 
-    if (!storedToken) {
-      clearAllSessionCookies(res, req);
-      return res.status(401).json({
-        success: false,
-        code: 'INVALID_REFRESH_TOKEN',
-        message: 'Phiên đăng nhập không hợp lệ',
-      });
-    }
+    // Atomically claim the active token so concurrent tabs cannot both rotate the same RT
+    const claimedToken = await RefreshToken.findOneAndUpdate(
+      { tokenHash: presentedHash, revokedAt: null, expiresAt: { $gt: now } },
+      { $set: { revokedAt: now } },
+      { new: false }
+    );
 
-    // Reuse detection: if an already-rotated/revoked token is replayed, revoke the entire token family!
-    if (storedToken.revokedAt) {
-      await RefreshToken.updateMany(
-        { familyId: storedToken.familyId, revokedAt: null },
-        { $set: { revokedAt: new Date() } }
-      );
-      clearAllSessionCookies(res, req);
-      return res.status(401).json({
-        success: false,
-        code: 'SESSION_REVOKED',
-        message: 'Phát hiện phiên đăng nhập bất thường, vui lòng đăng nhập lại',
-      });
-    }
+    if (!claimedToken) {
+      const existingToken = await RefreshToken.findOne({ tokenHash: presentedHash });
 
-    if (storedToken.expiresAt <= new Date()) {
-      storedToken.revokedAt = new Date();
-      await storedToken.save();
+      if (!existingToken) {
+        clearAllSessionCookies(res, req);
+        return res.status(401).json({
+          success: false,
+          code: 'INVALID_REFRESH_TOKEN',
+          message: 'Phiên đăng nhập không hợp lệ',
+        });
+      }
+
+      if (existingToken.revokedAt) {
+        const revokedAgeMs = now.getTime() - new Date(existingToken.revokedAt).getTime();
+        if (revokedAgeMs >= 0 && revokedAgeMs <= REFRESH_ROTATION_GRACE_MS) {
+          const hasActiveReplacement = existingToken.replacedByHash
+            ? await RefreshToken.exists({
+                tokenHash: existingToken.replacedByHash,
+                revokedAt: null,
+                expiresAt: { $gt: now },
+              })
+            : revokedAgeMs <= REFRESH_INFLIGHT_GRACE_MS;
+
+          if (hasActiveReplacement) {
+            return res.status(409).json({
+              success: false,
+              code: 'REFRESH_RACE_RETRY',
+              message: 'Phiên đăng nhập đang được làm mới, vui lòng thử lại',
+            });
+          }
+        }
+
+        // True reuse outside grace window or with revoked replacement: revoke entire token family
+        await RefreshToken.updateMany(
+          { familyId: existingToken.familyId, revokedAt: null },
+          { $set: { revokedAt: now } }
+        );
+        clearAllSessionCookies(res, req);
+        return res.status(401).json({
+          success: false,
+          code: 'SESSION_REVOKED',
+          message: 'Phát hiện phiên đăng nhập bất thường, vui lòng đăng nhập lại',
+        });
+      }
+
+      existingToken.revokedAt = now;
+      await existingToken.save();
       clearAllSessionCookies(res, req);
       return res.status(401).json({
         success: false,
@@ -451,10 +482,8 @@ export const refreshSession = async (req, res) => {
       });
     }
 
-    const user = await User.findById(storedToken.user).select('-password');
+    const user = await User.findById(claimedToken.user).select('-password');
     if (!user) {
-      storedToken.revokedAt = new Date();
-      await storedToken.save();
       clearAllSessionCookies(res, req);
       return res.status(401).json({
         success: false,
@@ -468,11 +497,12 @@ export const refreshSession = async (req, res) => {
       req,
       res,
       user,
-      storedToken.familyId
+      claimedToken.familyId
     );
-    storedToken.revokedAt = new Date();
-    storedToken.replacedByHash = nextSession.tokenHash;
-    await storedToken.save();
+    await RefreshToken.updateOne(
+      { _id: claimedToken._id },
+      { $set: { replacedByHash: nextSession.tokenHash } }
+    );
 
     return res.status(200).json({
       success: true,

@@ -39,15 +39,25 @@ export default function CallProvider({ userId }: { userId: string }) {
   const playRingtone = () => {
     const audio = ringtone.current;
     if (!audio || !current.current || busy.current) return;
+    const invitation = current.current;
     audio.muted = false;
     audio.volume = 1;
     void audio.play().then(() => {
       if (current.current && !busy.current) setRingBlocked(false);
       else { audio.pause(); audio.currentTime = 0; }
     }).catch(() => {
-      if (current.current && !busy.current) { setRingBlocked(true); playSoftNotificationChime(); }
+      if (current.current === invitation && !busy.current) setRingBlocked(true);
     });
   };
+  useEffect(() => {
+    if (!incoming || !ringBlocked || inCall) return;
+    const ring = () => {
+      if (current.current === incoming && !busy.current) void playSoftNotificationChime();
+    };
+    ring();
+    const timer = window.setInterval(ring, 2000);
+    return () => window.clearInterval(timer);
+  }, [incoming, ringBlocked, inCall]);
   const clear = () => {
     current.current = null; setCurrent(null); setMetadata(null); setError(''); setRingBlocked(false); dispatch(setIncoming(null));
     stopCallTabAlert();

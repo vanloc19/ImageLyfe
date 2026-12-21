@@ -9,6 +9,8 @@ let callAlertLabel: string | null = null;
 let callAlertAlt: string | null = null;
 let activityCount = 0;
 let activityLabel = "";
+let unreadTitle = "";
+let lastFrame = "";
 let audioCtx: AudioContext | null = null;
 let unlockBound = false;
 let visibilityBound = false;
@@ -16,7 +18,7 @@ let badgedFaviconUrl: string | null = null;
 
 function ensureAudioContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
-  if (!audioCtx) {
+  if (!audioCtx || audioCtx.state === "closed") {
     const Ctor =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext })
@@ -28,9 +30,6 @@ function ensureAudioContext(): AudioContext | null {
       return null;
     }
   }
-  if (audioCtx.state === "suspended") {
-    void audioCtx.resume().catch(() => {});
-  }
   return audioCtx;
 }
 
@@ -38,16 +37,32 @@ export function initTabAlertAudioUnlock(): void {
   if (typeof window === "undefined" || unlockBound) return;
   unlockBound = true;
   const unlock = () => {
-    ensureAudioContext();
+    const ctx = ensureAudioContext();
+    if (ctx && ctx.state !== "running") void ctx.resume().catch(() => {});
   };
-  window.addEventListener("pointerdown", unlock, { passive: true });
-  window.addEventListener("keydown", unlock, { passive: true });
+  window.addEventListener("pointerdown", unlock, { passive: true, capture: true });
+  window.addEventListener("pointerup", unlock, { passive: true, capture: true });
+  window.addEventListener("keydown", unlock, { capture: true });
 }
 
-export function playSoftNotificationChime(): void {
+let resuming = false;
+
+export async function playSoftNotificationChime(): Promise<void> {
   const ctx = ensureAudioContext();
-  if (!ctx || ctx.state !== "running") return;
+  if (!ctx) return;
   try {
+    if (ctx.state !== "running") {
+      if (resuming) return;
+      resuming = true;
+      const started = Date.now();
+      try {
+        await ctx.resume();
+      } finally {
+        resuming = false;
+      }
+      // Autoplay may hold resume() until a much later gesture.
+      if (Date.now() - started > 1000 || ctx !== audioCtx) return;
+    }
     const now = ctx.currentTime;
     const playTone = (freq: number, startOffset: number, duration: number) => {
       const osc = ctx.createOscillator();
@@ -55,7 +70,7 @@ export function playSoftNotificationChime(): void {
       osc.type = "sine";
       osc.frequency.setValueAtTime(freq, now + startOffset);
       gain.gain.setValueAtTime(0.0001, now + startOffset);
-      gain.gain.exponentialRampToValueAtTime(0.08, now + startOffset + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.32, now + startOffset + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -127,7 +142,7 @@ function setFaviconBadged(active: boolean): void {
     return;
   }
   buildBadgedFavicon((url) => {
-    if (callAlertLabel || activityCount > 0) {
+    if (callAlertLabel || unreadTitle || activityCount > 0) {
       link.href = url;
     }
   });
@@ -135,7 +150,7 @@ function setFaviconBadged(active: boolean): void {
 
 function captureBaseTitleIfIdle(): void {
   if (typeof document === "undefined") return;
-  if (!callAlertLabel && activityCount === 0) {
+  if (!callAlertLabel && !unreadTitle && activityCount === 0) {
     baseTitle = document.title || "Imagelyfe";
   }
 }
@@ -151,8 +166,9 @@ function syncAlertLoop(): void {
   if (typeof document === "undefined" || typeof window === "undefined") return;
   stopBlinkTimer();
 
-  if (!callAlertLabel && activityCount === 0) {
-    if (baseTitle) document.title = baseTitle;
+  if (!callAlertLabel && !unreadTitle && activityCount === 0) {
+    if (lastFrame && document.title === lastFrame) document.title = baseTitle;
+    lastFrame = "";
     setFaviconBadged(false);
     return;
   }
@@ -161,15 +177,20 @@ function syncAlertLoop(): void {
   blinkPhase = false;
 
   const applyFrame = () => {
+    // Next may replace the page title on navigation while alerts are active.
+    if (lastFrame && document.title !== lastFrame) baseTitle = document.title;
     if (callAlertLabel) {
       document.title = blinkPhase
         ? callAlertAlt || baseTitle || "Imagelyfe"
         : callAlertLabel;
+    } else if (unreadTitle) {
+      document.title = blinkPhase ? `● ${unreadTitle}` : unreadTitle;
     } else if (activityCount > 0) {
       document.title = blinkPhase
         ? baseTitle || "Imagelyfe"
         : `(${activityCount}) ${activityLabel}`;
     }
+    lastFrame = document.title;
     blinkPhase = !blinkPhase;
   };
 
@@ -177,16 +198,29 @@ function syncAlertLoop(): void {
   blinkTimer = window.setInterval(applyFrame, callAlertLabel ? 900 : 1100);
 }
 
+export function setUnreadTabTitle(count: number, label: string): void {
+  const title = count ? `(${count}) ${label}` : "";
+  if (title === unreadTitle) return;
+  captureBaseTitleIfIdle();
+  unreadTitle = title;
+  syncAlertLoop();
+}
+
+export function clearUnreadTabTitle(): void {
+  unreadTitle = "";
+  syncAlertLoop();
+}
+
+function clearActivityOnReturn(): void {
+  if (document.hidden || !document.hasFocus() || !activityCount) return;
+  activityCount = 0;
+  activityLabel = "";
+  syncAlertLoop();
+}
+
 function ensureVisibilityCleanup(): void {
   if (typeof document === "undefined" || typeof window === "undefined" || visibilityBound) return;
   visibilityBound = true;
-  const clearActivityOnReturn = () => {
-    if (!document.hidden && activityCount > 0) {
-      activityCount = 0;
-      activityLabel = "";
-      syncAlertLoop();
-    }
-  };
   document.addEventListener("visibilitychange", clearActivityOnReturn);
   window.addEventListener("focus", clearActivityOnReturn);
 }
@@ -209,17 +243,9 @@ export function stopCallTabAlert(): void {
   syncAlertLoop();
 }
 
-export function triggerTabActivityAlert(
-  label: string,
-  options?: { playSound?: boolean; evenWhenVisible?: boolean }
-): void {
-  if (typeof document === "undefined") return;
+export function triggerTabActivityAlert(label: string): void {
+  if (typeof window === "undefined" || typeof document === "undefined" || !document.hidden) return;
   ensureVisibilityCleanup();
-  const shouldBadge = options?.evenWhenVisible || document.hidden;
-  if (options?.playSound !== false && document.hidden) {
-    playSoftNotificationChime();
-  }
-  if (!shouldBadge) return;
   captureBaseTitleIfIdle();
   activityCount += 1;
   activityLabel = label;

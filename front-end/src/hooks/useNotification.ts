@@ -3,10 +3,10 @@ import { useCallback, useRef } from "react";
 export function useNotification() {
   const activeNotifications = useRef<Set<Notification>>(new Set());
 
-  const requestPermission = useCallback(() => {
-    if (typeof window !== "undefined" && "Notification" in window) {
-      Notification.requestPermission();
-    }
+  const requestPermission = useCallback(async () => {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    if (Notification.permission !== "default") return Notification.permission;
+    return Notification.requestPermission();
   }, []);
 
   const notify = useCallback((
