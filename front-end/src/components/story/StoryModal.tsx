@@ -93,7 +93,14 @@ const StoryModal: React.FC<
     isViewersOpenRef.current = nextOpen;
     setIsViewersOpen(nextOpen);
   }, []);
-  const [progress, setProgress] = useState(0);
+  const progressBarFillRef = useRef<HTMLDivElement | null>(null);
+  const progressRatioRef = useRef<number>(0);
+  const attachProgressBarFill = useCallback((el: HTMLDivElement | null) => {
+    progressBarFillRef.current = el;
+    if (el) {
+      el.style.transform = `scaleX(${progressRatioRef.current})`;
+    }
+  }, []);
   const [isBuffering, setIsBuffering] = useState(false);
   const [videoRef, setVideoRef] = useState<HTMLVideoElement | null>(null);
   const [duration, setDuration] = useState<number>(7000);
@@ -257,6 +264,15 @@ const StoryModal: React.FC<
     }
   }, [open, story?._id, story?.mediaType]);
 
+  const setProgressDom = useCallback((ratio: number) => {
+    const clamped = Math.max(0, Math.min(1, ratio));
+    progressRatioRef.current = clamped;
+    const el = progressBarFillRef.current;
+    if (el) {
+      el.style.transform = `scaleX(${clamped})`;
+    }
+  }, []);
+
   const resetProgress = useCallback(() => {
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
@@ -265,8 +281,8 @@ const StoryModal: React.FC<
     elapsedRef.current = 0;
     lastTickRef.current = performance.now();
     advanceLockRef.current = false;
-    setProgress(0);
-  }, []);
+    setProgressDom(0);
+  }, [setProgressDom]);
 
   const clearPendingSwitchTimer = useCallback(() => {
     if (pendingSwitchTimerRef.current !== null) {
@@ -330,7 +346,7 @@ const StoryModal: React.FC<
     };
   }, [open, author._id, initialIndex, stories.length, resetProgress, leadOffset, clearPendingSwitchTimer]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     resetProgress();
   }, [current, story?._id, resetProgress]);
 
@@ -360,7 +376,7 @@ const StoryModal: React.FC<
         if (pendingAuthorSwitchRef.current === "next") {
           commitAuthorSwitch("next");
         }
-      }, 390);
+      }, isMobileViewport ? 250 : 390);
       return;
     }
     pauseAllStoryVideos();
@@ -385,6 +401,7 @@ const StoryModal: React.FC<
     handleClose,
     clearPendingSwitchTimer,
     commitAuthorSwitch,
+    isMobileViewport,
   ]);
 
   const goToPrev = useCallback(() => {
@@ -413,7 +430,7 @@ const StoryModal: React.FC<
         if (pendingAuthorSwitchRef.current === "prev") {
           commitAuthorSwitch("prev");
         }
-      }, 390);
+      }, isMobileViewport ? 250 : 390);
       return;
     }
     pauseAllStoryVideos();
@@ -432,6 +449,7 @@ const StoryModal: React.FC<
     onPrevAuthor,
     clearPendingSwitchTimer,
     commitAuthorSwitch,
+    isMobileViewport,
   ]);
 
   // Compute exact duration for current slide
@@ -952,14 +970,14 @@ const StoryModal: React.FC<
         elapsedRef.current += dt;
       }
 
-      const newProgress = Math.min(
-        100,
-        (elapsedRef.current / Math.max(1000, actualDuration)) * 100
+      const newRatio = Math.min(
+        1,
+        elapsedRef.current / Math.max(1000, actualDuration)
       );
-      setProgress(newProgress);
+      setProgressDom(newRatio);
 
       if (!deltail && elapsedRef.current >= actualDuration) {
-        setProgress(100);
+        setProgressDom(1);
         if (!advanceLockRef.current) {
           advanceLockRef.current = true;
           advanceToNext();
@@ -987,6 +1005,7 @@ const StoryModal: React.FC<
     videoRef,
     deltail,
     advanceToNext,
+    setProgressDom,
   ]);
 
   // URL sync (/story/:id, preserving ?scope=single for single-author playback)
@@ -1052,7 +1071,7 @@ const StoryModal: React.FC<
           if (pendingAuthorSwitchRef.current === "prev") {
             commitAuthorSwitch("prev");
           }
-        }, 390);
+        }, isMobileViewport ? 250 : 390);
         return;
       }
 
@@ -1066,7 +1085,7 @@ const StoryModal: React.FC<
           if (pendingAuthorSwitchRef.current === "next") {
             commitAuthorSwitch("next");
           }
-        }, 390);
+        }, isMobileViewport ? 250 : 390);
         return;
       }
 
@@ -1092,6 +1111,7 @@ const StoryModal: React.FC<
       unlockStoryAudio,
       clearPendingSwitchTimer,
       commitAuthorSwitch,
+      isMobileViewport,
     ]
   );
 
@@ -1229,7 +1249,7 @@ const StoryModal: React.FC<
         author={author}
         stories={stories}
         current={current}
-        progress={progress}
+        attachProgressBarFill={attachProgressBarFill}
         isMuted={isMuted || videoPolicyMuted}
         isPlaying={effectivePlaying}
         onViewersOpenChange={handleViewersOpenChange}

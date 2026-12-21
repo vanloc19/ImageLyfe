@@ -3,6 +3,7 @@
 // avatars, and audio tracks with bounded concurrency and fast-scroll cancellation.
 
 import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
+import { isIOSWebKit } from "@/utils/iosVideoPool";
 
 const MEDIA_CACHE_NAME = "ig-media-prefetch-v1";
 const MAX_PREFETCHED_URL_SET = 180;
@@ -13,15 +14,6 @@ const DEFAULT_NORMAL_BYTES = 1024 * 1024; // ~1 MB (~3-4s opening buffer)
 const MOBILE_HIGH_PRIORITY_BYTES = 640 * 1024; // ~640 KB fast opening buffer on mobile Chromium
 const MOBILE_NORMAL_BYTES = 384 * 1024; // ~384 KB
 const AUDIO_PREFETCH_BYTES = 256 * 1024; // ~256 KB (~8-10s MP3)
-
-function isIOSWebKit(): boolean {
-  if (typeof navigator === "undefined") return false;
-  const ua = navigator.userAgent || "";
-  return (
-    /iPad|iPhone|iPod/i.test(ua) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
-  );
-}
 
 function isMobileViewport(): boolean {
   return typeof window !== "undefined" && window.innerWidth <= 768;
@@ -242,6 +234,9 @@ export function prefetchAudioChunk(
   if (!url) return null;
   const trimmed = url.trim();
   if (!trimmed) return null;
+  // On iOS Safari/WebKit, CoreMedia (<audio>) does not share cache with fetch() Range responses,
+  // so avoid wasting mobile bandwidth on fetch() audio chunks (StoryModal's preload <audio> handles it).
+  if (isIOSWebKit()) return trimmed;
   enqueueMediaRange(trimmed, AUDIO_PREFETCH_BYTES, "normal", group);
   return trimmed;
 }
@@ -264,9 +259,13 @@ export function prefetchReelsWindow(
     return;
   }
 
+  // On mobile/iOS, cap image/poster lookahead to avoid flooding HTTP/2 streams while active video buffers
+  const effectiveLookahead =
+    isIOSWebKit() || isMobileViewport() ? Math.min(lookahead, 3) : lookahead;
+
   const keepUrls = new Set<string>();
   const start = Math.max(0, activeIndex);
-  const end = Math.min(reels.length - 1, activeIndex + lookahead);
+  const end = Math.min(reels.length - 1, activeIndex + effectiveLookahead);
 
   for (let i = start; i <= end; i++) {
     const reel = reels[i];
