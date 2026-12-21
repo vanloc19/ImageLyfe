@@ -1,4 +1,5 @@
 import { announceCallWindow } from './lifecycle';
+import { optimizeVoiceSdp } from '@/utils/callAudioPipeline';
 
 export type Signal = { description?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
 
@@ -56,7 +57,8 @@ export class Mesh {
           try {
             const offer = await pc.createOffer();
             if (this.closed || this.peers.get(id) !== state) return;
-            await pc.setLocalDescription(offer);
+            const tunedOffer = offer.sdp ? { ...offer, sdp: optimizeVoiceSdp(offer.sdp) } : offer;
+            await pc.setLocalDescription(tunedOffer);
             if (!this.closed && this.peers.get(id) === state) this.send(id, { description: pc.localDescription!.toJSON?.() || pc.localDescription! });
           } finally { state.makingOffer = false; }
         });
@@ -84,7 +86,8 @@ export class Mesh {
         if (payload.description.type === 'offer') {
           const answer = await pc.createAnswer();
           if (this.closed || this.peers.get(from) !== peer) return;
-          await pc.setLocalDescription(answer);
+          const tunedAnswer = answer.sdp ? { ...answer, sdp: optimizeVoiceSdp(answer.sdp) } : answer;
+          await pc.setLocalDescription(tunedAnswer);
           if (!this.closed && this.peers.get(from) === peer) this.send(from, { description: pc.localDescription!.toJSON?.() || pc.localDescription! });
         }
       }
@@ -101,6 +104,21 @@ export class Mesh {
       const transceiver = pc.getTransceivers().find(t => t.receiver.track.kind === 'video');
       if (!transceiver) throw new Error('Không tìm thấy kênh camera. Hãy kết nối lại.');
       return transceiver.sender.replaceTrack(track);
+    }));
+  }
+  async audio(track: MediaStreamTrack) {
+    if (this.closed) return;
+    await Promise.all([...this.peers.values()].map(async ({ pc }) => {
+      const transceiver = pc.getTransceivers().find(
+        t => t.receiver.track.kind === 'audio' || t.sender.track?.kind === 'audio'
+      );
+      if (transceiver) {
+        transceiver.direction = 'sendrecv';
+        if (transceiver.sender.track !== track) await transceiver.sender.replaceTrack(track);
+        return;
+      }
+      const sender = pc.getSenders().find(s => s.track?.kind === 'audio');
+      if (sender && sender.track !== track) await sender.replaceTrack(track);
     }));
   }
   close() {
