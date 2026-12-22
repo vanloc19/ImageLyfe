@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
 import {
+  ExternalLink,
   FlipHorizontal2,
   Mic,
   MicOff,
@@ -373,6 +374,17 @@ export default function CallModalUi({
               <FlipHorizontal2 size={18} />
             </button>
           )}
+          <a
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Mở tab mới để lướt app trong khi gọi"
+            title="Lướt app ở tab mới (giữ nguyên cuộc gọi)"
+            className={styles.closeBtn}
+            style={{ textDecoration: "none" }}
+          >
+            <ExternalLink size={17} />
+          </a>
           <button
             type="button"
             aria-label="Kết thúc cuộc gọi"
@@ -391,6 +403,7 @@ export default function CallModalUi({
           autoPlay
           playsInline
           muted
+          data-call-media="true"
           className={`${styles.remoteVideo} ${
             isRemoteScreenSharing || remoteUseContain ? styles.remoteVideoContain : ""
           } ${applyRemoteMirror ? styles.remoteVideoMirrored : ""} ${
@@ -438,6 +451,7 @@ export default function CallModalUi({
             autoPlay
             playsInline
             muted
+            data-call-media="true"
             className={`${styles.localVideo} ${
               isScreenSharing ? styles.localVideoUnmirrored : ""
             }`}
@@ -448,7 +462,7 @@ export default function CallModalUi({
         </div>
       </div>
 
-      <audio ref={remoteAudioRef} autoPlay playsInline />
+      <audio ref={remoteAudioRef} autoPlay playsInline data-call-media="true" />
 
       {/* Floating Facebook Messenger bottom control dock */}
       <div className={styles.controlDockWrap}>

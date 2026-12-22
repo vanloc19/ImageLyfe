@@ -19,6 +19,8 @@ import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 import {
   applyVideoCrossOrigin,
   claimSharedVideo,
+  isIOSWebKit,
+  isSharedVideoUnlocked,
   markSharedVideoUnlocked,
   primeSharedVideoOnGesture,
   releaseSharedVideo,
@@ -45,6 +47,10 @@ import {
   subscribeGlobalVolume,
   subscribeModalLock,
 } from "./videoPlayerCoordinator";
+import {
+  isActiveCallMediaLocked,
+  subscribeActiveCallMediaLock,
+} from "@/utils/callMediaLock";
 import styles from "./VideoPlayer.module.scss";
 
 export {
@@ -280,6 +286,10 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       (targetVideo?: HTMLVideoElement | null) => {
         const video = targetVideo ?? getActiveVideo();
         if (!video) return;
+        if (isActiveCallMediaLocked()) {
+          if (!video.paused) video.pause();
+          return;
+        }
         if (!isModalPlayer && isVideoModalLocked()) {
           if (!video.paused) video.pause();
           return;
@@ -287,8 +297,20 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         if (!autoPlay || userPausedRef.current || video.dataset.userPaused)
           return;
 
-        const desiredMuted =
+        const baseDesiredMuted =
           mutedProp !== undefined ? mutedProp : getGlobalMutedState();
+        // On iOS Safari, skip the 150-350ms NotAllowedError round-trip when this pool slot has not been
+        // gesture-unlocked yet: start muted immediately so frame 0 plays in 0ms and auto-unmutes on tap.
+        const shouldStartPolicyMuted =
+          !baseDesiredMuted &&
+          shouldUseSharedPool &&
+          isIOSWebKit() &&
+          !isSharedVideoUnlocked();
+        const desiredMuted = baseDesiredMuted || shouldStartPolicyMuted;
+        if (shouldStartPolicyMuted) {
+          policyMutedRef.current = true;
+          setPolicyMutedUi(true);
+        }
         video.muted = desiredMuted;
         video.volume = getGlobalVolumeState();
         setIsMutedState(desiredMuted);
@@ -319,7 +341,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             });
         }
       },
-      [autoPlay, isModalPlayer, mutedProp, getActiveVideo],
+      [autoPlay, isModalPlayer, mutedProp, shouldUseSharedPool, getActiveVideo],
     );
 
     // Claim the persistent shared <video> element synchronously before paint when active so iOS Safari
@@ -488,7 +510,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
       const handlePlaying = () => {
         if (!isCurrent()) return;
-        if (!isModalPlayer && isVideoModalLocked()) {
+        if (isActiveCallMediaLocked() || (!isModalPlayer && isVideoModalLocked())) {
           video.pause();
           return;
         }
@@ -507,7 +529,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
       const handlePlay = () => {
         if (!isCurrent()) return;
-        if (!isModalPlayer && isVideoModalLocked()) {
+        if (isActiveCallMediaLocked() || (!isModalPlayer && isVideoModalLocked())) {
           video.pause();
           return;
         }
@@ -573,8 +595,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       const srcChanged =
         video.dataset.poolSrc !== expectedSrc ||
         Boolean(video.error) ||
-        video.networkState === HTMLMediaElement.NETWORK_EMPTY ||
-        !video.currentSrc;
+        (!video.getAttribute("src") && !video.currentSrc);
       if (srcChanged) {
         setSharedFrameReady(false);
         setHasFirstFrame(false);
@@ -585,7 +606,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         video.src = expectedSrc;
         video.load();
       } else if (video.readyState >= 2 && hasDecodedDims(video)) {
-        if (video.ended) {
+        if (video.ended || video.currentTime > 0.4) {
           try {
             video.currentTime = 0;
           } catch {
@@ -643,6 +664,10 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         if (!video.paused) video.pause();
         return;
       }
+      if (isActiveCallMediaLocked()) {
+        if (!video.paused) video.pause();
+        return;
+      }
       if (!isModalPlayer && isVideoModalLocked()) {
         if (!video.paused) video.pause();
         return;
@@ -676,6 +701,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         ) {
           return;
         }
+        if (isActiveCallMediaLocked()) return;
         if (!isModalPlayer && isVideoModalLocked()) return;
 
         const wasPolicyMuted = policyMutedRef.current || video.muted;
@@ -718,6 +744,27 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
       return subscribeMediaGestureUnlock(unlockAudio);
     }, [mutedProp, autoPlay, isModalPlayer, getActiveVideo]);
+
+    // Pause ALL post/feed/Reels/modal videos immediately while any direct or group call is active (same-tab or cross-tab)
+    useEffect(() => {
+      const listener = (callLocked: boolean) => {
+        const video = getActiveVideo();
+        if (!video) return;
+        if (callLocked) {
+          if (!video.paused) {
+            video.pause();
+          }
+        } else if (
+          autoPlay &&
+          !userPausedRef.current &&
+          !video.dataset.userPaused &&
+          (isModalPlayer || !isVideoModalLocked())
+        ) {
+          attemptPlay(video);
+        }
+      };
+      return subscribeActiveCallMediaLock(listener);
+    }, [isModalPlayer, autoPlay, attemptPlay, getActiveVideo]);
 
     // Subscribe feed videos to modal lock so background videos pause when modal/story opens & resume cleanly on close
     useEffect(() => {
@@ -990,6 +1037,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         onMouseEnter={() => setShowControls(true)}
         onMouseLeave={() => setShowControls(false)}
       >
+        {!shouldUseSharedPool && (
         <video
           ref={localRef}
           src={shouldAttachLocalSrc ? compatibleSrc : undefined}
@@ -1104,7 +1152,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           }}
           onPlay={() => {
             if (shouldUseSharedPool) return;
-            if (!isModalPlayer && isVideoModalLocked()) {
+            if (isActiveCallMediaLocked() || (!isModalPlayer && isVideoModalLocked())) {
               localRef.current?.pause();
               return;
             }
@@ -1143,6 +1191,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             setHasError(true);
           }}
         />
+        )}
 
         {/* Imperative host slot for the persistent iOS shared <video> pool (never contains React children).
             Keep opacity:1 as soon as sharedActive is true so iOS WebKit never throttles decode on an opacity:0 video;

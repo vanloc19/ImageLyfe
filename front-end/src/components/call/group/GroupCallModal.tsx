@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
-import { ChevronLeft, ChevronRight, Grid2x2, Pin, PinOff, UserPlus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, Grid2x2, Pin, PinOff, UserPlus } from 'lucide-react';
 import { PhoneIcon, VideoIcon } from '@/components/common/ReferenceIcons';
 import { MicrophoneIcon } from '@/components/messenger/ComposerIcons';
 import { notifyCallComplete } from './lifecycle';
@@ -11,6 +11,7 @@ import { socketService } from '@/libs/SocketClient';
 import { createPeerConnection } from '@/services/MessengerService';
 import { startCallMedia, getVoiceAudioStream } from '@/utils/callMedia';
 import { attachRemoteAudioGuard, createOutboundVoiceProcessor, type OutboundVoiceProcessor } from '@/utils/callAudioPipeline';
+import { acquireActiveCallMediaLock } from '@/utils/callMediaLock';
 import {
   addGroupMembers,
   getActiveGroupCall,
@@ -52,7 +53,7 @@ function RemoteAudioSink({ stream }: { stream: MediaStream }) {
       audio.srcObject = null;
     };
   }, [stream]);
-  return <audio ref={ref} autoPlay playsInline className={styles.hiddenAudio} />;
+  return <audio ref={ref} autoPlay playsInline data-call-media="true" className={styles.hiddenAudio} />;
 }
 
 function Tile({
@@ -101,6 +102,7 @@ function Tile({
         autoPlay
         playsInline
         muted={local}
+        data-call-media="true"
         className={`${!cameraOn ? styles.hiddenVideo : ''} ${local ? styles.localVideo : ''}`}
       />
       {!cameraOn && (
@@ -170,6 +172,11 @@ export default function GroupCall({ callId, groupId, onEnd }: { callId: string; 
   const toggling = useRef(false);
   const onEndRef = useRef(onEnd);
   onEndRef.current = onEnd;
+
+  useEffect(() => {
+    if (disconnected) return;
+    return acquireActiveCallMediaLock(`group-${callId}`);
+  }, [callId, disconnected]);
 
   useEffect(() => {
     const check = () => setIsCompactViewport(window.innerWidth <= 700);
@@ -496,16 +503,30 @@ export default function GroupCall({ callId, groupId, onEnd }: { callId: string; 
             {activeCameraCount > 0 ? ` · ${activeCameraCount} camera bật` : ''}
           </p>
         </div>
-        {effectivePinned && (
-          <button
-            type="button"
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+          {effectivePinned && (
+            <button
+              type="button"
+              className={styles.layoutToggleBtn}
+              onClick={() => setPinnedId(null)}
+            >
+              <Grid2x2 size={15} />
+              <span>Chế độ lưới</span>
+            </button>
+          )}
+          <a
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
             className={styles.layoutToggleBtn}
-            onClick={() => setPinnedId(null)}
+            style={{ textDecoration: 'none' }}
+            title="Lướt app ở tab mới (giữ nguyên cuộc gọi)"
+            aria-label="Mở tab mới để lướt app trong khi gọi"
           >
-            <Grid2x2 size={15} />
-            <span>Chế độ lưới</span>
-          </button>
-        )}
+            <ExternalLink size={15} />
+            <span>Lướt app</span>
+          </a>
+        </div>
       </header>
 
       {error && <p role="alert" className={styles.error}>{error}</p>}

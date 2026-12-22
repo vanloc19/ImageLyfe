@@ -18,8 +18,11 @@ import { useBodyScrollLock } from "@/utils/bodyScrollLock";
 import { getSessionUserId } from "@/utils/authSession";
 import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
 import {
+  isIOSWebKit,
+  isStoryVideoUnlocked,
   markStoryVideoUnlocked,
   pauseAllStoryVideos,
+  prepareStoryVideoOnGesture,
   primeStoryVideoOnGesture,
   subscribeMediaGestureUnlock,
   warmStoryVideoUrl,
@@ -113,6 +116,32 @@ const StoryModal: React.FC<
     () => externalAudioRef?.current || localAudioRef.current,
     [externalAudioRef]
   );
+
+  // Pause Story video & audio immediately whenever any direct or group call is active
+  useEffect(() => {
+    if (!open) return;
+    let unsub: (() => void) | undefined;
+    let cancelled = false;
+    void import("@/utils/callMediaLock").then(({ isActiveCallMediaLocked, subscribeActiveCallMediaLock }) => {
+      if (cancelled) return;
+      if (isActiveCallMediaLocked()) {
+        setIsPlaying(false);
+        pauseAllStoryVideos();
+        getAudioEl()?.pause();
+      }
+      unsub = subscribeActiveCallMediaLock((locked) => {
+        if (locked) {
+          setIsPlaying(false);
+          pauseAllStoryVideos();
+          getAudioEl()?.pause();
+        }
+      });
+    });
+    return () => {
+      cancelled = true;
+      unsub?.();
+    };
+  }, [open, getAudioEl]);
   const preloadAudioRef = useRef<HTMLAudioElement | null>(null);
   const swiperRef = useRef<SwiperCore | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -128,7 +157,9 @@ const StoryModal: React.FC<
   const isMutedRef = useRef<boolean>(isMuted);
   isMutedRef.current = isMuted;
 
-  const [isMobileViewport, setIsMobileViewport] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth <= 768 : false
+  );
 
   useEffect(() => {
     const checkMobile = () => setIsMobileViewport(window.innerWidth <= 768);
@@ -139,10 +170,10 @@ const StoryModal: React.FC<
 
   const useDesktopCarousel =
     !isMobileViewport && Boolean(carouselAuthors && carouselAuthors.length > 1);
-  const hasPrevSentinel =
-    !useDesktopCarousel && Boolean(hasPrevAuthor && prevAuthorPreview?.story);
-  const hasNextSentinel =
-    !useDesktopCarousel && Boolean(hasNextAuthor && nextAuthorPreview?.story);
+  // Base sentinel presence ONLY on synchronously-known hasPrevAuthor / hasNextAuthor
+  // (never wait for async preview fetches, which used to flip leadOffset and remount Swiper mid-playback!).
+  const hasPrevSentinel = !useDesktopCarousel && Boolean(hasPrevAuthor);
+  const hasNextSentinel = !useDesktopCarousel && Boolean(hasNextAuthor);
   const leadOffset = hasPrevSentinel ? 1 : 0;
 
   const story = stories[current];
@@ -355,7 +386,15 @@ const StoryModal: React.FC<
     setIsPlaying(true);
     if (current < stories.length - 1) {
       const nextSlide = stories[current + 1];
-      if (!nextSlide?.mediaType?.startsWith("video")) {
+      if (nextSlide?.mediaType?.startsWith("video") && nextSlide.mediaUrl) {
+        const shouldMuteNext = nextSlide.audioUrl
+          ? nextSlide.muteOriginalAudio !== false
+          : isMutedRef.current;
+        prepareStoryVideoOnGesture(
+          getCompatibleVideoUrl(nextSlide.mediaUrl),
+          shouldMuteNext
+        );
+      } else {
         pauseAllStoryVideos();
       }
       unlockStoryAudio(nextSlide?.audioUrl);
@@ -367,7 +406,17 @@ const StoryModal: React.FC<
       return;
     }
     if (hasNextSentinel && swiperRef.current && onNextAuthor) {
-      pauseAllStoryVideos();
+      if (nextAuthorPreview?.story?.mediaType?.startsWith("video") && nextAuthorPreview.story.mediaUrl) {
+        const shouldMuteNext = nextAuthorPreview.story.audioUrl
+          ? nextAuthorPreview.story.muteOriginalAudio !== false
+          : isMutedRef.current;
+        prepareStoryVideoOnGesture(
+          getCompatibleVideoUrl(nextAuthorPreview.story.mediaUrl),
+          shouldMuteNext
+        );
+      } else {
+        pauseAllStoryVideos();
+      }
       stopAndClearAudio(getAudioEl());
       pendingAuthorSwitchRef.current = "next";
       swiperRef.current.slideNext();
@@ -376,7 +425,7 @@ const StoryModal: React.FC<
         if (pendingAuthorSwitchRef.current === "next") {
           commitAuthorSwitch("next");
         }
-      }, isMobileViewport ? 250 : 390);
+      }, isMobileViewport ? 160 : 340);
       return;
     }
     pauseAllStoryVideos();
@@ -396,6 +445,7 @@ const StoryModal: React.FC<
     stories,
     hasNextSentinel,
     hasNextAuthor,
+    nextAuthorPreview,
     onNextAuthor,
     deltail,
     handleClose,
@@ -409,7 +459,15 @@ const StoryModal: React.FC<
     setIsPlaying(true);
     if (current > 0) {
       const prevSlide = stories[current - 1];
-      if (!prevSlide?.mediaType?.startsWith("video")) {
+      if (prevSlide?.mediaType?.startsWith("video") && prevSlide.mediaUrl) {
+        const shouldMutePrev = prevSlide.audioUrl
+          ? prevSlide.muteOriginalAudio !== false
+          : isMutedRef.current;
+        prepareStoryVideoOnGesture(
+          getCompatibleVideoUrl(prevSlide.mediaUrl),
+          shouldMutePrev
+        );
+      } else {
         pauseAllStoryVideos();
       }
       unlockStoryAudio(prevSlide?.audioUrl);
@@ -421,7 +479,17 @@ const StoryModal: React.FC<
       return;
     }
     if (hasPrevSentinel && swiperRef.current && onPrevAuthor) {
-      pauseAllStoryVideos();
+      if (prevAuthorPreview?.story?.mediaType?.startsWith("video") && prevAuthorPreview.story.mediaUrl) {
+        const shouldMutePrev = prevAuthorPreview.story.audioUrl
+          ? prevAuthorPreview.story.muteOriginalAudio !== false
+          : isMutedRef.current;
+        prepareStoryVideoOnGesture(
+          getCompatibleVideoUrl(prevAuthorPreview.story.mediaUrl),
+          shouldMutePrev
+        );
+      } else {
+        pauseAllStoryVideos();
+      }
       stopAndClearAudio(getAudioEl());
       pendingAuthorSwitchRef.current = "prev";
       swiperRef.current.slidePrev();
@@ -430,7 +498,7 @@ const StoryModal: React.FC<
         if (pendingAuthorSwitchRef.current === "prev") {
           commitAuthorSwitch("prev");
         }
-      }, isMobileViewport ? 250 : 390);
+      }, isMobileViewport ? 160 : 340);
       return;
     }
     pauseAllStoryVideos();
@@ -446,6 +514,7 @@ const StoryModal: React.FC<
     stories,
     hasPrevSentinel,
     hasPrevAuthor,
+    prevAuthorPreview,
     onPrevAuthor,
     clearPendingSwitchTimer,
     commitAuthorSwitch,
@@ -757,6 +826,10 @@ const StoryModal: React.FC<
     if (shouldMuteVideo) {
       videoPolicyMutedRef.current = false;
       setVideoPolicyMuted(false);
+    } else if (isIOSWebKit() && !isStoryVideoUnlocked()) {
+      // Keep muted until next gesture unlock; unmuting an unprimed iOS <video> mid-play causes WebKit to pause it!
+      videoPolicyMutedRef.current = true;
+      setVideoPolicyMuted(true);
     }
 
     videoRef.muted = shouldMuteVideo || videoPolicyMutedRef.current;
@@ -1020,9 +1093,15 @@ const StoryModal: React.FC<
     if (open && !wasOpenRef.current) {
       prevPathRef.current = window.location.pathname + window.location.search;
       wasOpenRef.current = true;
-      window.history.pushState({}, "", targetUrl);
+      const timer = window.setTimeout(() => {
+        window.history.pushState({}, "", targetUrl);
+      }, 180);
+      return () => window.clearTimeout(timer);
     } else if (open && wasOpenRef.current) {
-      window.history.replaceState({}, "", targetUrl);
+      const timer = window.setTimeout(() => {
+        window.history.replaceState({}, "", targetUrl);
+      }, 180);
+      return () => window.clearTimeout(timer);
     }
   }, [open, current, stories, deltail, isSingleAuthorScope]);
 

@@ -70,5 +70,10 @@ export const inviteGroupCall = (groupId: string, callId: string, memberIds: stri
 export const getGroupCallSfuToken = (groupId: string, callId: string) => request<GroupCallSfuConfig>(`/${encodeURIComponent(groupId)}/calls/${encodeURIComponent(callId)}/sfu-token`, post({}));
 export const promoteDirectCall = (directCallId: string, name: string, memberIds: string[]) => request<{ call: GroupCall; group: GroupConversation }>('/calls/promote', post({ directCallId, name, memberIds }));
 export function openGroupCall(call: GroupCall): Window | null {
-  return window.open(`/call-modal?groupId=${encodeURIComponent(call.groupId)}&callId=${encodeURIComponent(call.callId)}`, 'CallWindow', 'width=1100,height=760,resizable=yes');
+  const url = `/call-modal?groupId=${encodeURIComponent(call.groupId)}&callId=${encodeURIComponent(call.callId)}`;
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+  return isMobile
+    ? window.open(url, '_blank')
+    : window.open(url, 'CallWindow', 'width=1100,height=760,resizable=yes');
 }

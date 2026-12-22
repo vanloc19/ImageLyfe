@@ -137,10 +137,16 @@ const StoryUi: React.FC<StoryUiProps> = ({
   const toastTimerRef = React.useRef<number | null>(null);
   const tapFeedbackTimerRef = React.useRef<number | null>(null);
   const [showViewers, setShowViewers] = React.useState(false);
-  const [isMobile, setIsMobile] = React.useState(false);
+  const [isMobile, setIsMobile] = React.useState(() =>
+    typeof window !== "undefined" ? window.innerWidth <= 768 : false
+  );
   const [isMounted, setIsMounted] = React.useState(false);
-  const [viewportWidth, setViewportWidth] = React.useState(1440);
-  const [viewportHeight, setViewportHeight] = React.useState(900);
+  const [viewportWidth, setViewportWidth] = React.useState(() =>
+    typeof window !== "undefined" ? window.innerWidth : 1440
+  );
+  const [viewportHeight, setViewportHeight] = React.useState(() =>
+    typeof window !== "undefined" ? window.innerHeight : 900
+  );
 
   React.useEffect(() => {
     const raf = window.requestAnimationFrame(() => setIsMounted(true));
@@ -1225,7 +1231,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                 </div>
               )}
               <Swiper
-                key={`${author._id}-${hasPrevSentinel ? 1 : 0}-${hasNextSentinel ? 1 : 0}`}
+                key={author._id}
                 onSwiper={(swiper) => {
                   swiperRef.current = swiper;
                   window.requestAnimationFrame(syncSwiperLayout);
@@ -1235,7 +1241,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                 spaceBetween={16}
                 observer={true}
                 observeParents={true}
-                speed={isMobile ? 210 : 340}
+                speed={isMobile ? 140 : 300}
                 allowTouchMove={true}
                 resistanceRatio={0.45}
                 onSlideChange={handleSlideChange}
@@ -1244,26 +1250,28 @@ const StoryUi: React.FC<StoryUiProps> = ({
                 onTouchEnd={handleSwiperTouchEnd}
                 className="w-full h-full"
               >
-                {hasPrevSentinel && leadOffset > 0 && prevAuthorPreview?.story && (
+                {hasPrevSentinel && leadOffset > 0 && (
                   <SwiperSlide
-                    key={`sentinel-prev-${prevAuthorPreview.author._id}-${prevAuthorPreview.story._id}`}
+                    key="sentinel-prev"
                     className={`flex items-center justify-center relative ${styles.slide}`}
                     style={{ backgroundColor: "#000000" }}
                   >
                     <div className="w-full h-full flex items-center justify-center bg-black relative select-none">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={
-                          prevAuthorPreview.story.mediaType === "video"
-                            ? getVideoPosterUrl(prevAuthorPreview.story.mediaUrl) ||
-                              prevAuthorPreview.author.profilePicture ||
-                              ""
-                            : prevAuthorPreview.story.mediaUrl
-                        }
-                        alt=""
-                        draggable={false}
-                        className="w-full h-full object-cover pointer-events-none"
-                      />
+                      {prevAuthorPreview?.story && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={
+                            prevAuthorPreview.story.mediaType === "video"
+                              ? getVideoPosterUrl(prevAuthorPreview.story.mediaUrl) ||
+                                prevAuthorPreview.author.profilePicture ||
+                                ""
+                              : prevAuthorPreview.story.mediaUrl
+                          }
+                          alt=""
+                          draggable={false}
+                          className="w-full h-full object-cover pointer-events-none"
+                        />
+                      )}
                     </div>
                   </SwiperSlide>
                 )}
@@ -1415,26 +1423,28 @@ const StoryUi: React.FC<StoryUiProps> = ({
                   );
                 })}
 
-                {hasNextSentinel && nextAuthorPreview?.story && (
+                {hasNextSentinel && (
                   <SwiperSlide
-                    key={`sentinel-next-${nextAuthorPreview.author._id}-${nextAuthorPreview.story._id}`}
+                    key="sentinel-next"
                     className={`flex items-center justify-center relative ${styles.slide}`}
                     style={{ backgroundColor: "#000000" }}
                   >
                     <div className="w-full h-full flex items-center justify-center bg-black relative select-none">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={
-                          nextAuthorPreview.story.mediaType === "video"
-                            ? getVideoPosterUrl(nextAuthorPreview.story.mediaUrl) ||
-                              nextAuthorPreview.author.profilePicture ||
-                              ""
-                            : nextAuthorPreview.story.mediaUrl
-                        }
-                        alt=""
-                        draggable={false}
-                        className="w-full h-full object-cover pointer-events-none"
-                      />
+                      {nextAuthorPreview?.story && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={
+                            nextAuthorPreview.story.mediaType === "video"
+                              ? getVideoPosterUrl(nextAuthorPreview.story.mediaUrl) ||
+                                nextAuthorPreview.author.profilePicture ||
+                                ""
+                              : nextAuthorPreview.story.mediaUrl
+                          }
+                          alt=""
+                          draggable={false}
+                          className="w-full h-full object-cover pointer-events-none"
+                        />
+                      )}
                     </div>
                   </SwiperSlide>
                 )}

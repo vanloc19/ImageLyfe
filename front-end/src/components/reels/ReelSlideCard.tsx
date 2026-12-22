@@ -7,6 +7,10 @@ import AmbientGlow from "@/components/common/AmbientGlow";
 import { hasClientAuthSession } from "@/utils/authSession";
 import { prefetchProfileBundle } from "@/utils/profilePrefetch";
 import {
+  isActiveCallMediaLocked,
+  subscribeActiveCallMediaLock,
+} from "@/utils/callMediaLock";
+import {
   IgBookmarkIcon,
   IgCommentIcon,
   IgHeartIcon,
@@ -83,10 +87,16 @@ export const ReelSlideCard = memo(function ReelSlideCard({
     audio.muted = isVideoMuted;
     audio.volume = 0.72;
 
-    if (isActive && !pausedByOverlay && isVideoPlaying && !isVideoMuted) {
+    if (
+      isActive &&
+      !pausedByOverlay &&
+      isVideoPlaying &&
+      !isVideoMuted &&
+      !isActiveCallMediaLocked()
+    ) {
       let retryBound = false;
       const retryPlay = () => {
-        if (!audio.paused) return;
+        if (!audio.paused || isActiveCallMediaLocked()) return;
         audio
           .play()
           .then(() => {
@@ -109,7 +119,11 @@ export const ReelSlideCard = memo(function ReelSlideCard({
           });
         }
       });
+      const unsubCallLock = subscribeActiveCallMediaLock((locked) => {
+        if (locked && !audio.paused) audio.pause();
+      });
       return () => {
+        unsubCallLock();
         if (retryBound) {
           window.removeEventListener("touchend", retryPlay, true);
           window.removeEventListener("click", retryPlay, true);

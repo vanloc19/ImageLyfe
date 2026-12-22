@@ -214,37 +214,40 @@ const PostItem = memo(
     const glowType: "image" | "video" =
       activeMedia?.type || (post.type === "video" ? "video" : "image");
 
-    // Natural aspect ratio for both video & image posts (never forces portrait/landscape media into a square)
+    // Natural aspect ratio using the exact same framing formula as Feed videos
     const naturalMediaAspect =
       videoAspect !== null ? Math.max(0.45, Math.min(2.4, videoAspect)) : null;
 
-    const buildNaturalFrameStyle = (
-      fallbackDesktopAspect: number,
+    const desktopDisplayAspect =
+      naturalMediaAspect !== null
+        ? naturalMediaAspect < 1
+          ? Math.max(0.65, naturalMediaAspect)
+          : naturalMediaAspect
+        : 0.65;
+
+    const buildVideoMatchFrameStyle = (
+      includeAspectRatio = true,
     ): React.CSSProperties | undefined => {
       if (isMobileView) {
         if (!naturalMediaAspect) return undefined;
         return naturalMediaAspect < 1
           ? ({
               width: "100%",
-              "--mobile-video-aspect": String(
-                Math.max(0.5625, naturalMediaAspect),
-              ),
+              "--mobile-video-aspect": "0.5625",
             } as React.CSSProperties)
           : ({
               width: "100%",
-              aspectRatio: String(naturalMediaAspect),
+              ...(includeAspectRatio
+                ? { aspectRatio: String(naturalMediaAspect) }
+                : {}),
               "--mobile-video-aspect": String(naturalMediaAspect),
             } as React.CSSProperties);
       }
-      const displayAspect =
-        naturalMediaAspect !== null
-          ? naturalMediaAspect < 1
-            ? Math.max(0.5625, naturalMediaAspect)
-            : naturalMediaAspect
-          : fallbackDesktopAspect;
       return {
-        width: `min(100%, calc(min(88svh, var(--home-video-max-h, 740px)) * ${displayAspect}))`,
-        aspectRatio: String(displayAspect),
+        width: `min(100%, calc(min(88svh, var(--home-video-max-h, 740px)) * ${desktopDisplayAspect}))`,
+        ...(includeAspectRatio
+          ? { aspectRatio: String(desktopDisplayAspect) }
+          : {}),
         ...(naturalMediaAspect !== null
           ? {
               "--mobile-video-aspect": String(naturalMediaAspect),
@@ -361,14 +364,27 @@ const PostItem = memo(
           {mediaItems.length > 1 ? (
             <div className="relative z-[1] w-full flex items-center justify-center bg-transparent">
               <div
-                className={`${styles.homeVideoFrame} relative w-full bg-transparent`}
-                style={buildNaturalFrameStyle(0.8)}
+                className="relative w-full bg-transparent"
+                style={buildVideoMatchFrameStyle(false)}
               >
-                <div className="w-full h-full">
+                <div
+                  className="w-full [&>div>div:first-child]:[aspect-ratio:var(--carousel-aspect)]"
+                  style={
+                    {
+                      "--carousel-aspect": isMobileView
+                        ? naturalMediaAspect
+                          ? naturalMediaAspect < 1
+                            ? "0.5625"
+                            : String(naturalMediaAspect)
+                          : "1"
+                        : String(desktopDisplayAspect),
+                    } as React.CSSProperties
+                  }
+                >
                   <MediaCarousel
                     items={mediaItems}
                     alt={post.caption || post.author.username}
-                    objectFit="contain"
+                    objectFit="cover"
                     rounded
                     dotsPlacement="below"
                     autoPlayVideo={isVisible}
@@ -402,7 +418,7 @@ const PostItem = memo(
             <div className="relative z-[1] w-full flex items-center justify-center bg-transparent">
               <div
                 className={`relative rounded-[6px] overflow-hidden ${styles.homeVideoFrame} w-full bg-transparent`}
-                style={buildNaturalFrameStyle(post.type === "video" ? 0.65 : 0.8)}
+                style={buildVideoMatchFrameStyle(true)}
               >
                 {post.type === "image" ? (
                   <Image
@@ -413,7 +429,7 @@ const PostItem = memo(
                       post.fileUrl.startsWith("data:") ||
                       post.fileUrl.startsWith("blob:")
                     }
-                    className="object-contain"
+                    className="object-cover"
                     style={{ borderRadius: "6px" }}
                     onLoad={(e) => {
                       const img = e.currentTarget;

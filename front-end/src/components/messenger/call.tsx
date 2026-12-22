@@ -4,7 +4,8 @@ import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { setInCall } from '@/store/messengerSlice';
 import { socketService } from '@/libs/SocketClient';
 import { User } from '@/types/User';
-import { announceCallWindow, callAck } from '@/components/call/group/lifecycle';
+import { announceCallWindow, callAck, isMobileCallClient, openCallWindow } from '@/components/call/group/lifecycle';
+import { pauseAllNonCallMedia } from '@/utils/callMediaLock';
 import styles from './MessengerWorkspace.module.scss';
 
 interface CallProps {
@@ -24,21 +25,28 @@ export default function Call({ userId, calleeId }: CallProps) {
     if (starting.current || inCall) return;
     const socket = socketService.getSocket();
     if (!socket.connected) { setError('Mất kết nối. Vui lòng thử lại.'); return; }
-    // Reserve in the click gesture; never depend on a popup's load event.
-    const child = window.open('about:blank', 'CallWindow', 'width=1100,height=760,resizable=yes');
-    if (!child) { setError('Hãy cho phép cửa sổ bật lên để gọi.'); return; }
+    // Reserve in the click gesture; on mobile open a switchable browser tab (or fall back to direct navigation if popups are blocked).
+    pauseAllNonCallMedia();
+    const mobile = isMobileCallClient();
+    const child = openCallWindow('about:blank', 'CallWindow');
+    if (!child && !mobile) { setError('Hãy cho phép cửa sổ bật lên để gọi.'); return; }
     starting.current = true; setError(''); dispatch(setInCall(true));
     try {
       const result = await callAck<{ ok: boolean; directCallId: string }>(socket, 'callUser', { calleeId, callType });
       if (!result.directCallId) throw new Error('Máy chủ chưa tạo được cuộc gọi.');
+      const targetUrl = `/call-modal?${new URLSearchParams({ userId, calleeId, callType, role: 'caller', directCallId: result.directCallId })}`;
+      if (!child) {
+        window.location.assign(targetUrl);
+        return;
+      }
       if (child.closed) {
         socket.emit('endCall', { directCallId: result.directCallId, to: calleeId });
         dispatch(setInCall(false)); return;
       }
       announceCallWindow(child, { directCallId: result.directCallId, peerId: calleeId });
-      child.location.replace(`/call-modal?${new URLSearchParams({ userId, calleeId, callType, role: 'caller', directCallId: result.directCallId })}`);
+      child.location.replace(targetUrl);
     } catch (error) {
-      child.close(); dispatch(setInCall(false));
+      child?.close(); dispatch(setInCall(false));
       setError(error instanceof Error ? error.message : 'Không thể bắt đầu cuộc gọi.');
     } finally { starting.current = false; }
   };

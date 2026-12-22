@@ -42,7 +42,8 @@ import {
 } from "@/store/messengerSlice";
 import { useRecentChatsStore } from "@/store/recentChatsStore";
 import { socketService } from "@/libs/SocketClient";
-import { announceCallWindow, callAck } from "@/components/call/group/lifecycle";
+import { announceCallWindow, callAck, isMobileCallClient, openCallWindow } from "@/components/call/group/lifecycle";
+import { pauseAllNonCallMedia } from "@/utils/callMediaLock";
 import {
   MessengerChatSkeleton,
   MessengerConversationSkeleton,
@@ -208,8 +209,10 @@ export default function MainChat({
         setActionError("Mất kết nối. Vui lòng thử lại.");
         return;
       }
-      const child = window.open("about:blank", "CallWindow", "width=1100,height=760,resizable=yes");
-      if (!child) {
+      pauseAllNonCallMedia();
+      const mobile = isMobileCallClient();
+      const child = openCallWindow("about:blank", "CallWindow");
+      if (!child && !mobile) {
         setActionError("Hãy cho phép cửa sổ bật lên để gọi lại.");
         return;
       }
@@ -220,23 +223,26 @@ export default function MainChat({
           callType,
         });
         if (!result.directCallId) throw new Error("Máy chủ chưa tạo được cuộc gọi.");
+        const targetUrl = `/call-modal?${new URLSearchParams({
+          userId,
+          calleeId: selectedUser._id,
+          callType,
+          role: "caller",
+          directCallId: result.directCallId,
+        })}`;
+        if (!child) {
+          window.location.assign(targetUrl);
+          return;
+        }
         if (child.closed) {
           socket.emit("endCall", { directCallId: result.directCallId, to: selectedUser._id });
           dispatch(setInCall(false));
           return;
         }
         announceCallWindow(child, { directCallId: result.directCallId, peerId: selectedUser._id });
-        child.location.replace(
-          `/call-modal?${new URLSearchParams({
-            userId,
-            calleeId: selectedUser._id,
-            callType,
-            role: "caller",
-            directCallId: result.directCallId,
-          })}`
-        );
+        child.location.replace(targetUrl);
       } catch (err) {
-        child.close();
+        child?.close();
         dispatch(setInCall(false));
         setActionError(err instanceof Error ? err.message : "Không thể gọi lại.");
       }

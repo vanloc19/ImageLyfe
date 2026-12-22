@@ -4,9 +4,12 @@ import React from "react";
 import {
   applyVideoCrossOrigin,
   claimStoryVideo,
+  isIOSWebKit,
+  isStoryVideoUnlocked,
   markStoryVideoUnlocked,
   releaseStoryVideo,
 } from "@/utils/iosVideoPool";
+import { isActiveCallMediaLocked } from "@/utils/callMediaLock";
 
 export interface StoryPooledVideoHostProps {
   storyId: string;
@@ -88,7 +91,10 @@ export function StoryPooledVideoHost({
     video.setAttribute("webkit-playsinline", "true");
     video.preload = "auto";
     video.loop = false;
-    video.muted = mutedRef.current;
+    // Skip iOS Safari's NotAllowedError rejection delay when this pool slot isn't gesture-unlocked yet
+    const startMuted =
+      mutedRef.current || (isIOSWebKit() && !isStoryVideoUnlocked());
+    video.muted = startMuted;
     video.volume = 1;
     // StoryViewer renders a dedicated <img> poster directly beneath this host,
     // so omit video.poster to prevent iOS Safari from double-decoding poster frames on swap.
@@ -113,14 +119,14 @@ export function StoryPooledVideoHost({
     const srcChanged =
       video.dataset.poolSrc !== src ||
       Boolean(video.error) ||
-      video.networkState === HTMLMediaElement.NETWORK_EMPTY;
+      (!video.getAttribute("src") && !video.currentSrc);
     if (srcChanged) {
       video.pause();
       video.dataset.poolSrc = src;
       video.src = src;
       video.load();
     } else {
-      if (video.ended || video.currentTime > 0.25) {
+      if (video.ended || video.currentTime > 0.4) {
         try {
           video.currentTime = 0;
         } catch {
@@ -134,7 +140,7 @@ export function StoryPooledVideoHost({
 
     // Start playback immediately before paint instead of waiting for a second StoryModal render+effect cycle.
     // StoryModal's effect still attaches buffering/policy-mute fallback listeners cleanly.
-    if (autoPlayRef.current && video.paused) {
+    if (autoPlayRef.current && video.paused && !isActiveCallMediaLocked()) {
       const p = video.play();
       if (p && typeof p.then === "function") {
         p.then(() => {

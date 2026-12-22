@@ -51,6 +51,8 @@ import { sentDraft, type GroupDraft } from "./groupDraft";
 import MessageInput from "./MessageInput";
 import GroupPicker from "./GroupPicker";
 import GroupAvatar from "./GroupAvatar";
+import { announceCallWindow, isMobileCallClient, openCallWindow } from "@/components/call/group/lifecycle";
+import { pauseAllNonCallMedia } from "@/utils/callMediaLock";
 import messenger from "./MessengerWorkspace.module.scss";
 import styles from "./GroupConversation.module.scss";
 export type { GroupDraft } from "./groupDraft";
@@ -427,12 +429,10 @@ export default function GroupConversation({
 
   const call = async (type: "audio" | "video") => {
     if (calling.current) return;
-    const popup = window.open(
-      "about:blank",
-      "_blank",
-      "width=1100,height=760,resizable=yes",
-    );
-    if (!popup) {
+    pauseAllNonCallMedia();
+    const mobile = isMobileCallClient();
+    const popup = openCallWindow("about:blank", "_blank");
+    if (!popup && !mobile) {
       setError("Hãy cho phép cửa sổ bật lên để bắt đầu cuộc gọi.");
       return;
     }
@@ -445,11 +445,17 @@ export default function GroupConversation({
           .filter((m) => m._id !== ownId)
           .map((m) => m._id),
       );
-      popup.location.href = `/call-modal?groupId=${encodeURIComponent(
+      const targetUrl = `/call-modal?groupId=${encodeURIComponent(
         call.groupId,
       )}&callId=${encodeURIComponent(call.callId)}`;
+      if (!popup) {
+        window.location.assign(targetUrl);
+        return;
+      }
+      announceCallWindow(popup, { callId: call.callId });
+      popup.location.replace(targetUrl);
     } catch (e) {
-      popup.close();
+      popup?.close();
       setError(e instanceof Error ? e.message : "Không thể bắt đầu cuộc gọi.");
     } finally {
       calling.current = false;
