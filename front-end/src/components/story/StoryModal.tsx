@@ -97,7 +97,8 @@ const StoryModal: React.FC<
   const attachProgressBarFill = useCallback((el: HTMLDivElement | null) => {
     progressBarFillRef.current = el;
     if (el) {
-      el.style.transform = `scaleX(${progressRatioRef.current})`;
+      progressRatioRef.current = 0;
+      el.style.transform = "scaleX(0)";
     }
   }, []);
   const [isBuffering, setIsBuffering] = useState(false);
@@ -311,6 +312,13 @@ const StoryModal: React.FC<
     setProgressDom(0);
   }, [setProgressDom]);
 
+  const stopPlaybackForTransition = useCallback(() => {
+    pauseAllStoryVideos();
+    stopAndClearAudio(getAudioEl());
+    resetProgress();
+    setIsBuffering(false);
+  }, [getAudioEl, resetProgress, stopAndClearAudio]);
+
   const clearPendingSwitchTimer = useCallback(() => {
     if (pendingSwitchTimerRef.current !== null) {
       window.clearTimeout(pendingSwitchTimerRef.current);
@@ -421,9 +429,7 @@ const StoryModal: React.FC<
     if (current < stories.length - 1) {
       const nextIdx = current + 1;
       const nextSlide = stories[nextIdx];
-      if (!nextSlide?.mediaType?.startsWith("video")) {
-        pauseAllStoryVideos();
-      }
+      stopPlaybackForTransition();
       unlockStoryAudio(nextSlide?.audioUrl);
       // Update the active slide immediately so rapid taps never collapse onto the same index;
       // StoryPooledVideoHost swaps to the prefetched Blob URL while the native track glides smoothly.
@@ -432,27 +438,16 @@ const StoryModal: React.FC<
       scrollTrackTo(leadOffset + nextIdx);
       return;
     }
-    if (hasNextSentinel && onNextAuthor) {
-      commitAuthorSwitch("next");
-      return;
-    }
-    pauseAllStoryVideos();
-    stopAndClearAudio(getAudioEl());
     if (hasNextAuthor && onNextAuthor) {
-      onNextAuthor();
-      return;
-    }
-    if (!deltail) {
+      commitAuthorSwitch("next");
+    } else if (!deltail) {
       handleClose();
     }
   }, [
     unlockStoryAudio,
-    stopAndClearAudio,
-    getAudioEl,
     current,
     stories,
     leadOffset,
-    hasNextSentinel,
     hasNextAuthor,
     onNextAuthor,
     deltail,
@@ -460,6 +455,7 @@ const StoryModal: React.FC<
     clearPendingSwitchTimer,
     commitAuthorSwitch,
     scrollTrackTo,
+    stopPlaybackForTransition,
   ]);
 
   const goToPrev = useCallback(() => {
@@ -469,37 +465,27 @@ const StoryModal: React.FC<
     if (current > 0) {
       const prevIdx = current - 1;
       const prevSlide = stories[prevIdx];
-      if (!prevSlide?.mediaType?.startsWith("video")) {
-        pauseAllStoryVideos();
-      }
+      stopPlaybackForTransition();
       unlockStoryAudio(prevSlide?.audioUrl);
       setCurrent(prevIdx);
       clearPendingSwitchTimer();
       scrollTrackTo(leadOffset + prevIdx);
       return;
     }
-    if (hasPrevSentinel && onPrevAuthor) {
-      commitAuthorSwitch("prev");
-      return;
-    }
-    pauseAllStoryVideos();
-    stopAndClearAudio(getAudioEl());
     if (hasPrevAuthor && onPrevAuthor) {
-      onPrevAuthor();
+      commitAuthorSwitch("prev");
     }
   }, [
     unlockStoryAudio,
-    stopAndClearAudio,
-    getAudioEl,
     current,
     stories,
     leadOffset,
-    hasPrevSentinel,
     hasPrevAuthor,
     onPrevAuthor,
     clearPendingSwitchTimer,
     commitAuthorSwitch,
     scrollTrackTo,
+    stopPlaybackForTransition,
   ]);
 
   // Compute exact duration for current slide
@@ -964,9 +950,10 @@ const StoryModal: React.FC<
     story?.muteOriginalAudio,
   ]);
 
-  // Smooth RAF progress bar — pauses while buffering or viewing details sheet!
+  // Progress is clock-driven for images and video-time-driven when a decoded video is playing.
+  // Transient buffering must not freeze the active bar at its previous ratio.
   useEffect(() => {
-    if (!open || !effectivePlaying || isBuffering) {
+    if (!open || !effectivePlaying) {
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -998,7 +985,6 @@ const StoryModal: React.FC<
         if (
           videoRef &&
           !videoRef.paused &&
-          videoRef.readyState >= 2 &&
           actualDuration > 0
         ) {
           elapsedRef.current = Math.max(
@@ -1039,7 +1025,6 @@ const StoryModal: React.FC<
   }, [
     open,
     effectivePlaying,
-    isBuffering,
     duration,
     story,
     videoRef,
@@ -1134,9 +1119,7 @@ const StoryModal: React.FC<
       const realIdx = Math.max(0, Math.min(stories.length - 1, trackIdx - leadOffset));
       if (realIdx === current) return;
       const targetSlide = stories[realIdx];
-      if (!targetSlide?.mediaType?.startsWith("video")) {
-        pauseAllStoryVideos();
-      }
+      stopPlaybackForTransition();
       if (!isViewersOpenRef.current) {
         unlockStoryAudio(targetSlide?.audioUrl);
         setIsPlaying(true);
@@ -1153,16 +1136,19 @@ const StoryModal: React.FC<
       clearPendingSwitchTimer,
       commitAuthorSwitch,
       scrollTrackTo,
+      stopPlaybackForTransition,
     ]
   );
 
   const handleSelectStorySlide = useCallback(
     (realIdx: number) => {
       const clamped = Math.max(0, Math.min(stories.length - 1, realIdx));
+      if (clamped === current) return;
+      stopPlaybackForTransition();
       setCurrent(clamped);
       scrollTrackTo(clamped + leadOffset);
     },
-    [stories.length, leadOffset, scrollTrackTo]
+    [current, stories.length, leadOffset, scrollTrackTo, stopPlaybackForTransition]
   );
 
   const [confirmed, setConfirmed] = useState(!waitForConfirm);

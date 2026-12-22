@@ -192,8 +192,9 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!options.forceFresh && cached && cached.length > 0 && isFresh) {
         return cached;
       }
-      const result = await dispatch(getStoryById(author._id));
-      if (getStoryById.fulfilled.match(result)) {
+      return dedupeRequest(`req:storyAuthor:${author._id}`, async () => {
+        const result = await dispatch(getStoryById(author._id));
+        if (!getStoryById.fulfilled.match(result)) return cached || [];
         const transformed = transformRawStories(result.payload);
         if (transformed.length > 0) {
           prefetchedByAuthorRef.current[author._id] = transformed;
@@ -202,8 +203,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
           prefetchStoryItems(transformed, 0, 8);
         }
         return transformed;
-      }
-      return cached || [];
+      }).catch(() => cached || []);
     },
     [dispatch]
   );
@@ -519,6 +519,48 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     });
   }, [authorQueue, homeStoryGroups, isAuthorViewed, prefetchVersion]);
 
+  const getImmediateAuthorStories = useCallback(
+    (author: StoryAuthorType): StoryModalItem[] => {
+      const cached = prefetchedByAuthorRef.current[author._id];
+      const fetchedAt = prefetchedAtRef.current[author._id] || 0;
+      if (cached?.length && Date.now() - fetchedAt <= STORY_PREFETCH_TTL_MS) {
+        return cached;
+      }
+      const group = homeStoryGroups.find((item) => item.author._id === author._id);
+      return group?.stories?.length ? transformRawStories(group.stories) : [];
+    },
+    [homeStoryGroups]
+  );
+
+  const prepareIncomingStoryVideo = useCallback((stories: StoryModalItem[], index = 0) => {
+    const incoming = stories[index];
+    if (incoming?.mediaType === "video" && incoming.mediaUrl) {
+      const canonicalUrl = getCompatibleVideoUrl(incoming.mediaUrl);
+      prepareStoryVideoOnGesture(
+        canonicalUrl,
+        incoming.audioUrl ? incoming.muteOriginalAudio !== false : false,
+        getPlayableVideoUrl(canonicalUrl)
+      );
+    } else {
+      primeStoryVideoOnGesture();
+    }
+  }, []);
+
+  const applyImmediateAuthor = useCallback(
+    (candidate: StoryAuthorType, start: 0 | "last", queue: StoryAuthorType[]) => {
+      const immediate = getImmediateAuthorStories(candidate);
+      if (!immediate.length) return false;
+      const startIndex = start === "last" ? immediate.length - 1 : 0;
+      prepareIncomingStoryVideo(immediate, startIndex);
+      applyAuthorStories(candidate, immediate, startIndex, queue);
+      if (immediate !== prefetchedByAuthorRef.current[candidate._id]) {
+        void warmSingleAuthor(candidate, 1);
+      }
+      return true;
+    },
+    [applyAuthorStories, getImmediateAuthorStories, prepareIncomingStoryVideo, warmSingleAuthor]
+  );
+
   const handleSelectAuthor = useCallback(
     async (targetAuthorId: string) => {
       if (!targetAuthorId || targetAuthorId === modalAuthor?._id) return;
@@ -530,6 +572,10 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
       const candidate = authorQueue.find((a) => a._id === targetAuthorId);
       if (!candidate) return;
       pendingSelectAuthorRef.current = targetAuthorId;
+      if (applyImmediateAuthor(candidate, 0, authorQueue)) {
+        pendingSelectAuthorRef.current = null;
+        return;
+      }
       setIsSwitchingAuthor(true);
       const transformed = await loadAuthorStories(candidate);
       if (token !== authorSwitchTokenRef.current) return;
@@ -548,6 +594,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
       silenceSharedAudio,
       loadAuthorStories,
       applyAuthorStories,
+      applyImmediateAuthor,
     ]
   );
 
@@ -569,13 +616,9 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     const idx = authorQueue.findIndex((a) => a._id === modalAuthor._id);
     for (let nextIdx = idx + 1; nextIdx < authorQueue.length; nextIdx++) {
       const candidate = authorQueue[nextIdx];
-      const cached = prefetchedByAuthorRef.current[candidate._id];
-      const fetchedAt = prefetchedAtRef.current[candidate._id] || 0;
-      if (cached && cached.length > 0 && Date.now() - fetchedAt <= STORY_PREFETCH_TTL_MS) {
-        applyAuthorStories(candidate, cached, 0, authorQueue);
+      if (applyImmediateAuthor(candidate, 0, authorQueue)) {
         return;
       }
-      pauseAllStoryVideos();
       setIsSwitchingAuthor(true);
       const transformed = await loadAuthorStories(candidate);
       if (token !== authorSwitchTokenRef.current) return;
@@ -588,7 +631,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     if (token !== authorSwitchTokenRef.current) return;
     pauseAllStoryVideos();
     handleCloseModal();
-  }, [modalAuthor, authorQueue, loadAuthorStories, applyAuthorStories, handleCloseModal, silenceSharedAudio]);
+  }, [modalAuthor, authorQueue, loadAuthorStories, applyAuthorStories, handleCloseModal, silenceSharedAudio, applyImmediateAuthor]);
 
   const handlePrevAuthor = useCallback(async () => {
     silenceSharedAudio();
@@ -597,13 +640,9 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     const idx = authorQueue.findIndex((a) => a._id === modalAuthor._id);
     for (let prevIdx = idx - 1; prevIdx >= 0; prevIdx--) {
       const candidate = authorQueue[prevIdx];
-      const cached = prefetchedByAuthorRef.current[candidate._id];
-      const fetchedAt = prefetchedAtRef.current[candidate._id] || 0;
-      if (cached && cached.length > 0 && Date.now() - fetchedAt <= STORY_PREFETCH_TTL_MS) {
-        applyAuthorStories(candidate, cached, cached.length - 1, authorQueue);
+      if (applyImmediateAuthor(candidate, "last", authorQueue)) {
         return;
       }
-      pauseAllStoryVideos();
       setIsSwitchingAuthor(true);
       const transformed = await loadAuthorStories(candidate);
       if (token !== authorSwitchTokenRef.current) return;
@@ -618,7 +657,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
       }
       setIsSwitchingAuthor(false);
     }
-  }, [modalAuthor, authorQueue, loadAuthorStories, applyAuthorStories, silenceSharedAudio]);
+  }, [modalAuthor, authorQueue, loadAuthorStories, applyAuthorStories, silenceSharedAudio, applyImmediateAuthor]);
 
   const viewedStatusVersion = Object.keys(viewedAuthorIds).length;
 
