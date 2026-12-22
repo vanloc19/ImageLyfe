@@ -25,7 +25,10 @@ test('group API validates identity, deduplicates members, and enforces membershi
  const outsider={...req(),user:{_id:id(3)}};
  for(const handler of [getGroup,addGroupMembers,sendGroupMessage,getGroupMessages,markGroupRead]) assert.equal((await invoke(handler,outsider)).code,403);
  assert.equal((await invoke(getGroup,req({}, {groupId:'bad'}))).code,400);
- assert.equal((await invoke(createGroup,req({name:'x',memberIds:Array.from({length:100},(_,n)=>id(n+2))}))).code,400);
+ const largeIds=Array.from({length:120},(_,n)=>id(n+2));
+ User.find=()=>query([me,...largeIds.map(_id=>({_id,username:`u-${_id}`}))]);
+ const largeGroup=await invoke(createGroup,req({name:'Large',memberIds:largeIds}));
+ assert.equal(largeGroup.code,201); assert.equal(largeGroup.body.group.members.length,121);
 });
 
 test('message rejects empty/oversized text, foreign reply and invalid media with cleanup', async () => {
@@ -37,11 +40,17 @@ test('message rejects empty/oversized text, foreign reply and invalid media with
  assert.equal((await invoke(sendGroupMessage,request)).code,400);await assert.rejects(fs.stat(path),{code:'ENOENT'});
 });
 
-test('atomic member invitation uses database set-union ceiling, not read-modify-save', async () => {
+test('atomic member invitation uses database set-union without member count ceiling', async () => {
  Group.findById=()=>query(group);User.find=()=>query([{_id:id(3)}]);
- let filter;Group.findOneAndUpdate=(f)=>{filter=f;return query(null);};
- assert.equal((await invoke(addGroupMembers,req({memberIds:[id(3)]}))).code,409);
- assert.ok(filter.$expr);assert.equal(filter.members,id(1));
+ let filter, updatePipeline;
+ Group.findOneAndUpdate=(f,u)=>{filter=f;updatePipeline=u;return query({...group,members:[...group.members,{_id:id(3),username:'three'}]});};
+ const res=await invoke(addGroupMembers,req({memberIds:[id(3)]}));
+ assert.equal(res.code,200);
+ assert.equal(filter.$expr,undefined);
+ assert.equal(filter.members,id(1));
+ assert.ok(Array.isArray(updatePipeline) && updatePipeline[0].$set.members.$setUnion);
+ Group.findOneAndUpdate=()=>query(null);
+ assert.equal((await invoke(addGroupMembers,req({memberIds:[id(3)]}))).code,403);
 });
 
 test('stable cursor orders duplicate timestamps and read marker remains group-scoped', async () => {

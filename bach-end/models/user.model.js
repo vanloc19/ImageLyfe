@@ -110,6 +110,15 @@ const UserSchema = new mongoose.Schema({
     type: Boolean,
     default: false,
   },
+  recommendationScore: {
+    type: Number,
+    default: 0,
+    index: true,
+  },
+  engagementSynced: {
+    type: Boolean,
+    default: false,
+  },
   authType: {
     type: String,
     enum: ['local', 'facebook', 'google'],

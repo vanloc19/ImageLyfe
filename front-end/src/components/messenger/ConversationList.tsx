@@ -76,7 +76,11 @@ export default function ConversationList({
   const [remoteSearchGroups, setRemoteSearchGroups] = useState<
     GroupConversation[]
   >([]);
+  const [remoteSearchPage, setRemoteSearchPage] = useState(1);
+  const [remoteSearchHasMore, setRemoteSearchHasMore] = useState(false);
   const [isSearchingRemote, setIsSearchingRemote] = useState(false);
+  const [isLoadingMoreSearch, setIsLoadingMoreSearch] = useState(false);
+  const loadingMoreSearchRef = useRef(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const sidebarRef = useRef<HTMLDivElement>(null);
   const [username, setUsername] = useState("Người dùng");
@@ -86,7 +90,7 @@ export default function ConversationList({
   const hasLoadedChats = useRecentChatsStore((state) => state.hasLoaded);
   const inbox = useInboxStore();
 
-  // Official ImageLyfeDirect Search: server-backed debounced query when search mode is active
+  // Official ImageLyfeDirect Search: server-backed ranked & paginated query (limit=20)
   useEffect(() => {
     if (!isSearchActive || preview) return;
     let cancelled = false;
@@ -94,16 +98,20 @@ export default function ConversationList({
     const timer = setTimeout(
       () => {
         setIsSearchingRemote(true);
-        void searchMessenger(q)
+        loadingMoreSearchRef.current = false;
+        void searchMessenger(q, 1, 20)
           .then((res) => {
             if (cancelled) return;
             setRemoteSearchUsers(Array.isArray(res.users) ? res.users : []);
             setRemoteSearchGroups(Array.isArray(res.groups) ? res.groups : []);
+            setRemoteSearchPage(Number(res.page) || 1);
+            setRemoteSearchHasMore(Boolean(res.hasMore));
           })
           .catch(() => {
             if (cancelled) return;
             setRemoteSearchUsers([]);
             setRemoteSearchGroups([]);
+            setRemoteSearchHasMore(false);
           })
           .finally(() => {
             if (!cancelled) setIsSearchingRemote(false);
@@ -116,6 +124,42 @@ export default function ConversationList({
       clearTimeout(timer);
     };
   }, [isSearchActive, searchQuery, preview]);
+
+  const loadMoreMessengerSearch = async () => {
+    if (
+      !isSearchActive ||
+      isSearchingRemote ||
+      !remoteSearchHasMore ||
+      loadingMoreSearchRef.current
+    ) {
+      return;
+    }
+    loadingMoreSearchRef.current = true;
+    setIsLoadingMoreSearch(true);
+    const nextPage = remoteSearchPage + 1;
+    try {
+      const res = await searchMessenger(searchQuery.trim(), nextPage, 20);
+      const nextUsers = Array.isArray(res.users) ? res.users : [];
+      setRemoteSearchUsers((prev) => {
+        const seen = new Set(prev.map((u) => u._id));
+        const merged = [...prev];
+        for (const item of nextUsers) {
+          if (!seen.has(item._id)) {
+            seen.add(item._id);
+            merged.push(item);
+          }
+        }
+        return merged;
+      });
+      setRemoteSearchPage(Number(res.page) || nextPage);
+      setRemoteSearchHasMore(Boolean(res.hasMore));
+    } catch {
+      setRemoteSearchHasMore(false);
+    } finally {
+      loadingMoreSearchRef.current = false;
+      setIsLoadingMoreSearch(false);
+    }
+  };
 
   const exitSearchMode = () => {
     setIsSearchActive(false);
@@ -309,15 +353,23 @@ export default function ConversationList({
       .map((group) => ({
         kind: "group" as const,
         group,
+        isReal: 1,
+        hasCheckMark: 0,
         timestamp:
           Date.parse(group.lastMessage?.createdAt || group.updatedAt) || 0,
       })),
     ...filteredChats.map((chat) => ({
       kind: "direct" as const,
       chat,
+      isReal: chat.user.isReal === false ? 0 : 1,
+      hasCheckMark: chat.user.checkMark ? 1 : 0,
       timestamp: Date.parse(chat.lastMessage?.createdAt || "") || 0,
     })),
-  ].sort((a, b) => b.timestamp - a.timestamp);
+  ].sort((a, b) => {
+    if (a.isReal !== b.isReal) return b.isReal - a.isReal;
+    if (a.hasCheckMark !== b.hasCheckMark) return b.hasCheckMark - a.hasCheckMark;
+    return b.timestamp - a.timestamp;
+  });
 
   const chatUserIds = recentChats.map((chat) => chat.user._id);
   const recipientUsers = normalizedQuery
@@ -492,6 +544,12 @@ export default function ConversationList({
       {!preview && isSearchActive ? (
         <div
           className="flex-1 overflow-y-auto py-1"
+          onScroll={(event) => {
+            const el = event.currentTarget;
+            if (el.scrollHeight - el.scrollTop - el.clientHeight < 160) {
+              void loadMoreMessengerSearch();
+            }
+          }}
           style={{
             scrollbarWidth: "thin",
             scrollbarColor: "var(--ig-scroll-thumb) transparent",
@@ -511,65 +569,33 @@ export default function ConversationList({
                 ]
               : [];
 
-            const localMatchedUsers = availableUsers.filter((u) => {
-              const isSelf = Boolean(
-                u.isSelf ||
-                (currentUserIdRef.current &&
-                  u._id === currentUserIdRef.current),
-              );
-              if (!normalizedQuery) return !isSelf;
-              const fullName = (u.fullName || "").toLowerCase();
-              return (
-                u.username.toLowerCase().includes(normalizedQuery) ||
-                fullName.includes(normalizedQuery) ||
-                (isSelf &&
-                  ("bạn".includes(normalizedQuery) ||
-                    "tôi".includes(normalizedQuery) ||
-                    "me".includes(normalizedQuery)))
-              );
-            });
-
             const mergedUsersMap = new Map<string, SearchMessengerUser>();
-            for (const chat of filteredChats) {
-              if (!chat.user) continue;
-              if (
-                !normalizedQuery &&
-                chat.user._id === currentUserIdRef.current
-              )
-                continue;
-              mergedUsersMap.set(chat.user._id, {
-                _id: chat.user._id,
-                username: chat.user.username,
-                fullName: chat.user.fullName || "",
-                profilePicture: chat.user.profilePicture || "",
-                checkMark: chat.user.checkMark,
-                isOnline: chat.user.isOnline,
-                lastActive: chat.user.lastActive,
-                lastOnline: chat.user.lastOnline,
-              });
-            }
-            for (const u of localMatchedUsers) {
-              if (!mergedUsersMap.has(u._id)) {
-                mergedUsersMap.set(u._id, {
-                  _id: u._id,
-                  username: u.username,
-                  fullName: u.fullName || "",
-                  profilePicture: u.profilePicture || "",
-                  checkMark: u.checkMark,
-                  isOnline: isUserOnline(u._id),
-                  lastActive: u.lastActive ? String(u.lastActive) : "",
-                  lastOnline: u.lastOnline ? String(u.lastOnline) : "",
-                });
-              }
-            }
             for (const u of remoteSearchUsers) {
               if (!normalizedQuery && u.isSelf) continue;
-              const existing = mergedUsersMap.get(u._id);
-              mergedUsersMap.set(u._id, {
-                ...(existing || {}),
-                ...u,
-                bio: u.bio || existing?.bio || "",
-              });
+              mergedUsersMap.set(u._id, u);
+            }
+            if (remoteSearchUsers.length === 0 && !isSearchingRemote) {
+              for (const chat of filteredChats) {
+                if (!chat.user) continue;
+                if (
+                  !normalizedQuery &&
+                  chat.user._id === currentUserIdRef.current
+                )
+                  continue;
+                if (!mergedUsersMap.has(chat.user._id)) {
+                  mergedUsersMap.set(chat.user._id, {
+                    _id: chat.user._id,
+                    username: chat.user.username,
+                    fullName: chat.user.fullName || "",
+                    profilePicture: chat.user.profilePicture || "",
+                    checkMark: chat.user.checkMark,
+                    isReal: chat.user.isReal,
+                    isOnline: chat.user.isOnline,
+                    lastActive: chat.user.lastActive,
+                    lastOnline: chat.user.lastOnline,
+                  });
+                }
+              }
             }
 
             const matchedUsers = [...mergedUsersMap.values()];
@@ -692,6 +718,11 @@ export default function ConversationList({
                         </button>
                       );
                     })}
+                    {isLoadingMoreSearch && (
+                      <p className="text-xs text-[var(--ig-secondary-text)] text-center py-3">
+                        Đang tải thêm...
+                      </p>
+                    )}
                   </div>
                 )}
               </>

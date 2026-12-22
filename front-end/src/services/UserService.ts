@@ -419,3 +419,53 @@ export const searchTagCandidatesApi = async (
   }
   return Array.isArray(data.users) ? (data.users as TagCandidateUser[]) : [];
 };
+
+export interface SearchUserItem {
+  _id: string;
+  username: string;
+  fullName: string;
+  profilePicture: string;
+  bio?: string;
+  checkMark: boolean;
+  isReal?: boolean;
+  recommendationScore?: number;
+  followersCount?: number;
+  isSelf?: boolean;
+}
+
+export interface SearchUsersPage {
+  users: SearchUserItem[];
+  page: number;
+  limit: number;
+  total: number;
+  hasMore: boolean;
+}
+
+export const searchUsersApi = async (
+  query = "",
+  page = 1,
+  limit = 20,
+  signal?: AbortSignal
+): Promise<SearchUsersPage> => {
+  const params = new URLSearchParams({
+    q: query.trim(),
+    page: String(page),
+    limit: String(limit),
+  });
+  const response = await apiFetch(`${getBaseUrl()}/search?${params.toString()}`, {
+    method: "GET",
+    headers: { "Content-Type": "application/json" },
+    signal,
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.success) {
+    throw new Error(data?.message || "Không thể tìm kiếm người dùng");
+  }
+  return {
+    users: Array.isArray(data.users) ? (data.users as SearchUserItem[]) : [],
+    page: Number(data.page) || page,
+    limit: Number(data.limit) || limit,
+    total: Number(data.total) || 0,
+    hasMore: Boolean(data.hasMore),
+  };
+};

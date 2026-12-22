@@ -28,6 +28,13 @@ import {
   formatGeoPlace,
   recordUserClientContext,
 } from "../utils/clientContext.js";
+import { ensureVirtualMessengerSeeded } from "../helper/virtualMessengerSeed.js";
+import {
+  buildHasCheckMarkExpr,
+  buildIsRealUserExpr,
+  buildScoreExpr,
+  ensureEngagementScoresSynced,
+} from "../helper/userRanking.js";
 
 function buildVirtualFollowSample(virtualMeta, listType, realUsers = [], maxItems = 60) {
   if (!virtualMeta?.username || (VIRTUAL_USERS.length === 0 && EXTENDED_USERS.length === 0)) {
@@ -1548,6 +1555,153 @@ export const searchTagCandidates = async (req, res) => {
     });
   } catch (error) {
     console.error("Lỗi tìm kiếm người để gắn thẻ:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Không thể tìm kiếm người dùng",
+    });
+  }
+};
+
+// Ranked, paginated user search (limit=20 default) prioritizing real users, verified checkMark, and engagement score
+export const searchUsers = async (req, res) => {
+  try {
+    await Promise.all([
+      ensureVirtualMessengerSeeded().catch(() => {}),
+      ensureEngagementScoresSynced().catch(() => {}),
+    ]);
+
+    const currentUserId = String(req.user?._id || req.user?.id || "");
+    const rawQuery = typeof req.query?.q === "string" ? req.query.q.trim() : "";
+    const qLower = rawQuery.toLowerCase();
+    const rawPage = Number.parseInt(String(req.query?.page ?? "1"), 10);
+    const rawLimit = Number.parseInt(String(req.query?.limit ?? "20"), 10);
+    const page = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1;
+    const limit = Number.isFinite(rawLimit)
+      ? Math.min(50, Math.max(1, rawLimit))
+      : 20;
+    const skip = (page - 1) * limit;
+
+    let matchStage = {};
+    if (rawQuery) {
+      const escaped = rawQuery.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = new RegExp(escaped, "i");
+      const orClauses = [{ username: regex }, { fullName: regex }];
+      if (
+        currentUserId &&
+        mongoose.Types.ObjectId.isValid(currentUserId) &&
+        ("bạn".includes(qLower) || "tôi".includes(qLower) || "me".includes(qLower))
+      ) {
+        orClauses.push({ _id: new mongoose.Types.ObjectId(currentUserId) });
+      }
+      matchStage = { $or: orClauses };
+    }
+
+    const prefixRegex = rawQuery
+      ? new RegExp(`^${rawQuery.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i")
+      : null;
+
+    const addFieldsStage = {
+      isReal: buildIsRealUserExpr(),
+      hasCheckMark: buildHasCheckMarkExpr(),
+      score: buildScoreExpr(),
+      followersCount: { $size: { $ifNull: ["$followers", []] } },
+      ...(rawQuery
+        ? {
+            exactMatch: {
+              $cond: [{ $eq: [{ $toLower: "$username" }, qLower] }, 1, 0],
+            },
+            prefixMatch: {
+              $cond: [
+                {
+                  $or: [
+                    { $regexMatch: { input: { $ifNull: ["$username", ""] }, regex: prefixRegex } },
+                    { $regexMatch: { input: { $ifNull: ["$fullName", ""] }, regex: prefixRegex } },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          }
+        : {}),
+    };
+
+    const sortStage = rawQuery
+      ? {
+          exactMatch: -1,
+          isReal: -1,
+          hasCheckMark: -1,
+          score: -1,
+          prefixMatch: -1,
+          followersCount: -1,
+          _id: -1,
+        }
+      : {
+          isReal: -1,
+          hasCheckMark: -1,
+          score: -1,
+          followersCount: -1,
+          _id: -1,
+        };
+
+    const [result] = await User.aggregate([
+      ...(Object.keys(matchStage).length > 0 ? [{ $match: matchStage }] : []),
+      { $addFields: addFieldsStage },
+      { $sort: sortStage },
+      {
+        $facet: {
+          items: [
+            { $skip: skip },
+            { $limit: limit },
+            {
+              $project: {
+                _id: 1,
+                username: 1,
+                fullName: 1,
+                profilePicture: 1,
+                bio: 1,
+                checkMark: 1,
+                isReal: 1,
+                score: 1,
+                followersCount: 1,
+              },
+            },
+          ],
+          meta: [{ $count: "total" }],
+        },
+      },
+    ]);
+
+    const items = Array.isArray(result?.items) ? result.items : [];
+    const total = Number(result?.meta?.[0]?.total || 0);
+    const hasMore = skip + items.length < total;
+
+    const users = items.map((u) => {
+      const uid = String(u._id);
+      return {
+        _id: uid,
+        username: u.username,
+        fullName: u.fullName || u.username,
+        profilePicture: u.profilePicture || "",
+        bio: u.bio || "",
+        checkMark: Boolean(u.checkMark),
+        isReal: Boolean(u.isReal),
+        recommendationScore: Number(u.score) || 0,
+        followersCount: Number(u.followersCount) || 0,
+        isSelf: Boolean(currentUserId && uid === currentUserId),
+      };
+    });
+
+    return res.status(200).json({
+      success: true,
+      users,
+      page,
+      limit,
+      total,
+      hasMore,
+    });
+  } catch (error) {
+    console.error("Lỗi khi tìm kiếm người dùng:", error);
     return res.status(500).json({
       success: false,
       message: "Không thể tìm kiếm người dùng",

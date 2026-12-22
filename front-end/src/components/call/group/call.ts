@@ -5,7 +5,25 @@ export type Signal = { description?: RTCSessionDescriptionInit; candidate?: RTCI
 
 type PeerState = { pc: RTCPeerConnection; candidates: RTCIceCandidateInit[]; work: Promise<void>; makingOffer: boolean };
 
-// ponytail: six-person mesh only; use an SFU before increasing the room limit.
+async function preserveFullVideoResolution(pc: RTCPeerConnection) {
+  const sender = pc.getSenders?.().find(s => s.track?.kind === 'video');
+  if (!sender || typeof sender.getParameters !== 'function' || typeof sender.setParameters !== 'function') return;
+  try {
+    const params = sender.getParameters();
+    if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
+    params.degradationPreference = 'maintain-resolution';
+    params.encodings[0] = {
+      ...params.encodings[0],
+      scaleResolutionDownBy: 1,
+      maxBitrate: 2_500_000,
+      maxFramerate: 30,
+    };
+    await sender.setParameters(params);
+  } catch {
+    // Browser may disallow modifying parameters before negotiation completes.
+  }
+}
+
 export class Mesh {
   private peers = new Map<string, PeerState>();
   private roster = new Set<string>();
@@ -25,7 +43,6 @@ export class Mesh {
   ) {}
   async update(ids: string[]) {
     if (this.closed) return;
-    if (new Set(ids).size > 6) throw new Error('Cuộc gọi tối đa 6 người.');
     this.roster = new Set(ids);
     for (const [id, peer] of this.peers) {
       if (!this.roster.has(id)) {
@@ -65,6 +82,7 @@ export class Mesh {
         await state.work;
       }
     }
+    await Promise.all([...this.peers.values()].map(({ pc }) => preserveFullVideoResolution(pc)));
   }
   async signal(from: string, payload: Signal) {
     const peer = this.peers.get(from);
@@ -100,10 +118,11 @@ export class Mesh {
   }
   async video(track: MediaStreamTrack) {
     if (this.closed) return;
-    await Promise.all([...this.peers.values()].map(({ pc }) => {
+    await Promise.all([...this.peers.values()].map(async ({ pc }) => {
       const transceiver = pc.getTransceivers().find(t => t.receiver.track.kind === 'video');
       if (!transceiver) throw new Error('Không tìm thấy kênh camera. Hãy kết nối lại.');
-      return transceiver.sender.replaceTrack(track);
+      await transceiver.sender.replaceTrack(track);
+      await preserveFullVideoResolution(pc);
     }));
   }
   async audio(track: MediaStreamTrack) {

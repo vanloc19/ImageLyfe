@@ -40,6 +40,10 @@ import {
   parseFeedSeed,
   seededShuffle,
 } from "../utils/responseCache.js";
+import {
+  ENGAGEMENT_POINTS,
+  awardEngagementPoints,
+} from "../helper/userRanking.js";
 
 // Đăng bài viết (1 hoặc nhiều ảnh/video - tối đa 10 mục)
 export const createPost = async (req, res) => {
@@ -257,6 +261,9 @@ export const createPost = async (req, res) => {
     await User.findByIdAndUpdate(authorId, {
       $addToSet: { posts: newPost._id },
     });
+    void awardEngagementPoints([
+      { userId: authorId, delta: ENGAGEMENT_POINTS.POST_CREATED },
+    ]);
 
     invalidateFeedCaches();
     invalidateUserCaches(authorId);
@@ -375,6 +382,9 @@ export const deletePostById = async (req, res) => {
 
     await post.deleteOne();
     await User.findByIdAndUpdate(currentUserId, { $pull: { posts: postId } });
+    void awardEngagementPoints([
+      { userId: currentUserId, delta: -ENGAGEMENT_POINTS.POST_CREATED },
+    ]);
     invalidateFeedCaches();
     invalidateUserCaches(currentUserId);
     if (currentUser.username) invalidateUserCaches(currentUser.username);
@@ -949,6 +959,12 @@ export const likePost = async (req, res) => {
 
       const totalLikes =
         (vpost.baseLikes || 0) + (updatedDoc?.likes?.length || 0);
+      void awardEngagementPoints([
+        {
+          userId,
+          delta: isLike ? ENGAGEMENT_POINTS.LIKE_GIVEN : -ENGAGEMENT_POINTS.LIKE_GIVEN,
+        },
+      ]);
       invalidateFeedCaches();
       return res.status(200).json({ success: true, isLike, totalLikes });
     }
@@ -997,6 +1013,19 @@ export const likePost = async (req, res) => {
     }
 
     await post.save();
+    const scoreUpdates = [
+      {
+        userId,
+        delta: isLike ? ENGAGEMENT_POINTS.LIKE_GIVEN : -ENGAGEMENT_POINTS.LIKE_GIVEN,
+      },
+    ];
+    if (post.author && post.author._id.toString() !== userId.toString()) {
+      scoreUpdates.push({
+        userId: post.author._id,
+        delta: isLike ? ENGAGEMENT_POINTS.LIKE_RECEIVED : -ENGAGEMENT_POINTS.LIKE_RECEIVED,
+      });
+    }
+    void awardEngagementPoints(scoreUpdates);
     invalidateFeedCaches();
     const totalLikes =
       getPostBaseLikes(post._id.toString(), post) + post.likes.length;

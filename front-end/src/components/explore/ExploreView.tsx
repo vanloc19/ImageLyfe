@@ -19,10 +19,11 @@ import { getPostMediaItems } from "@/components/common/MediaCarousel";
 import { getVideoPosterUrl } from "@/utils/mediaUrl";
 import { useCount } from "@/hooks/useCount";
 import { useVirtualizer } from "@/hooks/useVirtualizer";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { fetchAvailableUsers } from "@/store/messengerSlice";
+import {
+  searchUsersApi,
+  type SearchUserItem,
+} from "@/services/UserService";
 import { useUser } from "@/hooks/useUser";
-import { getSessionUserId } from "@/utils/authSession";
 import { resetSessionFeedSeed } from "@/utils/fastCache";
 import PostModal from "@/components/post/PostModal";
 import type { Post } from "@/types/Home";
@@ -151,13 +152,15 @@ function getGridMetrics(innerWidth: number, viewportW: number) {
 
 export default function ExploreUi() {
   const router = useRouter();
-  const dispatch = useAppDispatch();
   const { user: currentUser } = useUser();
-  const availableUsers = useAppSelector(
-    (state) => state.messenger.availableUsers,
-  );
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
+  const [searchUsers, setSearchUsers] = useState<SearchUserItem[]>([]);
+  const [searchPage, setSearchPage] = useState(1);
+  const [searchHasMore, setSearchHasMore] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchLoadingMore, setSearchLoadingMore] = useState(false);
+  const searchLoadingMoreRef = useRef(false);
 
   const [posts, setPosts] = useState<Post[]>([]);
   const [page, setPage] = useState(1);
@@ -182,43 +185,87 @@ export default function ExploreUi() {
 
   const { format } = useCount();
 
+  const showingSearchResults = searchFocused || searchQuery.trim().length > 0;
+
   useEffect(() => {
-    if (
-      currentUser?._id &&
-      (searchFocused || searchQuery.trim()) &&
-      availableUsers.length === 0
-    ) {
-      dispatch(fetchAvailableUsers());
+    if (!currentUser?._id || !showingSearchResults) return;
+    const controller = new AbortController();
+    let cancelled = false;
+    const q = searchQuery.trim();
+    const timer = setTimeout(
+      () => {
+        setSearchLoading(true);
+        searchLoadingMoreRef.current = false;
+        void searchUsersApi(q, 1, 20, controller.signal)
+          .then((res) => {
+            if (cancelled) return;
+            setSearchUsers(res.users);
+            setSearchPage(res.page);
+            setSearchHasMore(res.hasMore);
+          })
+          .catch(() => {
+            if (!cancelled && !controller.signal.aborted) {
+              setSearchUsers([]);
+              setSearchHasMore(false);
+            }
+          })
+          .finally(() => {
+            if (!cancelled) setSearchLoading(false);
+          });
+      },
+      q ? 180 : 0,
+    );
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [currentUser?._id, showingSearchResults, searchQuery]);
+
+  const loadMoreSearchUsers = useCallback(async () => {
+    if (searchLoading || !searchHasMore || searchLoadingMoreRef.current) return;
+    searchLoadingMoreRef.current = true;
+    setSearchLoadingMore(true);
+    const nextPage = searchPage + 1;
+    try {
+      const res = await searchUsersApi(searchQuery.trim(), nextPage, 20);
+      setSearchUsers((prev) => {
+        const seen = new Set(prev.map((u) => u._id));
+        const merged = [...prev];
+        for (const item of res.users) {
+          if (!seen.has(item._id)) {
+            seen.add(item._id);
+            merged.push(item);
+          }
+        }
+        return merged;
+      });
+      setSearchPage(res.page);
+      setSearchHasMore(res.hasMore);
+    } catch {
+      setSearchHasMore(false);
+    } finally {
+      searchLoadingMoreRef.current = false;
+      setSearchLoadingMore(false);
     }
-  }, [
-    currentUser?._id,
-    searchFocused,
-    searchQuery,
-    availableUsers.length,
-    dispatch,
-  ]);
+  }, [searchLoading, searchHasMore, searchPage, searchQuery]);
 
-  const currentUserId =
-    currentUser?._id ||
-    (typeof window !== "undefined" ? getSessionUserId() : null);
-
-  const filteredSearchUsers = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return [];
-    return availableUsers
-      .filter((u) => {
-        const isSelf = Boolean(currentUserId && u._id === currentUserId);
-        return (
-          u.username.toLowerCase().includes(q) ||
-          (u.fullName || "").toLowerCase().includes(q) ||
-          (isSelf &&
-            ("bạn".includes(q) || "tôi".includes(q) || "me".includes(q)))
-        );
-      })
-      .slice(0, 20);
-  }, [availableUsers, searchQuery, currentUserId]);
-
-  const showingSearchResults = searchQuery.trim().length > 0;
+  useEffect(() => {
+    if (!showingSearchResults) return;
+    const onWindowScroll = () => {
+      if (
+        document.documentElement.scrollHeight -
+          window.scrollY -
+          window.innerHeight <
+        220
+      ) {
+        void loadMoreSearchUsers();
+      }
+    };
+    window.addEventListener("scroll", onWindowScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onWindowScroll);
+  }, [showingSearchResults, loadMoreSearchUsers]);
 
   // Measure grid container & viewport width cleanly for exact 4:5 row virtualization
   useLayoutEffect(() => {
@@ -429,52 +476,80 @@ export default function ExploreUi() {
 
       {showingSearchResults && (
         <div className={styles.mobileSearchResults}>
-          {filteredSearchUsers.length > 0 ? (
-            filteredSearchUsers.map((u) => (
-              <div
-                key={u._id}
-                className={styles.mobileSearchRow}
-                onClick={() =>
-                  router.push(`/${encodeURIComponent(u.username)}`)
-                }
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-11 h-11 rounded-full overflow-hidden bg-[var(--ig-secondary-background)] flex-shrink-0">
-                    {u.profilePicture ? (
-                      <Image
-                        src={u.profilePicture}
-                        alt={u.username}
-                        width={44}
-                        height={44}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-sm font-semibold text-[var(--ig-primary-text)]">
-                        {u.username.charAt(0).toUpperCase()}
-                      </div>
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[14px] font-semibold text-[var(--ig-primary-text)] truncate leading-[18px]">
-                      {u.username}
-                    </p>
-                    <p className="text-[13px] text-[var(--ig-secondary-text)] truncate leading-[17px]">
-                      {u.fullName || u.username}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    router.push(`/messages?id=${encodeURIComponent(u._id)}`);
-                  }}
-                  className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--ig-secondary-button-background)] text-[var(--ig-secondary-button-text)] flex-shrink-0"
+          {searchLoading && searchUsers.length === 0 ? (
+            <p className="text-sm text-[var(--ig-secondary-text)] text-center py-8">
+              Đang tải danh sách...
+            </p>
+          ) : searchUsers.length > 0 ? (
+            <>
+              {searchUsers.map((u) => (
+                <div
+                  key={u._id}
+                  className={styles.mobileSearchRow}
+                  onClick={() =>
+                    router.push(`/${encodeURIComponent(u.username)}`)
+                  }
                 >
-                  Nhắn tin
-                </button>
-              </div>
-            ))
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="w-11 h-11 rounded-full overflow-hidden bg-[var(--ig-secondary-background)] flex-shrink-0">
+                      {u.profilePicture ? (
+                        <Image
+                          src={u.profilePicture}
+                          alt={u.username}
+                          width={44}
+                          height={44}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-sm font-semibold text-[var(--ig-primary-text)]">
+                          {u.username.charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[14px] font-semibold text-[var(--ig-primary-text)] truncate leading-[18px] flex items-center gap-1">
+                        <span className="truncate">{u.username}</span>
+                        {u.checkMark && (
+                          <svg
+                            aria-label="Đã xác minh"
+                            fill="#0095F6"
+                            height="12"
+                            role="img"
+                            viewBox="0 0 40 40"
+                            width="12"
+                            className="flex-shrink-0"
+                          >
+                            <title>Đã xác minh</title>
+                            <path
+                              d="M19.998 3.094 14.638 0l-2.972 5.15H5.432v6.354L0 14.64 3.094 20 0 25.359l5.432 3.137v5.905h5.975L14.638 40l5.36-3.094L25.358 40l3.232-5.6h6.162v-6.01L40 25.359 36.905 20 40 14.641l-5.248-3.03v-6.46h-6.419L25.358 0l-5.36 3.094Zm7.415 11.225 2.254 2.287-11.43 11.5-6.835-6.93 2.244-2.258 4.587 4.581 9.18-9.18Z"
+                              fillRule="evenodd"
+                            />
+                          </svg>
+                        )}
+                      </p>
+                      <p className="text-[13px] text-[var(--ig-secondary-text)] truncate leading-[17px]">
+                        {u.fullName || u.username}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      router.push(`/messages?id=${encodeURIComponent(u._id)}`);
+                    }}
+                    className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--ig-secondary-button-background)] text-[var(--ig-secondary-button-text)] flex-shrink-0"
+                  >
+                    Nhắn tin
+                  </button>
+                </div>
+              ))}
+              {searchLoadingMore && (
+                <p className="text-xs text-[var(--ig-secondary-text)] text-center py-3">
+                  Đang tải thêm...
+                </p>
+              )}
+            </>
           ) : (
             <p className="text-sm text-[var(--ig-secondary-text)] text-center py-8">
               Không tìm thấy tài khoản phù hợp

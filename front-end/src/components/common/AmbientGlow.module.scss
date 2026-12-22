@@ -63,6 +63,18 @@
   transition: opacity 420ms ease;
 }
 
+.fallbackImageGlow {
+  position: absolute;
+  inset: 12% 10%;
+  width: 80%;
+  height: 76%;
+  object-fit: cover;
+  border-radius: 28px;
+  opacity: 0.72;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .feed,
   .reels,
@@ -87,6 +99,11 @@
     .glowCanvas {
       mix-blend-mode: multiply;
       opacity: 0.78 !important;
+    }
+
+    .fallbackImageGlow {
+      mix-blend-mode: multiply;
+      opacity: 0.62;
     }
   }
 

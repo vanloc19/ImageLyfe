@@ -258,27 +258,6 @@ export default function PostModal({
     const maxMediaW = Math.max(380, maxTotalW - rightPanelW);
     const baseModalH = Math.min(820, Math.max(520, viewport.h - vertPad));
 
-    const naturalRatio =
-      activeMediaDims && activeMediaDims.height > 0
-        ? activeMediaDims.width / activeMediaDims.height
-        : null;
-
-    if (!showVideoAmbient && naturalRatio) {
-      const targetAspect = Math.max(0.74, Math.min(1.38, naturalRatio));
-      let mediaW = Math.round(baseModalH * targetAspect);
-      let modalH = baseModalH;
-      if (mediaW > maxMediaW) {
-        mediaW = maxMediaW;
-        modalH = Math.max(480, Math.round(mediaW / targetAspect));
-      }
-      mediaW = Math.max(380, mediaW);
-      return {
-        mediaW,
-        modalH,
-        totalW: mediaW + rightPanelW,
-      };
-    }
-
     const mediaW = Math.min(maxMediaW, Math.round(baseModalH * 0.9));
 
     return {
@@ -286,7 +265,7 @@ export default function PostModal({
       modalH: baseModalH,
       totalW: mediaW + rightPanelW,
     };
-  }, [viewport, detail, activeMediaDims, showVideoAmbient]);
+  }, [viewport, detail]);
 
   useBodyScrollLock(!detail);
 
@@ -418,9 +397,7 @@ export default function PostModal({
       activeMediaDims && activeMediaDims.height > 0
         ? activeMediaDims.width / activeMediaDims.height
         : 1;
-    const mobileAspect = Math.max(0.72, Math.min(1.65, mediaAspect));
-    const useCoverForPhoto =
-      !showVideoAmbient && mediaAspect >= 0.72 && mediaAspect <= 1.42;
+    const mobileAspect = Math.max(0.5625, Math.min(1.85, mediaAspect));
 
     const headerNode = (
       <div className={styles.postHeader}>
@@ -574,15 +551,13 @@ export default function PostModal({
           onContextMenu={(event) => event.preventDefault()}
           onDragStart={(event) => event.preventDefault()}
         >
-          {showVideoAmbient && (
-            <AmbientGlow
-              src={activeMediaItem?.url || currentPost.fileUrl}
-              type="video"
-              videoElement={activeVideoEl}
-              variant="modal"
-              active
-            />
-          )}
+          <AmbientGlow
+            src={activeMediaItem?.url || currentPost.fileUrl}
+            type={activeGlowType}
+            videoElement={showVideoAmbient ? activeVideoEl : null}
+            variant="modal"
+            active
+          />
 
           {/* Subtle top/bottom vignette scrim so carousel dots & video edges stay crisp */}
           <div className={styles.mediaEdgeScrim} aria-hidden="true" />
@@ -591,16 +566,20 @@ export default function PostModal({
             key={currentPost._id}
             className={`relative z-[1] w-full h-full flex items-center justify-center ${styles.mediaFadeStage}`}
             style={
-              showVideoAmbient &&
-              activeMediaDims &&
-              desktopGeometry &&
-              mediaAspect < 0.85
-                ? {
-                    width: `min(100%, ${Math.round(desktopGeometry.modalH * mediaAspect)}px)`,
-                    height: "100%",
-                    borderRadius: "8px",
-                    overflow: "hidden",
-                  }
+              activeMediaDims && desktopGeometry
+                ? mediaAspect < 0.88
+                  ? {
+                      width: `min(100%, ${Math.round(desktopGeometry.modalH * mediaAspect)}px)`,
+                      height: "100%",
+                      borderRadius: "8px",
+                      overflow: "hidden",
+                    }
+                  : {
+                      width: "100%",
+                      height: `min(100%, ${Math.round(desktopGeometry.mediaW / mediaAspect)}px)`,
+                      borderRadius: "8px",
+                      overflow: "hidden",
+                    }
                 : undefined
             }
           >
@@ -609,14 +588,8 @@ export default function PostModal({
               alt={
                 currentPost.caption || currentPost.author?.username || "Post"
               }
-              objectFit={
-                isMobileViewport
-                  ? "cover"
-                  : useCoverForPhoto
-                    ? "cover"
-                    : "contain"
-              }
-              rounded={showVideoAmbient && !isMobileViewport}
+              objectFit="contain"
+              rounded={!isMobileViewport}
               dotsPlacement="overlay"
               autoPlayVideo
               initialVideoTime={initialVideoTime}

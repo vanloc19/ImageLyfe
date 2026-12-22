@@ -357,15 +357,116 @@ export default function AmbientGlow({
   const sceneDarknessRef = useRef(0);
   const hasDrawnOnceRef = useRef(false);
   const [hasLiveFrame, setHasLiveFrame] = useState(false);
+  const [useCssImageFallback, setUseCssImageFallback] = useState(false);
 
   useEffect(() => {
     setHasLiveFrame(false);
+    setUseCssImageFallback(false);
     hasDrawnOnceRef.current = false;
     prevFrameRef.current = null;
     smoothPixelsRef.current = null;
     beatPulseRef.current = 0;
     sceneDarknessRef.current = 0;
   }, [src, type]);
+
+  // One-shot static cinema ambient glow for IMAGE posts (zero RAF loop; falls back to CSS blur if CORS blocks readback)
+  useEffect(() => {
+    if (type !== "image" || !src || !active) return;
+    let cancelled = false;
+
+    const canvas = canvasRef.current;
+    if (!canvas) {
+      setUseCssImageFallback(true);
+      return;
+    }
+    const ctx = canvas.getContext("2d", { alpha: true });
+    if (!ctx) {
+      setUseCssImageFallback(true);
+      return;
+    }
+    const shadowCtx =
+      shadowCanvasRef.current?.getContext("2d", { alpha: true }) || null;
+
+    if (!probeCanvasRef.current) {
+      const p = document.createElement("canvas");
+      p.width = PROBE_W;
+      p.height = PROBE_H;
+      probeCanvasRef.current = p;
+    }
+    if (!sourceCanvasRef.current) {
+      const s = document.createElement("canvas");
+      s.width = PROBE_W;
+      s.height = PROBE_H;
+      sourceCanvasRef.current = s;
+    }
+
+    const probeCtx = probeCanvasRef.current.getContext("2d", {
+      willReadFrequently: true,
+    });
+    const sourceCtx = sourceCanvasRef.current.getContext("2d", { alpha: true });
+    if (!probeCtx || !sourceCtx) {
+      setUseCssImageFallback(true);
+      return;
+    }
+
+    const img = new window.Image();
+    img.crossOrigin = "anonymous";
+    img.decoding = "async";
+    img.onload = () => {
+      if (cancelled) return;
+      try {
+        probeCtx.clearRect(0, 0, PROBE_W, PROBE_H);
+        probeCtx.drawImage(img, 0, 0, PROBE_W, PROBE_H);
+        const { data } = probeCtx.getImageData(0, 0, PROBE_W, PROBE_H);
+        const outImageData = sourceCtx.createImageData(PROBE_W, PROBE_H);
+        const smoothBuf = new Float32Array(data.length);
+        for (let i = 0; i < data.length; i++) smoothBuf[i] = data[i];
+
+        const sceneDarkness = updateSmoothLightBuffer(
+          data,
+          smoothBuf,
+          outImageData.data,
+          1,
+          0.08,
+          variant
+        );
+        sourceCtx.putImageData(outImageData, 0, 0);
+
+        const ratio =
+          img.naturalWidth > 0 && img.naturalHeight > 0
+            ? img.naturalWidth / img.naturalHeight
+            : 1;
+        const fracX = clamp(ratio < 1 ? Math.max(0.58, ratio) : 1, 0.48, 1);
+        const fracY = clamp(ratio > 1 ? Math.max(0.62, 1 / ratio) : 1, 0.52, 1);
+
+        renderContinuousAmbient(
+          ctx,
+          shadowCtx,
+          sourceCanvasRef.current!,
+          canvas.width,
+          canvas.height,
+          variant,
+          fracX,
+          fracY,
+          sceneDarkness,
+          0.08
+        );
+        hasDrawnOnceRef.current = true;
+        setHasLiveFrame(true);
+        setUseCssImageFallback(false);
+      } catch {
+        if (!cancelled) setUseCssImageFallback(true);
+      }
+    };
+    img.onerror = () => {
+      if (!cancelled) setUseCssImageFallback(true);
+    };
+    img.src = src;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [type, src, active, variant]);
 
   useEffect(() => {
     // Never run 2D canvas GPU->CPU video readback loops on mobile/iOS viewports
@@ -518,7 +619,7 @@ export default function AmbientGlow({
     };
   }, [type, videoElement, active, variant]);
 
-  if (type !== "video" || (!src && !videoElement)) return null;
+  if ((type !== "video" && type !== "image") || (!src && !videoElement)) return null;
 
   const variantClass =
     variant === "story"
@@ -535,20 +636,32 @@ export default function AmbientGlow({
       className={`${styles.ambientLayer} ${variantClass}`}
       aria-hidden="true"
     >
-      <canvas
-        ref={shadowCanvasRef}
-        width={160}
-        height={220}
-        className={styles.darkShadowCanvas}
-        style={{ opacity: hasLiveFrame ? 1 : 0 }}
-      />
-      <canvas
-        ref={canvasRef}
-        width={160}
-        height={220}
-        className={styles.glowCanvas}
-        style={{ opacity: hasLiveFrame ? 1 : 0 }}
-      />
+      {type === "image" && useCssImageFallback && src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt=""
+          decoding="async"
+          className={styles.fallbackImageGlow}
+        />
+      ) : (
+        <>
+          <canvas
+            ref={shadowCanvasRef}
+            width={160}
+            height={220}
+            className={styles.darkShadowCanvas}
+            style={{ opacity: hasLiveFrame ? 1 : 0 }}
+          />
+          <canvas
+            ref={canvasRef}
+            width={160}
+            height={220}
+            className={styles.glowCanvas}
+            style={{ opacity: hasLiveFrame ? 1 : 0 }}
+          />
+        </>
+      )}
     </div>
   );
 }

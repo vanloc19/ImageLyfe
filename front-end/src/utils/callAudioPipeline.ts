@@ -6,7 +6,7 @@ const OPUS_VOICE_PARAMS: Record<string, string> = {
   usedtx: "1",
   stereo: "0",
   "sprop-stereo": "0",
-  maxaveragebitrate: "40000",
+  maxaveragebitrate: "48000",
 };
 
 function mergeOpusFmtp(existingParams: string): string {
@@ -33,8 +33,8 @@ function mergeOpusFmtp(existingParams: string): string {
 }
 
 /**
- * Tune Opus SDP parameters for clean mono speech:
- * enables DTX (silence suppression), in-band FEC, mono channel, and 40 kbps voice target.
+ * Tune Opus SDP parameters for clear, full mono speech:
+ * enables DTX (silence suppression), in-band FEC, mono channel, and 48 kbps voice target.
  */
 export function optimizeVoiceSdp(sdp: string): string {
   if (!sdp) return sdp;
@@ -98,10 +98,11 @@ export type OutboundVoiceProcessor = {
 };
 
 /**
- * Condition local microphone audio for clear, loud, noise-gated speech:
+ * Condition local microphone audio for clean, loud, noise-free speech:
  * - Preserves browser AEC3 by capturing with echoCancellation/noiseSuppression first.
+ * - Cascades 24 dB/oct 95 Hz high-pass + 50 Hz mains hum notch + 300 Hz mud cut + 2.8 kHz presence + 7.2 kHz low-pass.
+ * - Runs smart voice-band VAD noise gate + speech-only auto-leveler in AudioWorklet (silences hiss/fan/clicks, boosts quiet voice).
  * - Only replaces the transmitted track once AudioContext is running (never silences on autoplay suspend).
- * - Disables OS/browser AGC only while our noise-gated compressor/limiter is active so silence isn't boosted.
  */
 export function createOutboundVoiceProcessor(
   rawTrack: MediaStreamTrack,
@@ -165,7 +166,7 @@ export function createOutboundVoiceProcessor(
       }
       if (disposed || (ctx.state as string) !== "running") return;
 
-      // Prevent browser AGC from pumping room noise/echo while our gated leveler is active.
+      // Prevent browser AGC from pumping room noise/echo while our speech-only leveler is active.
       try {
         await rawTrack.applyConstraints({
           echoCancellation: true,
@@ -181,24 +182,42 @@ export function createOutboundVoiceProcessor(
       const sourceStream = new MediaStream([rawTrack]);
       const source = ctx.createMediaStreamSource(sourceStream);
 
-      // 85 Hz high-pass cuts fan hum, AC rumble, and desk thumps.
-      const highpass = ctx.createBiquadFilter();
-      highpass.type = "highpass";
-      highpass.frequency.value = 85;
-      highpass.Q.value = 0.707;
+      // 2-stage 95 Hz high-pass (24 dB/oct) strongly rejects fan hum, wind, and desk thumps.
+      const highpass1 = ctx.createBiquadFilter();
+      highpass1.type = "highpass";
+      highpass1.frequency.value = 95;
+      highpass1.Q.value = 0.707;
 
-      // 7.5 kHz low-pass tames harsh mic hiss and high-frequency feedback screech.
+      const highpass2 = ctx.createBiquadFilter();
+      highpass2.type = "highpass";
+      highpass2.frequency.value = 95;
+      highpass2.Q.value = 0.707;
+
+      // Narrow 50 Hz notch suppresses AC powerline / laptop charger buzz.
+      const humNotch = ctx.createBiquadFilter();
+      humNotch.type = "notch";
+      humNotch.frequency.value = 50;
+      humNotch.Q.value = 8;
+
+      // 300 Hz low-mid cut cleans up boxy/muffled room tone.
+      const mudCut = ctx.createBiquadFilter();
+      mudCut.type = "peaking";
+      mudCut.frequency.value = 300;
+      mudCut.Q.value = 1.0;
+      mudCut.gain.value = -2.5;
+
+      // 7.2 kHz low-pass removes harsh mic hiss and high-frequency static/feedback.
       const lowpass = ctx.createBiquadFilter();
       lowpass.type = "lowpass";
-      lowpass.frequency.value = 7500;
+      lowpass.frequency.value = 7200;
       lowpass.Q.value = 0.707;
 
-      // Subtle 2.6 kHz vocal presence boost for crisp, clear speech intelligibility.
+      // 2.8 kHz vocal presence lift brings speech clear and forward.
       const presence = ctx.createBiquadFilter();
       presence.type = "peaking";
-      presence.frequency.value = 2600;
+      presence.frequency.value = 2800;
       presence.Q.value = 0.9;
-      presence.gain.value = 2.5;
+      presence.gain.value = 3.0;
 
       let gateNode: AudioWorkletNode | null = null;
       if (ctx.audioWorklet) {
@@ -220,20 +239,20 @@ export function createOutboundVoiceProcessor(
         return;
       }
 
-      // Speech leveler: brings normal/soft speech up cleanly without pumping noise.
+      // Speech leveler: keeps loud/soft phrases balanced cleanly after smart VAD gating.
       const compressor = ctx.createDynamicsCompressor();
-      compressor.threshold.value = -24;
-      compressor.knee.value = 12;
-      compressor.ratio.value = 3;
-      compressor.attack.value = 0.008;
-      compressor.release.value = 0.18;
+      compressor.threshold.value = -22;
+      compressor.knee.value = 10;
+      compressor.ratio.value = 3.2;
+      compressor.attack.value = 0.006;
+      compressor.release.value = 0.16;
 
       const makeup = ctx.createGain();
-      makeup.gain.value = 1.35;
+      makeup.gain.value = 1.28;
 
-      // Brickwall ceiling limiter: stops clipping and howling spikes at -3 dBFS.
+      // Brickwall ceiling limiter: prevents clipping and acoustic howling spikes at -2.5 dBFS.
       const limiter = ctx.createDynamicsCompressor();
-      limiter.threshold.value = -3;
+      limiter.threshold.value = -2.5;
       limiter.knee.value = 0;
       limiter.ratio.value = 20;
       limiter.attack.value = 0.001;
@@ -242,12 +261,15 @@ export function createOutboundVoiceProcessor(
       const destination = ctx.createMediaStreamDestination();
       destination.channelCount = 1;
 
-      nodes.push(source, highpass, lowpass, presence);
+      nodes.push(source, highpass1, highpass2, humNotch, mudCut, lowpass, presence);
       if (gateNode) nodes.push(gateNode);
       nodes.push(compressor, makeup, limiter, destination);
 
-      source.connect(highpass);
-      highpass.connect(lowpass);
+      source.connect(highpass1);
+      highpass1.connect(highpass2);
+      highpass2.connect(humNotch);
+      humNotch.connect(mudCut);
+      mudCut.connect(lowpass);
       lowpass.connect(presence);
       if (gateNode) {
         presence.connect(gateNode);
@@ -308,6 +330,28 @@ export function createOutboundVoiceProcessor(
   };
 }
 
+// Shared read-only AudioContext across all remote participants in a group call
+// so 10+ participant calls never hit the browser AudioContext count limit (causes crackling/dropouts).
+let sharedRemoteMonitorCtx: AudioContext | null = null;
+let sharedRemoteMonitorRefs = 0;
+
+function acquireRemoteMonitorContext(): AudioContext | null {
+  if (!sharedRemoteMonitorCtx || sharedRemoteMonitorCtx.state === "closed") {
+    sharedRemoteMonitorCtx = createAudioContextCompat();
+  }
+  if (sharedRemoteMonitorCtx) sharedRemoteMonitorRefs += 1;
+  return sharedRemoteMonitorCtx;
+}
+
+function releaseRemoteMonitorContext() {
+  sharedRemoteMonitorRefs = Math.max(0, sharedRemoteMonitorRefs - 1);
+  if (sharedRemoteMonitorRefs === 0 && sharedRemoteMonitorCtx) {
+    const toClose = sharedRemoteMonitorCtx;
+    sharedRemoteMonitorCtx = null;
+    void toClose.close().catch(() => {});
+  }
+}
+
 /**
  * Read-only remote audio loudness & anti-howl monitor.
  * Keeps playback on the native <audio>/<video> element (preserving browser AEC3 reference)
@@ -319,6 +363,7 @@ export function attachRemoteAudioGuard(
   baseVolume = 0.9
 ): () => void {
   let disposed = false;
+  let acquiredCtx = false;
   let currentVolume = baseVolume;
   let overloadStreak = 0;
   let ctx: AudioContext | null = null;
@@ -330,8 +375,9 @@ export function attachRemoteAudioGuard(
 
   const startMonitor = () => {
     if (disposed || stream.getAudioTracks().length === 0) return;
-    ctx = createAudioContextCompat();
+    ctx = acquireRemoteMonitorContext();
     if (!ctx) return;
+    acquiredCtx = true;
 
     try {
       source = ctx.createMediaStreamSource(stream);
@@ -341,7 +387,8 @@ export function attachRemoteAudioGuard(
       // Read-only tap: NEVER connect to ctx.destination to avoid double audio or breaking AEC3.
       source.connect(analyser);
     } catch {
-      void ctx.close().catch(() => {});
+      releaseRemoteMonitorContext();
+      acquiredCtx = false;
       ctx = null;
       return;
     }
@@ -406,9 +453,10 @@ export function attachRemoteAudioGuard(
     } catch {
       // Ignore disconnect errors.
     }
-    if (ctx) {
-      void ctx.close().catch(() => {});
+    if (acquiredCtx) {
+      acquiredCtx = false;
       ctx = null;
+      releaseRemoteMonitorContext();
     }
   };
 }

@@ -9,7 +9,7 @@ import { validId, groupError, requireGroupMember, memberView, emitGroupUsers } f
 const memberFields = 'username fullName profilePicture';
 const messagePopulate = [{ path: 'sender', select: memberFields }, { path: 'replyTo', select: 'text sender', populate: { path: 'sender', select: memberFields } }];
 export function memberIds(value) {
-  if (!Array.isArray(value) || value.length > 100) throw groupError(400, 'Danh sách thành viên không hợp lệ');
+  if (!Array.isArray(value)) throw groupError(400, 'Danh sách thành viên không hợp lệ');
   return [...new Set(value.map(validId))];
 }
 async function existingUsers(ids) {
@@ -106,7 +106,7 @@ export const listGroups = handler(async (req, res) => {
 export const createGroup = handler(async (req, res) => {
   const name = groupName(req.body?.name);
   const ids = [...new Set([String(req.user._id), ...memberIds(req.body?.memberIds)])];
-  if (ids.length < 2 || ids.length > 100) throw groupError(400, 'Nhóm cần từ 2 đến 100 thành viên');
+  if (ids.length < 2) throw groupError(400, 'Nhóm cần tối thiểu 2 thành viên');
   const users = await existingUsers(ids);
   const created = await Group.create({ name, creator: req.user._id, members: ids });
   const group = { _id: created._id, name, creator: req.user._id, members: users, updatedAt: created.updatedAt };
@@ -139,9 +139,9 @@ export const addGroupMembers = handler(async (req, res) => {
   const invitedUsers = await existingUsers(ids);
   const objectIds = ids.map(id => new mongoose.Types.ObjectId(id));
   const union = { $setUnion: ['$members', objectIds] };
-  // The union size is checked inside the same atomic write, including concurrent invitations.
-  const group = await Group.findOneAndUpdate({ _id: req.params.groupId, members: req.user._id, $expr: { $lte: [{ $size: union }, 100] } }, [ { $set: { members: union, updatedAt: '$$NOW' } } ], { new: true }).populate('members', memberFields);
-  if (!group) throw groupError(409, 'Nhóm đã đạt giới hạn 100 thành viên');
+  // Atomic set-union membership update without member count cap.
+  const group = await Group.findOneAndUpdate({ _id: req.params.groupId, members: req.user._id }, [ { $set: { members: union, updatedAt: '$$NOW' } } ], { new: true }).populate('members', memberFields);
+  if (!group) throw groupError(403, 'Bạn không phải thành viên nhóm');
   const newlyAdded = invitedUsers.filter(u => !existingIds.has(String(u._id)));
   if (newlyAdded.length > 0) {
     const actor = group.members.find(m => String(m._id) === String(req.user._id)) || req.user;
@@ -325,13 +325,22 @@ export const inviteGroupCall = handler(async (req, res) => {
   const { inviteToGroupCall } = await import('../server/groupCall.service.js');
   res.json({ call: inviteToGroupCall({ callId: req.params.callId, group, user: req.user, memberIds: memberIds(req.body?.memberIds) }) });
 });
+export const getGroupCallSfuToken = handler(async (req, res) => {
+  await requireGroupMember(req.params.groupId, req.user._id);
+  const { getActiveGroupCall } = await import('../server/groupCall.service.js');
+  const active = getActiveGroupCall(req.params.groupId);
+  if (!active || active.callId !== String(req.params.callId || '')) {
+    throw groupError(404, 'Cuộc gọi không tồn tại hoặc đã kết thúc');
+  }
+  const { issueGroupCallSfuConfig } = await import('../server/sfuToken.service.js');
+  res.json(issueGroupCallSfuConfig({ groupId: req.params.groupId, callId: active.callId, user: req.user }));
+});
 export const promoteDirectCall = handler(async (req, res) => {
   const { requireDirectSession } = await import('../server/call.service.js');
   const { createGroupCall, beginPromotion, assertCallAvailable } = await import('../server/groupCall.service.js');
   const direct = requireDirectSession(req.body?.directCallId, String(req.user._id));
   const name = groupName(req.body?.name);
   const ids = [...new Set([...direct.users, ...memberIds(req.body?.memberIds)])];
-  if (ids.length > 6) throw groupError(409, 'Cuộc gọi tối đa 6 người');
   assertCallAvailable(ids);
   const users = await existingUsers(ids);
   const created = await Group.create({ name, creator: req.user._id, members: ids });

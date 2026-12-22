@@ -163,11 +163,14 @@ const PostItem = memo(
       setVideoAspect(videoAspectCache.get(aspectCacheKey) ?? null);
     }, [aspectCacheKey]);
 
-    // Probe Cloudinary poster dimensions immediately so mobile Safari/Chrome know video aspect before user taps play
+    // Probe image or Cloudinary video poster dimensions immediately so Feed frames size naturally without forced parent cropping
     useEffect(() => {
-      if (post.type !== "video" || videoAspect !== null) return;
-      const posterUrl = getVideoPosterUrl(post.fileUrl);
-      if (!posterUrl || typeof window === "undefined") return;
+      if (videoAspect !== null) return;
+      const probeUrl =
+        post.type === "video"
+          ? getVideoPosterUrl(post.fileUrl)
+          : mediaItems[0]?.url || post.fileUrl;
+      if (!probeUrl || typeof window === "undefined") return;
       let cancelled = false;
       const probe = new window.Image();
       probe.onload = () => {
@@ -180,11 +183,11 @@ const PostItem = memo(
           );
         }
       };
-      probe.src = posterUrl;
+      probe.src = probeUrl;
       return () => {
         cancelled = true;
       };
-    }, [post.type, post.fileUrl, aspectCacheKey, videoAspect]);
+    }, [post.type, post.fileUrl, mediaItems, aspectCacheKey, videoAspect]);
 
     // Ensure natural aspect ratio is always captured and cached even if metadata loaded before event binding
     useEffect(() => {
@@ -211,10 +214,44 @@ const PostItem = memo(
     const glowType: "image" | "video" =
       activeMedia?.type || (post.type === "video" ? "video" : "image");
 
-    // Natural height for Feed videos (NEVER changes card width!):
-    // Lets vertical (9:16, 4:5) and landscape (16:9) videos expand naturally to their full frame without cropping
-    const naturalVideoAspect =
+    // Natural aspect ratio for both video & image posts (never forces portrait/landscape media into a square)
+    const naturalMediaAspect =
       videoAspect !== null ? Math.max(0.45, Math.min(2.4, videoAspect)) : null;
+
+    const buildNaturalFrameStyle = (
+      fallbackDesktopAspect: number,
+    ): React.CSSProperties | undefined => {
+      if (isMobileView) {
+        if (!naturalMediaAspect) return undefined;
+        return naturalMediaAspect < 1
+          ? ({
+              width: "100%",
+              "--mobile-video-aspect": String(
+                Math.max(0.5625, naturalMediaAspect),
+              ),
+            } as React.CSSProperties)
+          : ({
+              width: "100%",
+              aspectRatio: String(naturalMediaAspect),
+              "--mobile-video-aspect": String(naturalMediaAspect),
+            } as React.CSSProperties);
+      }
+      const displayAspect =
+        naturalMediaAspect !== null
+          ? naturalMediaAspect < 1
+            ? Math.max(0.5625, naturalMediaAspect)
+            : naturalMediaAspect
+          : fallbackDesktopAspect;
+      return {
+        width: `min(100%, calc(min(88svh, var(--home-video-max-h, 740px)) * ${displayAspect}))`,
+        aspectRatio: String(displayAspect),
+        ...(naturalMediaAspect !== null
+          ? {
+              "--mobile-video-aspect": String(naturalMediaAspect),
+            }
+          : {}),
+      } as React.CSSProperties;
+    };
 
     return (
       <div
@@ -310,30 +347,44 @@ const PostItem = memo(
           onContextMenu={(event) => event.preventDefault()}
           onDragStart={(event) => event.preventDefault()}
         >
-          {/* YouTube Ambient Mode real-color glow — Desktop VIDEO only */}
-          {!isMobileView && glowType === "video" && (
+          {/* Cinema Ambient Mode real-color glow — Desktop VIDEO & IMAGE posts */}
+          {!isMobileView && glowSrc && (
             <AmbientGlow
               src={glowSrc}
-              type="video"
-              videoElement={activeVideoEl}
+              type={glowType}
+              videoElement={glowType === "video" ? activeVideoEl : null}
               variant="feed"
               active={isVisible}
             />
           )}
 
           {mediaItems.length > 1 ? (
-            <div className="relative z-[1] w-full">
-              <div className="relative w-full">
-                <div className="w-full [&>div>div:first-child]:aspect-square">
+            <div className="relative z-[1] w-full flex items-center justify-center bg-transparent">
+              <div
+                className={`${styles.homeVideoFrame} relative w-full bg-transparent`}
+                style={buildNaturalFrameStyle(0.8)}
+              >
+                <div className="w-full h-full">
                   <MediaCarousel
                     items={mediaItems}
                     alt={post.caption || post.author.username}
-                    objectFit="cover"
+                    objectFit="contain"
                     rounded
                     dotsPlacement="below"
                     autoPlayVideo={isVisible}
                     videoRef={(el) => {
                       videoRefs.current[post._id] = el;
+                    }}
+                    onActiveMediaDimensions={({ width, height }) => {
+                      if (width > 0 && height > 0) {
+                        const ratio = width / height;
+                        videoAspectCache.set(aspectCacheKey, ratio);
+                        setVideoAspect((prev) =>
+                          prev !== null && Math.abs(prev - ratio) < 0.005
+                            ? prev
+                            : ratio,
+                        );
+                      }
                     }}
                     onActiveIndexChange={(_idx, item) =>
                       setActiveMedia((prev) =>
@@ -350,47 +401,8 @@ const PostItem = memo(
           ) : (
             <div className="relative z-[1] w-full flex items-center justify-center bg-transparent">
               <div
-                className={`relative rounded-[6px] overflow-hidden ${
-                  post.type === "video"
-                    ? `${styles.homeVideoFrame} w-full bg-transparent`
-                    : "w-full aspect-square bg-transparent sm:rounded-[6px] rounded-none"
-                }`}
-                style={
-                  post.type === "video"
-                    ? (() => {
-                        if (isMobileView) {
-                          if (!naturalVideoAspect) return undefined;
-                          return naturalVideoAspect < 1
-                            ? ({
-                                width: "100%",
-                                "--mobile-video-aspect": "0.5625",
-                              } as React.CSSProperties)
-                            : ({
-                                width: "100%",
-                                aspectRatio: String(naturalVideoAspect),
-                                "--mobile-video-aspect":
-                                  String(naturalVideoAspect),
-                              } as React.CSSProperties);
-                        }
-                        const displayAspect =
-                          naturalVideoAspect !== null
-                            ? naturalVideoAspect < 1
-                              ? Math.max(0.65, naturalVideoAspect)
-                              : naturalVideoAspect
-                            : 0.65;
-                        return {
-                          width: `min(100%, calc(min(88svh, var(--home-video-max-h, 740px)) * ${displayAspect}))`,
-                          aspectRatio: String(displayAspect),
-                          ...(naturalVideoAspect !== null
-                            ? {
-                                "--mobile-video-aspect":
-                                  String(naturalVideoAspect),
-                              }
-                            : {}),
-                        } as React.CSSProperties;
-                      })()
-                    : undefined
-                }
+                className={`relative rounded-[6px] overflow-hidden ${styles.homeVideoFrame} w-full bg-transparent`}
+                style={buildNaturalFrameStyle(post.type === "video" ? 0.65 : 0.8)}
               >
                 {post.type === "image" ? (
                   <Image
@@ -401,8 +413,20 @@ const PostItem = memo(
                       post.fileUrl.startsWith("data:") ||
                       post.fileUrl.startsWith("blob:")
                     }
-                    className="object-cover"
+                    className="object-contain"
                     style={{ borderRadius: "6px" }}
+                    onLoad={(e) => {
+                      const img = e.currentTarget;
+                      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                        const ratio = img.naturalWidth / img.naturalHeight;
+                        videoAspectCache.set(aspectCacheKey, ratio);
+                        setVideoAspect((prev) =>
+                          prev !== null && Math.abs(prev - ratio) < 0.005
+                            ? prev
+                            : ratio,
+                        );
+                      }
+                    }}
                   />
                 ) : post.type === "video" ? (
                   <VideoPlayer

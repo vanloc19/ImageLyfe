@@ -7,6 +7,10 @@ import { archiveExpiredStories } from "../helper/ScanStory.js";
 import { getVirtualHomeStories } from "../helper/virtualStories.js";
 import { ensureVirtualMessengerSeeded } from "../helper/virtualMessengerSeed.js";
 import {
+  ensureEngagementScoresSynced,
+  isRealUserDoc,
+} from "../helper/userRanking.js";
+import {
   formatGeoPlace,
   haversineDistanceKm,
   recordUserClientContext,
@@ -479,9 +483,17 @@ export const getPostHome = async (req, res) => {
 
 export const suggestUsers = async (req, res) => {
   try {
-    await ensureVirtualMessengerSeeded().catch(() => {});
+    await Promise.all([
+      ensureVirtualMessengerSeeded().catch(() => {}),
+      ensureEngagementScoresSynced().catch(() => {}),
+    ]);
     const myId = req.user.id;
-    const limit = Math.min(30, Math.max(1, parseInt(req.query.limit) || 15));
+    const rawPage = Number.parseInt(String(req.query.page ?? "1"), 10);
+    const rawLimit = Number.parseInt(String(req.query.limit ?? "20"), 10);
+    const page = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1;
+    const limit = Number.isFinite(rawLimit)
+      ? Math.min(50, Math.max(1, rawLimit))
+      : 20;
 
     let currentUser = await User.findById(myId)
       .select("following location")
@@ -510,8 +522,7 @@ export const suggestUsers = async (req, res) => {
     const rawUsers = await User.find({
       _id: { $ne: myId, $nin: followingIds },
     })
-      .select("username fullName profilePicture checkMark bio location.city location.region location.country location.latitude location.longitude")
-      .limit(limit * 3)
+      .select("username fullName profilePicture checkMark bio email isVirtual isFake recommendationScore createdAt location.city location.region location.country location.latitude location.longitude")
       .lean();
 
     const scored = rawUsers.map((u) => {
@@ -524,7 +535,7 @@ export const suggestUsers = async (req, res) => {
 
       let distanceKm = null;
       let locationLabel = "Gợi ý cho bạn";
-      let rankBucket = 3; // 0 = real nearby coords, 1 = same city/region, 2 = has city, 3 = no location yet
+      let locationBonus = 0;
 
       if (myHasCoords && uHasCoords) {
         const km = haversineDistanceKm(
@@ -534,18 +545,21 @@ export const suggestUsers = async (req, res) => {
           uLoc.longitude
         );
         distanceKm = Number(km.toFixed(1));
-        rankBucket = 0;
         if (distanceKm < 1) {
+          locationBonus = 8;
           locationLabel = uCity
             ? `Gần bạn · < 1 km (${uCity})`
             : "Gần bạn · < 1 km";
         } else if (distanceKm <= 50) {
+          locationBonus = 6;
           locationLabel = uCity
             ? `Gần bạn · ${distanceKm} km (${uCity})`
             : `Gần bạn · ${distanceKm} km`;
         } else if (place) {
+          locationBonus = 2;
           locationLabel = `${place} · ${Math.round(distanceKm)} km`;
         } else {
+          locationBonus = 1;
           locationLabel = `Cách bạn ${Math.round(distanceKm)} km`;
         }
       } else if (
@@ -553,19 +567,22 @@ export const suggestUsers = async (req, res) => {
         uCity &&
         uCity.toLowerCase() === myCityLower
       ) {
-        rankBucket = 1;
+        locationBonus = 4;
         locationLabel = `Cùng khu vực · ${uCity}`;
       } else if (
         myRegionLower &&
         uRegion &&
         uRegion.toLowerCase() === myRegionLower
       ) {
-        rankBucket = 1;
+        locationBonus = 4;
         locationLabel = `Cùng khu vực · ${uRegion}`;
       } else if (place) {
-        rankBucket = 2;
+        locationBonus = 1;
         locationLabel = place;
       }
+
+      const isReal = isRealUserDoc(u);
+      const engagementScore = Number(u.recommendationScore) || 0;
 
       // Never expose raw IP or exact coordinates of other users
       return {
@@ -575,26 +592,42 @@ export const suggestUsers = async (req, res) => {
         profilePicture: u.profilePicture,
         bio: u.bio,
         checkMark: !!u.checkMark,
+        isReal,
+        recommendationScore: engagementScore,
         isBuffed: false,
         distanceKm,
         locationLabel,
-        _rankBucket: rankBucket,
+        _rankScore: engagementScore + locationBonus,
+        _createdAt: u.createdAt ? new Date(u.createdAt).getTime() : 0,
       };
     });
 
     scored.sort((a, b) => {
-      if (a._rankBucket !== b._rankBucket) return a._rankBucket - b._rankBucket;
-      if (a.distanceKm !== null && b.distanceKm !== null) {
+      const realDiff = (b.isReal ? 1 : 0) - (a.isReal ? 1 : 0);
+      if (realDiff !== 0) return realDiff;
+      const checkDiff = (b.checkMark ? 1 : 0) - (a.checkMark ? 1 : 0);
+      if (checkDiff !== 0) return checkDiff;
+      if (b._rankScore !== a._rankScore) return b._rankScore - a._rankScore;
+      if (a.distanceKm !== null && b.distanceKm !== null && a.distanceKm !== b.distanceKm) {
         return a.distanceKm - b.distanceKm;
       }
-      return 0;
+      return b._createdAt - a._createdAt;
     });
 
-    const users = scored.slice(0, limit).map(({ _rankBucket, ...rest }) => rest);
+    const start = (page - 1) * limit;
+    const total = scored.length;
+    const hasMore = start + limit < total;
+    const users = scored
+      .slice(start, start + limit)
+      .map(({ _rankScore, _createdAt, ...rest }) => rest);
 
     res.status(200).json({
       success: true,
       users,
+      page,
+      limit,
+      total,
+      hasMore,
       currentLocation: myLoc?.city || myLoc?.region
         ? {
             city: myLoc.city || "",
