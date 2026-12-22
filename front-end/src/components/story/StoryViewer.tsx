@@ -572,25 +572,12 @@ const StoryUi: React.FC<StoryUiProps> = ({
 
     const onScroll = () => {
       const w = track.clientWidth;
+      // Cut playback at the halfway point for slides and author sentinels alike.
       if (w > 0) {
-        // Crossing half-way into an author sentinel commits the author switch immediately,
-        // so an outgoing author never lingers while the track keeps gliding.
-        const maxSlideIdx = leadOffset + stories.length - 1;
-        if (hasPrevSentinel && track.scrollLeft < w * 0.5) {
-          if (settleTimer !== null) {
-            window.clearTimeout(settleTimer);
-            settleTimer = null;
-          }
-          onTrackIndexCommitRef.current(0);
-          return;
-        }
-        if (hasNextSentinel && track.scrollLeft > (maxSlideIdx + 0.5) * w) {
-          if (settleTimer !== null) {
-            window.clearTimeout(settleTimer);
-            settleTimer = null;
-          }
-          onTrackIndexCommitRef.current(leadOffset + stories.length);
-          return;
+        const last = leadOffset + stories.length - 1 + Number(hasNextSentinel);
+        const targetIdx = Math.max(0, Math.min(last, Math.round(track.scrollLeft / w)));
+        if (targetIdx !== currentTrackIdxRef.current) {
+          onTrackIndexCommitRef.current(targetIdx);
         }
       }
       if (settleTimer !== null) window.clearTimeout(settleTimer);
@@ -988,14 +975,10 @@ const StoryUi: React.FC<StoryUiProps> = ({
                       <div
                         ref={idx === current ? attachProgressBarFill : undefined}
                         className="h-full w-full bg-white rounded-full absolute left-0 top-0 origin-left will-change-transform"
-                        style={
-                          idx === current
-                            ? { transition: "none" }
-                            : {
-                                transform: `scaleX(${idx < current ? 1 : 0})`,
-                                transition: "none",
-                              }
-                        }
+                        style={{
+                          transform: `scaleX(${idx === current ? 0 : idx < current ? 1 : 0})`,
+                          transition: "none",
+                        }}
                       />
                     </div>
                   ))}
@@ -1104,14 +1087,10 @@ const StoryUi: React.FC<StoryUiProps> = ({
                       <div
                         ref={idx === current ? attachProgressBarFill : undefined}
                         className="h-full w-full bg-white rounded-full absolute left-0 top-0 origin-left will-change-transform"
-                        style={
-                          idx === current
-                            ? { transition: "none" }
-                            : {
-                                transform: `scaleX(${idx < current ? 1 : 0})`,
-                                transition: "none",
-                              }
-                        }
+                        style={{
+                          transform: `scaleX(${idx === current ? 0 : idx < current ? 1 : 0})`,
+                          transition: "none",
+                        }}
                       />
                     </div>
                   ))}
