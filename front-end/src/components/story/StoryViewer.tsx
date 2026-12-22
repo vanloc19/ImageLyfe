@@ -571,11 +571,33 @@ const StoryUi: React.FC<StoryUiProps> = ({
     };
 
     const onScroll = () => {
+      const w = track.clientWidth;
+      if (w > 0) {
+        // Crossing half-way into an author sentinel commits the author switch immediately,
+        // so an outgoing author never lingers while the track keeps gliding.
+        const maxSlideIdx = leadOffset + stories.length - 1;
+        if (hasPrevSentinel && track.scrollLeft < w * 0.5) {
+          if (settleTimer !== null) {
+            window.clearTimeout(settleTimer);
+            settleTimer = null;
+          }
+          onTrackIndexCommitRef.current(0);
+          return;
+        }
+        if (hasNextSentinel && track.scrollLeft > (maxSlideIdx + 0.5) * w) {
+          if (settleTimer !== null) {
+            window.clearTimeout(settleTimer);
+            settleTimer = null;
+          }
+          onTrackIndexCommitRef.current(leadOffset + stories.length);
+          return;
+        }
+      }
       if (settleTimer !== null) window.clearTimeout(settleTimer);
       settleTimer = window.setTimeout(() => {
         settleTimer = null;
         commitCurrentScroll();
-      }, 95);
+      }, 110);
     };
 
     const onScrollEnd = () => {
@@ -593,18 +615,19 @@ const StoryUi: React.FC<StoryUiProps> = ({
       track.removeEventListener("scroll", onScroll);
       track.removeEventListener("scrollend", onScrollEnd);
     };
-  }, [trackRef, author._id]);
+  }, [trackRef, author._id, hasPrevSentinel, hasNextSentinel, leadOffset, stories.length]);
 
-  // Keep track aligned on viewport/desktop-stage resize without interrupting touch gestures
+  // Keep track aligned on viewport WIDTH changes only (iOS toolbar height resizes must not re-scroll)
   React.useEffect(() => {
     const track = trackRef.current;
     if (!track || typeof ResizeObserver === "undefined") return;
+    let lastWidth = track.clientWidth;
     const ro = new ResizeObserver(() => {
-      if (pointerDownRef.current) return;
       const w = track.clientWidth;
-      if (w > 0) {
-        track.scrollLeft = currentTrackIdxRef.current * w;
-      }
+      if (w <= 0 || w === lastWidth) return;
+      lastWidth = w;
+      if (pointerDownRef.current) return;
+      track.scrollLeft = currentTrackIdxRef.current * w;
     });
     ro.observe(track);
     return () => ro.disconnect();
@@ -1242,9 +1265,9 @@ const StoryUi: React.FC<StoryUiProps> = ({
                   <div
                     key="sentinel-prev"
                     className={styles.storyTrackSlide}
-                    style={{ backgroundColor: "#000000" }}
+                    style={{ backgroundColor: "#0c1014" }}
                   >
-                    <div className="w-full h-full flex items-center justify-center bg-black relative select-none">
+                    <div className="w-full h-full flex items-center justify-center bg-[#0c1014] relative select-none">
                       {prevAuthorPreview?.story && (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
@@ -1257,7 +1280,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                           }
                           alt=""
                           draggable={false}
-                          className="w-full h-full object-cover pointer-events-none"
+                          className={`w-full h-full ${isMobile ? "object-contain" : "object-cover"} pointer-events-none`}
                         />
                       )}
                     </div>
@@ -1271,11 +1294,10 @@ const StoryUi: React.FC<StoryUiProps> = ({
                     s._id,
                     s.mediaType
                   );
-                  const isNeighborSlide = Math.abs(idx - current) === 1;
-                  const posterSrc =
-                    s.mediaType.startsWith("video")
-                      ? getVideoPosterUrl(s.mediaUrl)
-                      : "";
+                  const isVideoSlide = s.mediaType.startsWith("video");
+                  const posterSrc = isVideoSlide
+                    ? getVideoPosterUrl(s.mediaUrl)
+                    : "";
 
                   return (
                     <div
@@ -1284,7 +1306,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                       style={{ backgroundColor: slideBackgroundColor }}
                     >
                       {idx === current ? (
-                        s.mediaType.startsWith("video") ? (
+                        isVideoSlide ? (
                           <div className="w-full h-full flex items-center justify-center bg-black relative select-none">
                             <StoryPooledVideoHost
                               key={s._id}
@@ -1328,16 +1350,13 @@ const StoryUi: React.FC<StoryUiProps> = ({
                           </div>
                         ) : (
                           <div className="w-full h-full flex items-center justify-center relative select-none overflow-hidden">
-                            <Image
+                            {/* Same plain <img> structure as neighbor slides: swapping markup mid-scroll
+                                causes WebKit repaint stalls and off-snap scroll positions. */}
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
                               src={s.mediaUrl}
                               alt={s.caption || "story"}
-                              fill
-                              priority
                               draggable={false}
-                              unoptimized={
-                                s.mediaUrl.startsWith("data:") ||
-                                s.mediaUrl.startsWith("blob:")
-                              }
                               onContextMenu={(e) => e.preventDefault()}
                               onDragStart={(e) => e.preventDefault()}
                               onLoad={(e) => {
@@ -1368,11 +1387,11 @@ const StoryUi: React.FC<StoryUiProps> = ({
                                   }));
                                 }
                               }}
-                              className={`relative z-[1] ${fitClassForThisSlide} select-none pointer-events-none`}
+                              className={`w-full h-full ${fitClassForThisSlide} select-none pointer-events-none`}
                             />
                           </div>
                         )
-                      ) : isNeighborSlide && s.mediaType.startsWith("video") ? (
+                      ) : isVideoSlide ? (
                         <div className="w-full h-full flex items-center justify-center bg-black relative select-none">
                           {posterSrc && (
                             // eslint-disable-next-line @next/next/no-img-element
@@ -1384,7 +1403,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                             />
                           )}
                         </div>
-                      ) : isNeighborSlide ? (
+                      ) : (
                         <div className="w-full h-full flex items-center justify-center relative select-none">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
@@ -1394,8 +1413,6 @@ const StoryUi: React.FC<StoryUiProps> = ({
                             className={`w-full h-full ${fitClassForThisSlide} pointer-events-none`}
                           />
                         </div>
-                      ) : (
-                        <div className="w-full h-full" />
                       )}
                     </div>
                   );
@@ -1405,9 +1422,9 @@ const StoryUi: React.FC<StoryUiProps> = ({
                   <div
                     key="sentinel-next"
                     className={styles.storyTrackSlide}
-                    style={{ backgroundColor: "#000000" }}
+                    style={{ backgroundColor: "#0c1014" }}
                   >
-                    <div className="w-full h-full flex items-center justify-center bg-black relative select-none">
+                    <div className="w-full h-full flex items-center justify-center bg-[#0c1014] relative select-none">
                       {nextAuthorPreview?.story && (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
@@ -1420,7 +1437,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                           }
                           alt=""
                           draggable={false}
-                          className="w-full h-full object-cover pointer-events-none"
+                          className={`w-full h-full ${isMobile ? "object-contain" : "object-cover"} pointer-events-none`}
                         />
                       )}
                     </div>
