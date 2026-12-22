@@ -420,7 +420,7 @@ export default function Notification({
 
       {/* Body */}
       <div
-        className="flex-1 min-h-0 overflow-y-auto pb-6 [scrollbar-width:thin] [scrollbar-color:var(--ig-scroll-thumb)_transparent]"
+        className={`relative flex-1 min-h-0 pb-6 [scrollbar-width:thin] [scrollbar-color:var(--ig-scroll-thumb)_transparent] ${loading && notifications.length === 0 ? "overflow-hidden" : "overflow-y-auto"}`}
         onScroll={(e) => {
           const el = e.currentTarget;
           if (el.scrollHeight - el.scrollTop - el.clientHeight < 160) {
@@ -428,24 +428,26 @@ export default function Notification({
           }
         }}
       >
-        {loading ? (
-          <div className="px-5 pt-2">
-            {showSkeleton ? <NotificationListSkeleton count={7} /> : null}
+        {showSkeleton ? (
+          <div className="h-full overflow-hidden px-0 pt-0">
+            <NotificationListSkeleton count={6} />
           </div>
-        ) : error ? (
+        ) : error && grouped.length === 0 ? (
           <div className="px-5 py-10 text-center">
             <p className="text-[#ed4956] text-[14px]">{error}</p>
           </div>
         ) : grouped.length === 0 ? (
-          <div className="px-6 py-14 text-center">
-            <p className="text-[var(--ig-primary-text)] text-[15px] font-semibold mb-1">
-              Chưa có thông báo nào
-            </p>
-            <p className="text-[var(--ig-secondary-text)] text-[13px]">
-              Khi có người thích, bình luận hoặc theo dõi bạn, thông báo sẽ hiện
-              ở đây.
-            </p>
-          </div>
+          loading ? null : (
+            <div className="px-6 py-14 text-center">
+              <p className="text-[var(--ig-primary-text)] text-[15px] font-semibold mb-1">
+                Chưa có thông báo nào
+              </p>
+              <p className="text-[var(--ig-secondary-text)] text-[13px]">
+                Khi có người thích, bình luận hoặc theo dõi bạn, thông báo sẽ hiện
+                ở đây.
+              </p>
+            </div>
+          )
         ) : (
           <div>
             {grouped.map(([timeCategory, items], groupIdx) => (

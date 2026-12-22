@@ -33,14 +33,17 @@ export function SuggestionsSkeleton({ count = 5 }: { count?: number }) {
 
 export function NotificationListSkeleton({ count = 6 }: { count?: number }) {
   return (
-    <div className="space-y-3 py-2">
+    <div aria-hidden="true" className="pt-1">
+      <div className="px-5 pt-3.5 pb-2">
+        <SkeletonBox className="h-5 w-20 rounded" />
+      </div>
       {Array.from({ length: count }).map((_, idx) => (
-        <div key={idx} className="flex items-center gap-3 p-2.5 rounded-lg">
-          <SkeletonBox className="w-9 h-9 rounded-full flex-shrink-0" />
-          <div className="flex-1 space-y-2 min-w-0">
-            <SkeletonBox className="h-3.5 w-4/5 rounded" />
-            <SkeletonBox className="h-3 w-1/3 rounded" />
+        <div key={idx} className="flex items-center gap-3 px-5 py-2.5">
+          <SkeletonBox className="w-11 h-11 rounded-full flex-shrink-0" />
+          <div className="flex-1 min-w-0">
+            <SkeletonBox className="h-[18px] w-4/5 max-w-[240px] rounded" />
           </div>
+          <SkeletonBox className="w-11 h-11 rounded-[8px] flex-shrink-0" />
         </div>
       ))}
     </div>

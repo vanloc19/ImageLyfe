@@ -40,6 +40,25 @@
   min-width: 0;
 }
 
+.ownerUsernameButton {
+  background: transparent;
+  border: 0;
+  padding: 4px 2px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--ig-primary-text);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+
+  &:focus-visible {
+    outline: 2px solid var(--ig-primary-button, #0095f6);
+    outline-offset: 2px;
+  }
+}
+
 .lockIcon {
   color: var(--ig-primary-text);
   stroke-width: 2px;
@@ -47,8 +66,8 @@
 }
 
 .username {
-  font-size: 18px;
-  line-height: 22px;
+  font-size: 19px;
+  line-height: 23px;
   font-weight: 700;
   margin: 0;
   color: var(--ig-primary-text);
