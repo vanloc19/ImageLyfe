@@ -510,3 +510,17 @@ canvas {
   -webkit-touch-callout: none !important;
   -webkit-user-drag: none !important;
 }
+
+/* Suppress iOS Safari native gray play-button overlay on custom inline videos (Reels, Story, Feed)
+   that intentionally omit the `controls` attribute (e.g. Low Power Mode or unstarted preload state). */
+video:not([controls])::-webkit-media-controls,
+video:not([controls])::-webkit-media-controls-panel,
+video:not([controls])::-webkit-media-controls-play-button,
+video:not([controls])::-webkit-media-controls-start-playback-button,
+video:not([controls])::-webkit-media-controls-overlay-play-button,
+video:not([controls])::-webkit-media-controls-enclosure {
+  display: none !important;
+  -webkit-appearance: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

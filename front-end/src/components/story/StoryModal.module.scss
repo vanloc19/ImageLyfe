@@ -818,16 +818,45 @@
 }
 
 .mediaSwiperHost {
-  :global(.swiper) {
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-  }
+  width: 100%;
+  height: 100%;
+}
 
-  :global(.swiper-slide) {
-    overflow: hidden;
-    box-sizing: border-box;
+/* Native CSS horizontal scroll-snap pager — identical 120Hz iOS compositor feel & stickiness to Reels */
+.storyTrack {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pinch-zoom;
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: none;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+
+  &::-webkit-scrollbar {
+    display: none;
   }
+}
+
+.storyTrackSlide {
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 100%;
+  height: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  overflow: hidden;
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  contain: layout style paint;
 }
 
 .input {

@@ -17,9 +17,13 @@ import { HiMiniPlay } from "react-icons/hi2";
 import { Volume2, VolumeX } from "lucide-react";
 import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 import {
+  getPlayableVideoUrl,
+  invalidateVideoBlobUrl,
+  pinPlayableVideoUrl,
+} from "@/utils/mediaPrefetch";
+import {
   applyVideoCrossOrigin,
   claimSharedVideo,
-  isIOSWebKit,
   isSharedVideoUnlocked,
   markSharedVideoUnlocked,
   primeSharedVideoOnGesture,
@@ -299,17 +303,12 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
         const baseDesiredMuted =
           mutedProp !== undefined ? mutedProp : getGlobalMutedState();
-        // On iOS Safari, skip the 150-350ms NotAllowedError round-trip when this pool slot has not been
-        // gesture-unlocked yet: start muted immediately so frame 0 plays in 0ms and auto-unmutes on tap.
-        const shouldStartPolicyMuted =
-          !baseDesiredMuted &&
-          shouldUseSharedPool &&
-          isIOSWebKit() &&
-          !isSharedVideoUnlocked();
-        const desiredMuted = baseDesiredMuted || shouldStartPolicyMuted;
-        if (shouldStartPolicyMuted) {
-          policyMutedRef.current = true;
-          setPolicyMutedUi(true);
+        // Always attempt unmuted playback first when the single pooled <video> is unlocked (or on first try);
+        // only fall back to policy-muted in .catch() if iOS WebKit genuinely rejects NotAllowedError.
+        const desiredMuted = baseDesiredMuted;
+        if (!desiredMuted && policyMutedRef.current && isSharedVideoUnlocked()) {
+          policyMutedRef.current = false;
+          setPolicyMutedUi(false);
         }
         video.muted = desiredMuted;
         video.volume = getGlobalVolumeState();
@@ -319,6 +318,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         if (playPromise !== undefined) {
           playPromise
             .then(() => {
+              if (video !== getActiveVideo()) return;
               policyMutedRef.current = false;
               setPolicyMutedUi(false);
               if (!video.muted) {
@@ -326,9 +326,14 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
               }
             })
             .catch((err: unknown) => {
-              const errName = err instanceof DOMException ? err.name : "";
-              if (errName === "AbortError") return;
-              // Browser blocked unmuted autoplay before first user gesture: fall back to muted play without muting global preference
+              if (video !== getActiveVideo()) return;
+              const errName =
+                err && typeof err === "object" && "name" in err
+                  ? String((err as { name?: unknown }).name)
+                  : "";
+              // ONLY mute on explicit autoplay-policy NotAllowedError!
+              // NEVER mute on AbortError (fast swipe), NotSupportedError, or transient media interruption.
+              if (errName !== "NotAllowedError") return;
               if (!video.muted) {
                 policyMutedRef.current = true;
                 setPolicyMutedUi(true);
@@ -341,7 +346,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             });
         }
       },
-      [autoPlay, isModalPlayer, mutedProp, shouldUseSharedPool, getActiveVideo],
+      [autoPlay, isModalPlayer, mutedProp, getActiveVideo],
     );
 
     // Claim the persistent shared <video> element synchronously before paint when active so iOS Safari
@@ -387,13 +392,18 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       };
 
       const expectedSrc = compatibleSrc;
+      const playableSrc = getPlayableVideoUrl(expectedSrc);
+      const releaseBlobPin = pinPlayableVideoUrl(expectedSrc);
       const video = claimSharedVideo(
         ownerId,
         slot,
         handleReleased,
         expectedSrc,
       );
-      if (!video) return;
+      if (!video) {
+        releaseBlobPin();
+        return;
+      }
       attachedVideo = video;
       sharedVideoRef.current = video;
 
@@ -415,12 +425,14 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         styleRef.current?.borderRadius !== undefined
           ? String(styleRef.current.borderRadius)
           : "";
+      video.controls = false;
+      video.removeAttribute("controls");
       video.loop = loop;
       video.playsInline = playsInline;
       video.setAttribute("playsinline", "true");
       video.setAttribute("webkit-playsinline", "true");
       video.preload = "auto";
-      applyVideoCrossOrigin(video, expectedSrc);
+      applyVideoCrossOrigin(video, playableSrc);
 
       const desiredMuted =
         mutedProp !== undefined ? mutedProp : getGlobalMutedState();
@@ -548,6 +560,15 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
       const handleError = () => {
         if (!isCurrent()) return;
+        // If a pre-fetched Blob URL failed to decode, invalidate it and stream HTTPS immediately
+        if (video.src.startsWith("blob:")) {
+          invalidateVideoBlobUrl(expectedSrc);
+          applyVideoCrossOrigin(video, expectedSrc);
+          video.src = expectedSrc;
+          video.load();
+          if (autoPlay && !userPausedRef.current) attemptPlay(video);
+          return;
+        }
         const stage = fallbackStageRef.current;
         if (stage === 0) {
           setFallbackStage(1);
@@ -603,7 +624,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         setCurrentTime(0);
         video.pause();
         video.dataset.poolSrc = expectedSrc;
-        video.src = expectedSrc;
+        video.src = playableSrc;
         video.load();
       } else if (video.readyState >= 2 && hasDecodedDims(video)) {
         if (video.ended || video.currentTime > 0.4) {
@@ -628,6 +649,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       attemptPlay(video);
 
       return () => {
+        releaseBlobPin();
         if (!disposed) {
           disposed = true;
           detachListeners?.();
@@ -697,7 +719,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           userPausedRef.current ||
           video.dataset.userPaused ||
           getGlobalMutedState() ||
-          (!policyMutedRef.current && !video.muted && !video.paused)
+          (!policyMutedRef.current && !video.muted && !video.paused && isSharedVideoUnlocked())
         ) {
           return;
         }
@@ -723,9 +745,12 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
               primeSharedVideoOnGesture();
             })
             .catch((err: unknown) => {
-              const errName = err instanceof DOMException ? err.name : "";
-              if (errName === "AbortError") return;
-              // Gesture did not qualify for iOS unmute (e.g., passive scroll): keep muted playback running & stay armed!
+              const errName =
+                err && typeof err === "object" && "name" in err
+                  ? String((err as { name?: unknown }).name)
+                  : "";
+              if (errName !== "NotAllowedError") return;
+              // Gesture did not qualify for iOS unmute: keep muted playback running & stay armed!
               policyMutedRef.current = true;
               setPolicyMutedUi(true);
               video.muted = true;
@@ -1018,12 +1043,11 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       ? sharedActive && sharedFrameReady
       : hasFirstFrame;
     const expectsPoster = !compact && Boolean(posterSrc) && !posterFailed;
-    const isInitialAutoPlayLoading =
-      autoPlay && !isVideoFrameVisible && !userPausedRef.current;
+    // Show center Play/Pause badge ONLY when the user explicitly paused the video or just tapped to toggle —
+    // NEVER flash a play button during Reels/Feed autoplay startup or fast swipe transitions!
     const shouldShowCenterBadge =
-      (!isPlayingState || showCenterBadge) &&
       !hasError &&
-      (isVideoFrameVisible || !isInitialAutoPlayLoading);
+      (showCenterBadge || (userPausedRef.current && !isPlayingState));
 
     return (
       <div

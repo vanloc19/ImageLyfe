@@ -1,6 +1,6 @@
 "use client";
 
-import React, { memo, useEffect, useRef, useState } from "react";
+import React, { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import VideoPlayer from "@/components/common/VideoPlayer";
 import AmbientGlow from "@/components/common/AmbientGlow";
@@ -78,6 +78,15 @@ export const ReelSlideCard = memo(function ReelSlideCard({
   const avatarSrc = reel.author?.profilePicture || "";
   const username = reel.author?.username || "imagelyfe";
   const fallbackTrack = reel.fallbackAudio?.url ? reel.fallbackAudio : null;
+
+  // Pause fallback audio synchronously before the next active Reel's shared <video> calls play(),
+  // avoiding iOS WebKit's "another audible media element is already playing" autoplay denial.
+  useLayoutEffect(() => {
+    const audio = fallbackAudioRef.current;
+    return () => {
+      if (audio && !audio.paused) audio.pause();
+    };
+  }, [isActive]);
 
   // Lightweight synced fallback audio ONLY for silent stock videos without native audio
   useEffect(() => {

@@ -2,8 +2,6 @@
 
 import React, { useEffect, useLayoutEffect, useCallback, useState, useRef } from "react";
 import { X } from "lucide-react";
-import SwiperCore from "swiper";
-import "swiper/css";
 import { useDispatch, useSelector } from "react-redux";
 import { RootState } from "@/store";
 import { listenStoryViewedSocket, markStorySlideViewed } from "@/store/story";
@@ -16,16 +14,12 @@ import {
 } from "@/components/common/VideoPlayer";
 import { useBodyScrollLock } from "@/utils/bodyScrollLock";
 import { getSessionUserId } from "@/utils/authSession";
-import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
+import { prefetchStoryItems } from "@/utils/mediaPrefetch";
 import {
-  isIOSWebKit,
-  isStoryVideoUnlocked,
   markStoryVideoUnlocked,
   pauseAllStoryVideos,
-  prepareStoryVideoOnGesture,
   primeStoryVideoOnGesture,
   subscribeMediaGestureUnlock,
-  warmStoryVideoUrl,
 } from "@/utils/iosVideoPool";
 import StoryUi from "./StoryViewer";
 import type {
@@ -143,14 +137,14 @@ const StoryModal: React.FC<
     };
   }, [open, getAudioEl]);
   const preloadAudioRef = useRef<HTMLAudioElement | null>(null);
-  const swiperRef = useRef<SwiperCore | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const elapsedRef = useRef<number>(0);
   const lastTickRef = useRef<number>(0);
   const advanceLockRef = useRef<boolean>(false);
   const pendingAuthorSwitchRef = useRef<"next" | "prev" | null>(null);
   const pendingSwitchTimerRef = useRef<number | null>(null);
-  const isSyncingSwiperRef = useRef<boolean>(false);
+  const isSyncingTrackRef = useRef<boolean>(false);
   const audioPlayTokenRef = useRef<number>(0);
   const activeAudioTargetRef = useRef<string | null>(null);
   const shouldPlayAudioRef = useRef<boolean>(false);
@@ -348,34 +342,60 @@ const StoryModal: React.FC<
     [author._id, getAudioEl, onSelectAuthor, stopAndClearAudio]
   );
 
-  // Reset slide index when author changes or modal opens (instant 0ms jump because sentinel already painted the exact same cover)
-  useEffect(() => {
-    if (open) {
-      clearPendingSwitchTimer();
-      pendingAuthorSwitchRef.current = null;
-      const clamped = Math.max(0, Math.min(initialIndex, Math.max(0, stories.length - 1)));
-      if (!stories[clamped]?.audioUrl) {
-        stopAndClearAudio(getAudioEl());
-      }
-      setCurrent(clamped);
-      setIsBuffering(false);
-      resetProgress();
-      const targetSwiperIdx = clamped + leadOffset;
-      if (swiperRef.current) {
-        isSyncingSwiperRef.current = true;
-        swiperRef.current.update();
-        if (swiperRef.current.activeIndex !== targetSwiperIdx) {
-          swiperRef.current.slideTo(targetSwiperIdx, 0, false);
-        }
+  const scrollTrackTo = useCallback(
+    (trackIdx: number, behavior: "instant" | "smooth") => {
+      const track = trackRef.current;
+      if (!track || track.clientWidth <= 0) return;
+      const targetLeft = Math.max(0, trackIdx * track.clientWidth);
+      if (behavior === "instant") {
+        isSyncingTrackRef.current = true;
+        track.scrollLeft = targetLeft;
         window.requestAnimationFrame(() => {
-          isSyncingSwiperRef.current = false;
+          isSyncingTrackRef.current = false;
         });
+      } else {
+        track.scrollTo({ left: targetLeft, behavior: "smooth" });
       }
+    },
+    []
+  );
+
+  const clampedInitialIndex = Math.max(
+    0,
+    Math.min(initialIndex, Math.max(0, stories.length - 1))
+  );
+  const initialSlideAudioUrl = stories[clampedInitialIndex]?.audioUrl;
+
+  // Synchronously position native horizontal scroll track before paint when author changes or modal opens.
+  // Depend on primitive values (not `stories` identity) so background revalidation never resets the active slide.
+  useLayoutEffect(() => {
+    if (!open) return;
+    clearPendingSwitchTimer();
+    pendingAuthorSwitchRef.current = null;
+    if (!initialSlideAudioUrl) {
+      stopAndClearAudio(getAudioEl());
     }
+    setCurrent(clampedInitialIndex);
+    setIsBuffering(false);
+    resetProgress();
+    scrollTrackTo(clampedInitialIndex + leadOffset, "instant");
     return () => {
       clearPendingSwitchTimer();
     };
-  }, [open, author._id, initialIndex, stories.length, resetProgress, leadOffset, clearPendingSwitchTimer]);
+  }, [
+    open,
+    author._id,
+    initialIndex,
+    stories.length,
+    clampedInitialIndex,
+    initialSlideAudioUrl,
+    leadOffset,
+    resetProgress,
+    clearPendingSwitchTimer,
+    scrollTrackTo,
+    stopAndClearAudio,
+    getAudioEl,
+  ]);
 
   useLayoutEffect(() => {
     resetProgress();
@@ -383,49 +403,35 @@ const StoryModal: React.FC<
 
   const advanceToNext = useCallback(() => {
     if (pendingAuthorSwitchRef.current) return;
+    primeStoryVideoOnGesture();
     setIsPlaying(true);
     if (current < stories.length - 1) {
-      const nextSlide = stories[current + 1];
-      if (nextSlide?.mediaType?.startsWith("video") && nextSlide.mediaUrl) {
-        const shouldMuteNext = nextSlide.audioUrl
-          ? nextSlide.muteOriginalAudio !== false
-          : isMutedRef.current;
-        prepareStoryVideoOnGesture(
-          getCompatibleVideoUrl(nextSlide.mediaUrl),
-          shouldMuteNext
-        );
-      } else {
+      const nextIdx = current + 1;
+      const nextSlide = stories[nextIdx];
+      if (!nextSlide?.mediaType?.startsWith("video")) {
         pauseAllStoryVideos();
       }
       unlockStoryAudio(nextSlide?.audioUrl);
-      if (swiperRef.current) {
-        swiperRef.current.slideNext();
-      } else {
-        setCurrent((c) => Math.min(stories.length - 1, c + 1));
+      // Update the active slide immediately so rapid taps never collapse onto the same index;
+      // StoryPooledVideoHost swaps to the prefetched Blob URL while the native track glides smoothly.
+      setCurrent(nextIdx);
+      if (trackRef.current && trackRef.current.clientWidth > 0) {
+        clearPendingSwitchTimer();
+        scrollTrackTo(nextIdx + leadOffset, "smooth");
       }
       return;
     }
-    if (hasNextSentinel && swiperRef.current && onNextAuthor) {
-      if (nextAuthorPreview?.story?.mediaType?.startsWith("video") && nextAuthorPreview.story.mediaUrl) {
-        const shouldMuteNext = nextAuthorPreview.story.audioUrl
-          ? nextAuthorPreview.story.muteOriginalAudio !== false
-          : isMutedRef.current;
-        prepareStoryVideoOnGesture(
-          getCompatibleVideoUrl(nextAuthorPreview.story.mediaUrl),
-          shouldMuteNext
-        );
-      } else {
-        pauseAllStoryVideos();
-      }
+    if (hasNextSentinel && trackRef.current && trackRef.current.clientWidth > 0 && onNextAuthor) {
+      pauseAllStoryVideos();
       stopAndClearAudio(getAudioEl());
       pendingAuthorSwitchRef.current = "next";
-      swiperRef.current.slideNext();
+      scrollTrackTo(leadOffset + stories.length, "smooth");
       clearPendingSwitchTimer();
       pendingSwitchTimerRef.current = window.setTimeout(() => {
         if (pendingAuthorSwitchRef.current === "next") {
           commitAuthorSwitch("next");
         }
-      }, isMobileViewport ? 160 : 340);
+      }, 320);
       return;
     }
     pauseAllStoryVideos();
@@ -443,62 +449,46 @@ const StoryModal: React.FC<
     getAudioEl,
     current,
     stories,
+    leadOffset,
     hasNextSentinel,
     hasNextAuthor,
-    nextAuthorPreview,
     onNextAuthor,
     deltail,
     handleClose,
     clearPendingSwitchTimer,
     commitAuthorSwitch,
-    isMobileViewport,
+    scrollTrackTo,
   ]);
 
   const goToPrev = useCallback(() => {
     if (pendingAuthorSwitchRef.current) return;
+    primeStoryVideoOnGesture();
     setIsPlaying(true);
     if (current > 0) {
-      const prevSlide = stories[current - 1];
-      if (prevSlide?.mediaType?.startsWith("video") && prevSlide.mediaUrl) {
-        const shouldMutePrev = prevSlide.audioUrl
-          ? prevSlide.muteOriginalAudio !== false
-          : isMutedRef.current;
-        prepareStoryVideoOnGesture(
-          getCompatibleVideoUrl(prevSlide.mediaUrl),
-          shouldMutePrev
-        );
-      } else {
+      const prevIdx = current - 1;
+      const prevSlide = stories[prevIdx];
+      if (!prevSlide?.mediaType?.startsWith("video")) {
         pauseAllStoryVideos();
       }
       unlockStoryAudio(prevSlide?.audioUrl);
-      if (swiperRef.current) {
-        swiperRef.current.slidePrev();
-      } else {
-        setCurrent((c) => Math.max(0, c - 1));
+      setCurrent(prevIdx);
+      if (trackRef.current && trackRef.current.clientWidth > 0) {
+        clearPendingSwitchTimer();
+        scrollTrackTo(prevIdx + leadOffset, "smooth");
       }
       return;
     }
-    if (hasPrevSentinel && swiperRef.current && onPrevAuthor) {
-      if (prevAuthorPreview?.story?.mediaType?.startsWith("video") && prevAuthorPreview.story.mediaUrl) {
-        const shouldMutePrev = prevAuthorPreview.story.audioUrl
-          ? prevAuthorPreview.story.muteOriginalAudio !== false
-          : isMutedRef.current;
-        prepareStoryVideoOnGesture(
-          getCompatibleVideoUrl(prevAuthorPreview.story.mediaUrl),
-          shouldMutePrev
-        );
-      } else {
-        pauseAllStoryVideos();
-      }
+    if (hasPrevSentinel && trackRef.current && trackRef.current.clientWidth > 0 && onPrevAuthor) {
+      pauseAllStoryVideos();
       stopAndClearAudio(getAudioEl());
       pendingAuthorSwitchRef.current = "prev";
-      swiperRef.current.slidePrev();
+      scrollTrackTo(0, "smooth");
       clearPendingSwitchTimer();
       pendingSwitchTimerRef.current = window.setTimeout(() => {
         if (pendingAuthorSwitchRef.current === "prev") {
           commitAuthorSwitch("prev");
         }
-      }, isMobileViewport ? 160 : 340);
+      }, 320);
       return;
     }
     pauseAllStoryVideos();
@@ -512,13 +502,13 @@ const StoryModal: React.FC<
     getAudioEl,
     current,
     stories,
+    leadOffset,
     hasPrevSentinel,
     hasPrevAuthor,
-    prevAuthorPreview,
     onPrevAuthor,
     clearPendingSwitchTimer,
     commitAuthorSwitch,
-    isMobileViewport,
+    scrollTrackTo,
   ]);
 
   // Compute exact duration for current slide
@@ -753,19 +743,13 @@ const StoryModal: React.FC<
     };
   }, [open, story?._id, story?.audioUrl, story?.audioStart, effectivePlaying, isMuted, getAudioEl, stopAndClearAudio]);
 
-  // Preload NEXT slide's audio & image so switching slides plays with 0ms delay
+  // Preload NEXT slide's video (RAM Blob on iOS / Range on PC), image, and audio so switching plays in 0ms
   useEffect(() => {
     const nextSlide = stories[current + 1];
     if (!open) return;
 
     if (nextSlide) {
-      if (nextSlide.mediaType === "image" && nextSlide.mediaUrl) {
-        const img = new window.Image();
-        img.src = nextSlide.mediaUrl;
-      } else if (nextSlide.mediaType === "video" && nextSlide.mediaUrl) {
-        warmStoryVideoUrl(getCompatibleVideoUrl(nextSlide.mediaUrl));
-      }
-
+      prefetchStoryItems(stories, current + 1, 2);
       if (nextSlide.audioUrl && preloadAudioRef.current) {
         const pre = preloadAudioRef.current;
         if (pre.getAttribute("data-preload-src") !== nextSlide.audioUrl) {
@@ -777,12 +761,9 @@ const StoryModal: React.FC<
       return;
     }
 
-    // On the last slide of the current author, pre-warm the next author's first Story video in the standby Story pool slot
-    if (
-      nextAuthorPreview?.story?.mediaType === "video" &&
-      nextAuthorPreview.story.mediaUrl
-    ) {
-      warmStoryVideoUrl(getCompatibleVideoUrl(nextAuthorPreview.story.mediaUrl));
+    // On the last slide of the current author, pre-warm the next author's first Story media
+    if (nextAuthorPreview?.story) {
+      prefetchStoryItems([nextAuthorPreview.story], 0, 1);
     }
   }, [open, current, stories, nextAuthorPreview]);
 
@@ -826,10 +807,6 @@ const StoryModal: React.FC<
     if (shouldMuteVideo) {
       videoPolicyMutedRef.current = false;
       setVideoPolicyMuted(false);
-    } else if (isIOSWebKit() && !isStoryVideoUnlocked()) {
-      // Keep muted until next gesture unlock; unmuting an unprimed iOS <video> mid-play causes WebKit to pause it!
-      videoPolicyMutedRef.current = true;
-      setVideoPolicyMuted(true);
     }
 
     videoRef.muted = shouldMuteVideo || videoPolicyMutedRef.current;
@@ -884,10 +861,9 @@ const StoryModal: React.FC<
               err && typeof err === "object" && "name" in err
                 ? String((err as { name?: string }).name)
                 : "";
-            if (errName === "AbortError") return;
+            // Only fall back to muted on explicit autoplay-policy NotAllowedError (never AbortError on swipe)
+            if (errName !== "NotAllowedError") return;
 
-            // iOS Safari / WebKit blocked unmuted autoplay (e.g. direct /story/[id] open without prior tap):
-            // immediately fall back to muted playback so video NEVER stalls, then auto-unmute on first touch.
             if (!videoRef.muted) {
               videoPolicyMutedRef.current = true;
               setVideoPolicyMuted(true);
@@ -1135,42 +1111,24 @@ const StoryModal: React.FC<
     return () => window.removeEventListener("keydown", handleKey);
   }, [open, handleClose, goToPrev, advanceToNext]);
 
-  const handleSlideChange = useCallback(
-    (swiper: SwiperCore) => {
-      if (isSyncingSwiperRef.current) return;
-      const swIdx = swiper.activeIndex;
+  const handleTrackIndexCommit = useCallback(
+    (trackIdx: number) => {
+      if (isSyncingTrackRef.current) return;
+      clearPendingSwitchTimer();
 
-      if (hasPrevSentinel && swIdx === 0) {
-        pauseAllStoryVideos();
-        stopAndClearAudio(getAudioEl());
-        primeStoryVideoOnGesture();
-        pendingAuthorSwitchRef.current = "prev";
-        clearPendingSwitchTimer();
-        pendingSwitchTimerRef.current = window.setTimeout(() => {
-          if (pendingAuthorSwitchRef.current === "prev") {
-            commitAuthorSwitch("prev");
-          }
-        }, isMobileViewport ? 250 : 390);
+      if (hasPrevSentinel && trackIdx === 0) {
+        commitAuthorSwitch("prev");
         return;
       }
 
-      if (hasNextSentinel && swIdx === leadOffset + stories.length) {
-        pauseAllStoryVideos();
-        stopAndClearAudio(getAudioEl());
-        primeStoryVideoOnGesture();
-        pendingAuthorSwitchRef.current = "next";
-        clearPendingSwitchTimer();
-        pendingSwitchTimerRef.current = window.setTimeout(() => {
-          if (pendingAuthorSwitchRef.current === "next") {
-            commitAuthorSwitch("next");
-          }
-        }, isMobileViewport ? 250 : 390);
+      if (hasNextSentinel && trackIdx === leadOffset + stories.length) {
+        commitAuthorSwitch("next");
         return;
       }
 
-      const realIdx = Math.max(0, Math.min(stories.length - 1, swIdx - leadOffset));
+      const realIdx = Math.max(0, Math.min(stories.length - 1, trackIdx - leadOffset));
+      if (realIdx === current) return;
       const targetSlide = stories[realIdx];
-      primeStoryVideoOnGesture();
       if (!targetSlide?.mediaType?.startsWith("video")) {
         pauseAllStoryVideos();
       }
@@ -1181,37 +1139,26 @@ const StoryModal: React.FC<
       setCurrent(realIdx);
     },
     [
+      current,
       hasPrevSentinel,
       hasNextSentinel,
       leadOffset,
       stories,
-      getAudioEl,
-      stopAndClearAudio,
       unlockStoryAudio,
       clearPendingSwitchTimer,
       commitAuthorSwitch,
-      isMobileViewport,
     ]
   );
 
-  const handleSlideChangeTransitionEnd = useCallback(
-    (swiper: SwiperCore) => {
-      if (isSyncingSwiperRef.current) return;
-      if (
-        pendingAuthorSwitchRef.current === "next" ||
-        (hasNextSentinel && swiper.activeIndex === leadOffset + stories.length)
-      ) {
-        commitAuthorSwitch("next");
-        return;
+  const handleSelectStorySlide = useCallback(
+    (realIdx: number) => {
+      const clamped = Math.max(0, Math.min(stories.length - 1, realIdx));
+      if (trackRef.current && trackRef.current.clientWidth > 0) {
+        scrollTrackTo(clamped + leadOffset, "smooth");
       }
-      if (
-        pendingAuthorSwitchRef.current === "prev" ||
-        (hasPrevSentinel && swiper.activeIndex === 0)
-      ) {
-        commitAuthorSwitch("prev");
-      }
+      setCurrent(clamped);
     },
-    [hasNextSentinel, hasPrevSentinel, leadOffset, stories.length, commitAuthorSwitch]
+    [stories.length, leadOffset, scrollTrackTo]
   );
 
   const [confirmed, setConfirmed] = useState(!waitForConfirm);
@@ -1386,7 +1333,6 @@ const StoryModal: React.FC<
           }
           setIsPlaying(updater);
         }}
-        initialIndex={initialIndex}
         leadOffset={leadOffset}
         hasPrevSentinel={hasPrevSentinel}
         hasNextSentinel={hasNextSentinel}
@@ -1395,9 +1341,9 @@ const StoryModal: React.FC<
         carouselAuthors={carouselAuthors}
         useDesktopCarousel={useDesktopCarousel}
         onSelectAuthor={handleSelectAuthor}
-        swiperRef={swiperRef}
-        handleSlideChange={handleSlideChange}
-        handleSlideChangeTransitionEnd={handleSlideChangeTransitionEnd}
+        trackRef={trackRef}
+        onTrackIndexCommit={handleTrackIndexCommit}
+        onSelectStorySlide={handleSelectStorySlide}
         storyFitStyles={storyFitStyles}
         setStoryFitStyles={setStoryFitStyles}
         activeVideoEl={videoRef}

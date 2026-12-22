@@ -616,43 +616,65 @@ export default function ReelsView({
       commitActiveSlide(bestIdx);
     };
 
+    let settleTimer: number | null = null;
+    let pendingObserverIdx: number | null = null;
+
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.8) {
             const idx = Number((entry.target as HTMLElement).dataset.reelIndex);
-            commitActiveSlide(idx);
+            // Debounce snap-index commits until scrolling settles so fast flicks never
+            // thrash the single shared <video> through intermediate slides.
+            if (Number.isNaN(idx)) continue;
+            pendingObserverIdx = idx;
           }
         }
       },
-      { root, threshold: [0.6] },
+      { root, threshold: [0.8] },
     );
 
     slideRefs.current.forEach((el) => {
       if (el) observer.observe(el);
     });
 
-    let rafId = 0;
     const onScroll = () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(syncFromScroll);
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(() => {
+        settleTimer = null;
+        const nextIdx = pendingObserverIdx;
+        pendingObserverIdx = null;
+        if (nextIdx !== null) {
+          commitActiveSlide(nextIdx);
+        } else {
+          syncFromScroll();
+        }
+      }, 85);
+    };
+    const onScrollEnd = () => {
+      if (settleTimer !== null) {
+        window.clearTimeout(settleTimer);
+        settleTimer = null;
+      }
+      pendingObserverIdx = null;
+      syncFromScroll();
     };
     const clearPendingRestore = () => {
       restoringScrollIndexRef.current = null;
     };
 
     root.addEventListener("scroll", onScroll, { passive: true });
-    root.addEventListener("scrollend", syncFromScroll, { passive: true });
+    root.addEventListener("scrollend", onScrollEnd, { passive: true });
     root.addEventListener("wheel", clearPendingRestore, { passive: true });
     root.addEventListener("touchmove", clearPendingRestore, { passive: true });
 
     syncFromScroll();
 
     return () => {
-      if (rafId) cancelAnimationFrame(rafId);
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
       observer.disconnect();
       root.removeEventListener("scroll", onScroll);
-      root.removeEventListener("scrollend", syncFromScroll);
+      root.removeEventListener("scrollend", onScrollEnd);
       root.removeEventListener("wheel", clearPendingRestore);
       root.removeEventListener("touchmove", clearPendingRestore);
     };

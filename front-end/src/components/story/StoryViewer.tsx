@@ -1,6 +1,5 @@
 import React from "react";
 import { useRouter } from "next/navigation";
-import { Swiper, SwiperSlide } from "swiper/react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -15,7 +14,6 @@ import Image from "next/image";
 import ViewStory from "./ViewStory";
 import InputStory from "./StoryInput";
 import styles from "./StoryModal.module.scss";
-import SwiperCore from "swiper";
 import { useAdaptiveBackground } from "@/hooks/useAdaptiveBackground";
 import { timeStory } from "@/hooks/useTimeStory";
 import { useUser } from "@/hooks/useUser";
@@ -68,7 +66,6 @@ interface StoryUiProps {
   nextStory: () => void;
   setIsMuted: React.Dispatch<React.SetStateAction<boolean>>;
   setIsPlaying: React.Dispatch<React.SetStateAction<boolean>>;
-  initialIndex: number;
   leadOffset?: number;
   hasPrevSentinel?: boolean;
   hasNextSentinel?: boolean;
@@ -77,9 +74,9 @@ interface StoryUiProps {
   carouselAuthors?: StoryAuthorCarouselItem[];
   useDesktopCarousel?: boolean;
   onSelectAuthor?: (authorId: string) => void;
-  swiperRef: React.MutableRefObject<SwiperCore | null>;
-  handleSlideChange: (swiper: SwiperCore) => void;
-  handleSlideChangeTransitionEnd?: (swiper: SwiperCore) => void;
+  trackRef: React.MutableRefObject<HTMLDivElement | null>;
+  onTrackIndexCommit: (trackIdx: number) => void;
+  onSelectStorySlide?: (realIdx: number) => void;
   storyFitStyles: Record<string, "object-contain" | "object-cover">;
   setStoryFitStyles: React.Dispatch<
     React.SetStateAction<Record<string, "object-contain" | "object-cover">>
@@ -104,7 +101,6 @@ const StoryUi: React.FC<StoryUiProps> = ({
   nextStory,
   setIsMuted,
   setIsPlaying,
-  initialIndex,
   leadOffset = 0,
   hasPrevSentinel = false,
   hasNextSentinel = false,
@@ -113,9 +109,9 @@ const StoryUi: React.FC<StoryUiProps> = ({
   carouselAuthors = [],
   useDesktopCarousel = false,
   onSelectAuthor,
-  swiperRef,
-  handleSlideChange,
-  handleSlideChangeTransitionEnd,
+  trackRef,
+  onTrackIndexCommit,
+  onSelectStorySlide,
   storyFitStyles,
   setStoryFitStyles,
   activeVideoEl,
@@ -131,11 +127,9 @@ const StoryUi: React.FC<StoryUiProps> = ({
   const heartSendingRef = React.useRef<Record<string, boolean>>({});
   const [likedStories, setLikedStories] = React.useState<Record<string, boolean>>({});
   const [feedbackToast, setFeedbackToast] = React.useState<string | null>(null);
-  const [tapPlayFeedback, setTapPlayFeedback] = React.useState<
-    "play" | "pause" | null
-  >(null);
   const toastTimerRef = React.useRef<number | null>(null);
-  const tapFeedbackTimerRef = React.useRef<number | null>(null);
+  const holdPauseTimerRef = React.useRef<number | null>(null);
+  const wasPausedByHoldRef = React.useRef<boolean>(false);
   const [showViewers, setShowViewers] = React.useState(false);
   const [isMobile, setIsMobile] = React.useState(() =>
     typeof window !== "undefined" ? window.innerWidth <= 768 : false
@@ -174,16 +168,14 @@ const StoryUi: React.FC<StoryUiProps> = ({
   const mediaDimsRef = React.useRef<Record<string, { w: number; h: number }>>({});
   const authorIdRef = React.useRef<string>(author._id);
   authorIdRef.current = author._id;
-  const swipeHandledAtRef = React.useRef<number>(0);
   const pointerDownRef = React.useRef<{
     x: number;
     y: number;
     time: number;
-    slideAtStart: number;
-    authorIdAtStart: string;
+    pointerType: string;
+    cardLeft: number;
+    cardWidth: number;
   } | null>(null);
-  // Track index at touch start so edge-swiping past first/last slide jumps cleanly to prev/next author
-  const touchStartSlideRef = React.useRef<number>(current + leadOffset);
   const stageRef = React.useRef<HTMLDivElement | null>(null);
   const mediaWrapRef = React.useRef<HTMLDivElement | null>(null);
 
@@ -255,8 +247,8 @@ const StoryUi: React.FC<StoryUiProps> = ({
   React.useEffect(() => {
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-      if (tapFeedbackTimerRef.current) {
-        window.clearTimeout(tapFeedbackTimerRef.current);
+      if (holdPauseTimerRef.current) {
+        window.clearTimeout(holdPauseTimerRef.current);
       }
     };
   }, []);
@@ -396,21 +388,71 @@ const StoryUi: React.FC<StoryUiProps> = ({
     e.preventDefault();
   };
 
-  // Quick tap left/right OR horizontal swipe/drag on card (works identically on PC mouse & iOS/Android touch!)
+  const clearHoldPauseTimer = React.useCallback(() => {
+    if (holdPauseTimerRef.current) {
+      window.clearTimeout(holdPauseTimerRef.current);
+      holdPauseTimerRef.current = null;
+    }
+  }, []);
+
+  // Native Instagram/TikTok Story gestures:
+  // - Touch horizontal drag: 100% handled by native CSS scroll-snap (.storyTrack) with 120Hz grip
+  // - Press & hold (> 220ms without moving): silently pauses while held, resumes on release (no play icon)
+  // - Quick tap (< 220ms): left 28% -> prevStory(), right 72% -> nextStory() (smooth native glide)
+  // - Desktop mouse drag (> 45px): prevStory() / nextStory()
   const handleCardPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest("button, input, textarea, a")) return;
+    const rect = e.currentTarget.getBoundingClientRect();
     pointerDownRef.current = {
       x: e.clientX,
       y: e.clientY,
       time: Date.now(),
-      slideAtStart: current + leadOffset,
-      authorIdAtStart: author._id,
+      pointerType: e.pointerType,
+      cardLeft: rect.left,
+      cardWidth: rect.width || window.innerWidth,
     };
+    wasPausedByHoldRef.current = false;
+    clearHoldPauseTimer();
+    holdPauseTimerRef.current = window.setTimeout(() => {
+      holdPauseTimerRef.current = null;
+      if (pointerDownRef.current && isPlaying) {
+        wasPausedByHoldRef.current = true;
+        setIsPlaying(false);
+      }
+    }, 220);
+  };
+
+  const handleCardPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const start = pointerDownRef.current;
+    if (!start) return;
+    if (
+      Math.abs(e.clientX - start.x) > 10 ||
+      Math.abs(e.clientY - start.y) > 10
+    ) {
+      clearHoldPauseTimer();
+    }
+  };
+
+  const handleCardPointerCancel = () => {
+    clearHoldPauseTimer();
+    pointerDownRef.current = null;
+    if (wasPausedByHoldRef.current) {
+      wasPausedByHoldRef.current = false;
+      setIsPlaying(true);
+    }
   };
 
   const handleCardPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    clearHoldPauseTimer();
     const start = pointerDownRef.current;
     pointerDownRef.current = null;
+
+    if (wasPausedByHoldRef.current) {
+      wasPausedByHoldRef.current = false;
+      setIsPlaying(true);
+      return;
+    }
+
     if (!start) return;
     if ((e.target as HTMLElement).closest("button, input, textarea, a")) return;
 
@@ -419,73 +461,24 @@ const StoryUi: React.FC<StoryUiProps> = ({
     const absDy = Math.abs(e.clientY - start.y);
     const pressMs = Date.now() - start.time;
 
-    // Plain tap/click on Story media toggles Play / Pause cleanly
-    if (absDx < 10 && absDy < 10 && pressMs < 350) {
-      const nextPlaying = !isPlaying;
-      setIsPlaying(nextPlaying);
-      setTapPlayFeedback(nextPlaying ? "play" : "pause");
-      if (tapFeedbackTimerRef.current) {
-        window.clearTimeout(tapFeedbackTimerRef.current);
-      }
-      tapFeedbackTimerRef.current = window.setTimeout(() => {
-        setTapPlayFeedback(null);
-      }, 560);
-      return;
-    }
-
-    // Horizontal swipe/drag fallback when Swiper bounced back on a short swipe (<50% card width):
-    // delegates directly to nextStory()/prevStory() so it matches the < / > arrow buttons 1:1.
-    if (absDx >= 42 && absDx > absDy * 1.15) {
-      window.setTimeout(() => {
-        if (Date.now() - swipeHandledAtRef.current < 300) return;
-        if (authorIdRef.current !== start.authorIdAtStart) return;
-        const swiperIdx = swiperRef.current?.activeIndex;
-        if (swiperIdx === undefined || swiperIdx === start.slideAtStart) {
-          swipeHandledAtRef.current = Date.now();
-          primeStoryVideoOnGesture();
-          if (signedDx < -42) {
-            nextStory();
-          } else if (signedDx > 42 && hasPrev) {
-            prevStory();
-          }
-        }
-      }, 40);
-    }
-  };
-
-  // Handle Swiper edge-swipe so swiping past last/first slide matches < / > arrow navigation cleanly
-  // instead of rubber-banding back to the old slide!
-  const handleSwiperTouchStart = (swiper: SwiperCore) => {
-    touchStartSlideRef.current = swiper.activeIndex;
-  };
-
-  const handleSwiperTouchEnd = (swiper: SwiperCore) => {
-    const diff = swiper.touches?.diff ?? 0;
-    const startIdx = touchStartSlideRef.current;
-    const swipeThreshold = 42;
-    const lastRealSwiperIdx = leadOffset + stories.length - 1;
-
-    if (
-      !hasNextSentinel &&
-      startIdx === lastRealSwiperIdx &&
-      swiper.activeIndex === lastRealSwiperIdx &&
-      diff < -swipeThreshold
-    ) {
-      swipeHandledAtRef.current = Date.now();
+    // Quick tap navigates smoothly like Instagram Stories (left 28% = prev, right 72% = next)
+    if (absDx < 12 && absDy < 12 && pressMs < 260) {
       primeStoryVideoOnGesture();
-      nextStory();
+      const relX = (e.clientX - start.cardLeft) / Math.max(1, start.cardWidth);
+      if (relX < 0.28) {
+        if (hasPrev) prevStory();
+      } else {
+        nextStory();
+      }
       return;
     }
 
-    if (
-      !hasPrevSentinel &&
-      startIdx === leadOffset &&
-      swiper.activeIndex === leadOffset &&
-      diff > swipeThreshold
-    ) {
-      if (hasPrev) {
-        swipeHandledAtRef.current = Date.now();
-        primeStoryVideoOnGesture();
+    // Desktop mouse click-drag fallback (touch dragging is handled natively by CSS scroll-snap)
+    if (start.pointerType === "mouse" && absDx >= 45 && absDx > absDy * 1.15) {
+      primeStoryVideoOnGesture();
+      if (signedDx < -45) {
+        nextStory();
+      } else if (signedDx > 45 && hasPrev) {
         prevStory();
       }
     }
@@ -556,47 +549,63 @@ const StoryUi: React.FC<StoryUiProps> = ({
     };
   }, [wideDesktop, activeRatio, activeDims?.w, activeDims?.h, canShowViewers, viewportWidth, viewportHeight]);
 
-  // Keep Swiper slide widths & translate offset strictly synchronized whenever the Story card resizes
-  // (e.g. portrait -> landscape expansion or opening/closing desktop viewers panel) so adjacent slides never peek in.
-  const syncSwiperLayout = React.useCallback(() => {
-    const sw = swiperRef.current;
-    if (!sw || sw.destroyed) return;
-    sw.updateSize();
-    sw.updateSlides();
-    sw.updateProgress();
-    sw.updateSlidesClasses();
-    sw.slideTo(sw.activeIndex, 0, false);
-  }, [swiperRef]);
+  // Track active slide from native horizontal CSS scroll-snap track (zero JS touchmove fighting!)
+  const onTrackIndexCommitRef = React.useRef(onTrackIndexCommit);
+  onTrackIndexCommitRef.current = onTrackIndexCommit;
+  const currentTrackIdxRef = React.useRef(current + leadOffset);
+  currentTrackIdxRef.current = current + leadOffset;
 
   React.useEffect(() => {
-    const el = mediaWrapRef.current;
-    const stageEl = stageRef.current;
-    const onTransitionEnd = (e: TransitionEvent) => {
-      if (e.propertyName === "width" || e.propertyName === "max-width") {
-        syncSwiperLayout();
+    const track = trackRef.current;
+    if (!track) return;
+
+    let settleTimer: number | null = null;
+    const commitCurrentScroll = () => {
+      const w = track.clientWidth;
+      if (w <= 0) return;
+      const idx = Math.round(track.scrollLeft / w);
+      onTrackIndexCommitRef.current(idx);
+    };
+
+    const onScroll = () => {
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(() => {
+        settleTimer = null;
+        commitCurrentScroll();
+      }, 95);
+    };
+
+    const onScrollEnd = () => {
+      if (settleTimer !== null) {
+        window.clearTimeout(settleTimer);
+        settleTimer = null;
       }
+      commitCurrentScroll();
     };
-    stageEl?.addEventListener("transitionend", onTransitionEnd);
 
-    let ro: ResizeObserver | null = null;
-    if (el && typeof ResizeObserver !== "undefined") {
-      ro = new ResizeObserver(() => {
-        syncSwiperLayout();
-      });
-      ro.observe(el);
-    }
-
+    track.addEventListener("scroll", onScroll, { passive: true });
+    track.addEventListener("scrollend", onScrollEnd, { passive: true });
     return () => {
-      stageEl?.removeEventListener("transitionend", onTransitionEnd);
-      ro?.disconnect();
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
+      track.removeEventListener("scroll", onScroll);
+      track.removeEventListener("scrollend", onScrollEnd);
     };
-  }, [syncSwiperLayout, wideDesktop]);
+  }, [trackRef, author._id]);
 
-  React.useLayoutEffect(() => {
-    syncSwiperLayout();
-    const raf = window.requestAnimationFrame(syncSwiperLayout);
-    return () => window.cancelAnimationFrame(raf);
-  }, [syncSwiperLayout, wideDesktop, canShowViewers, landscapeStageStyle]);
+  // Keep track aligned on viewport/desktop-stage resize without interrupting touch gestures
+  React.useEffect(() => {
+    const track = trackRef.current;
+    if (!track || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (pointerDownRef.current) return;
+      const w = track.clientWidth;
+      if (w > 0) {
+        track.scrollLeft = currentTrackIdxRef.current * w;
+      }
+    });
+    ro.observe(track);
+    return () => ro.disconnect();
+  }, [trackRef, author._id]);
 
   const viewerSheet = canShowViewers && (
     <ViewStoryUi
@@ -605,7 +614,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
       viewers={viewers}
       stories={stories}
       currentIndex={current}
-      onSelectStory={(idx) => swiperRef.current?.slideTo(idx + leadOffset)}
+      onSelectStory={(idx) => onSelectStorySlide?.(idx)}
     />
   );
 
@@ -933,7 +942,9 @@ const StoryUi: React.FC<StoryUiProps> = ({
                   {/* Active Story Card Content */}
                   <div
                     onPointerDown={handleCardPointerDown}
+                    onPointerMove={handleCardPointerMove}
                     onPointerUp={handleCardPointerUp}
+                    onPointerCancel={handleCardPointerCancel}
                     onContextMenu={blockMediaProtection}
                     onDragStart={blockMediaProtection}
                     onCopy={blockMediaProtection}
@@ -1189,7 +1200,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
               </>
             )}
 
-            {/* Media Swiper — middle tier (100% unobstructed on wide desktop; full-card on portrait & mobile) */}
+            {/* Native horizontal scroll-snap media pager — matches Reels 120Hz tactile feel */}
             <div
               ref={mediaWrapRef}
               className={
@@ -1198,17 +1209,6 @@ const StoryUi: React.FC<StoryUiProps> = ({
                   : `flex-1 w-full h-full flex items-center justify-center overflow-hidden relative ${styles.mediaSwiperHost}`
               }
             >
-              {/* Tap-to-pause/play center indicator */}
-              {tapPlayFeedback && (
-                <div className={styles.tapPlayPulse} aria-hidden="true">
-                  {tapPlayFeedback === "pause" ? (
-                    <Pause className="w-7 h-7 text-white fill-white" />
-                  ) : (
-                    <Play className="w-7 h-7 text-white fill-white ml-0.5" />
-                  )}
-                </div>
-              )}
-
               {/* Custom dragged caption stays at its exact coordinate inside the media */}
               {wideDesktop && story?.caption && story.captionPos && (
                 <div
@@ -1230,30 +1230,15 @@ const StoryUi: React.FC<StoryUiProps> = ({
                   {feedbackToast}
                 </div>
               )}
-              <Swiper
+              <div
+                ref={trackRef}
                 key={author._id}
-                onSwiper={(swiper) => {
-                  swiperRef.current = swiper;
-                  window.requestAnimationFrame(syncSwiperLayout);
-                }}
-                initialSlide={initialIndex + leadOffset}
-                slidesPerView={1}
-                spaceBetween={16}
-                observer={true}
-                observeParents={true}
-                speed={isMobile ? 140 : 300}
-                allowTouchMove={true}
-                resistanceRatio={0.45}
-                onSlideChange={handleSlideChange}
-                onSlideChangeTransitionEnd={handleSlideChangeTransitionEnd}
-                onTouchStart={handleSwiperTouchStart}
-                onTouchEnd={handleSwiperTouchEnd}
-                className="w-full h-full"
+                className={styles.storyTrack}
               >
                 {hasPrevSentinel && leadOffset > 0 && (
-                  <SwiperSlide
+                  <div
                     key="sentinel-prev"
-                    className={`flex items-center justify-center relative ${styles.slide}`}
+                    className={styles.storyTrackSlide}
                     style={{ backgroundColor: "#000000" }}
                   >
                     <div className="w-full h-full flex items-center justify-center bg-black relative select-none">
@@ -1273,7 +1258,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                         />
                       )}
                     </div>
-                  </SwiperSlide>
+                  </div>
                 )}
 
                 {stories.map((s, idx) => {
@@ -1290,24 +1275,14 @@ const StoryUi: React.FC<StoryUiProps> = ({
                       : "";
 
                   return (
-                    <SwiperSlide
+                    <div
                       key={`${author._id}-${s._id}-slide-${idx}`}
-                      className={`flex items-center justify-center relative ${styles.slide}`}
+                      className={styles.storyTrackSlide}
                       style={{ backgroundColor: slideBackgroundColor }}
                     >
                       {idx === current ? (
                         s.mediaType.startsWith("video") ? (
                           <div className="w-full h-full flex items-center justify-center bg-black relative select-none">
-                            {/* Poster sits directly beneath <video> so frame 0 paints immediately with zero black flicker */}
-                            {posterSrc && (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={posterSrc}
-                                alt=""
-                                draggable={false}
-                                className={`absolute inset-0 w-full h-full ${fitClassForThisSlide} pointer-events-none`}
-                              />
-                            )}
                             <StoryPooledVideoHost
                               key={s._id}
                               storyId={s._id}
@@ -1419,14 +1394,14 @@ const StoryUi: React.FC<StoryUiProps> = ({
                       ) : (
                         <div className="w-full h-full" />
                       )}
-                    </SwiperSlide>
+                    </div>
                   );
                 })}
 
                 {hasNextSentinel && (
-                  <SwiperSlide
+                  <div
                     key="sentinel-next"
-                    className={`flex items-center justify-center relative ${styles.slide}`}
+                    className={styles.storyTrackSlide}
                     style={{ backgroundColor: "#000000" }}
                   >
                     <div className="w-full h-full flex items-center justify-center bg-black relative select-none">
@@ -1446,9 +1421,9 @@ const StoryUi: React.FC<StoryUiProps> = ({
                         />
                       )}
                     </div>
-                  </SwiperSlide>
+                  </div>
                 )}
-              </Swiper>
+              </div>
             </div>
 
             {/* Caption & Bottom Interaction Bar:
@@ -1463,6 +1438,8 @@ const StoryUi: React.FC<StoryUiProps> = ({
                 )}
                 <div
                   onClick={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onPointerUp={(e) => e.stopPropagation()}
                   className={styles.wideBottomBar}
                 >
                 {story?.caption && !story.captionPos && (
@@ -1472,7 +1449,12 @@ const StoryUi: React.FC<StoryUiProps> = ({
                 <IsProfile
                   profileId={author.username}
                   fallback={
-                    <div className={styles.bottomReplyOverlay}>
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onPointerUp={(e) => e.stopPropagation()}
+                      className={styles.bottomReplyOverlay}
+                    >
                       <InputStory
                         message={message}
                         setMessage={setMessage}
@@ -1546,6 +1528,8 @@ const StoryUi: React.FC<StoryUiProps> = ({
                   fallback={
                     <div
                       onClick={(e) => e.stopPropagation()}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onPointerUp={(e) => e.stopPropagation()}
                       className={styles.bottomReplyOverlay}
                     >
                       <InputStory
