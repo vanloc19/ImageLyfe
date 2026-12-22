@@ -20,6 +20,7 @@ import {
   startGroupCall,
   activeGroupCall,
   inviteGroupCall,
+  getGroupCallSfuToken,
   promoteDirectCall,
 } from '../controllers/group.controller.js';
 
@@ -48,4 +49,5 @@ router.post('/:groupId/read', markGroupRead);
 router.post('/:groupId/calls', startGroupCall);
 router.get('/:groupId/calls/active', activeGroupCall);
 router.post('/:groupId/calls/:callId/invitations', inviteGroupCall);
+router.post('/:groupId/calls/:callId/sfu-token', getGroupCallSfuToken);
 export default router;

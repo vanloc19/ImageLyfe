@@ -24,6 +24,17 @@ export type GroupCall = {
   callId: string; groupId: string; groupName: string; type: 'audio' | 'video';
   participants: CallParticipant[];
 };
+export type GroupCallSfuProvider = {
+  id: string;
+  kind: 'livekit';
+  url: string;
+  token: string;
+};
+export type GroupCallSfuConfig = {
+  roomName: string;
+  providers: GroupCallSfuProvider[];
+  fallbackMode: 'mesh';
+};
 const getBase = () => `${getApiBaseUrl()}/messenger/groups`;
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await apiFetch(`${getBase()}${path}`, {
@@ -56,6 +67,7 @@ export const markGroupRead = (id: string, throughMessageId: string) => request<{
 export const startGroupCall = (id: string, type: 'audio' | 'video', inviteeIds: string[]) => request<{ call: GroupCall }>(`/${encodeURIComponent(id)}/calls`, post({ type, inviteeIds }));
 export const getActiveGroupCall = (id: string) => request<{ call: GroupCall | null }>(`/${encodeURIComponent(id)}/calls/active`);
 export const inviteGroupCall = (groupId: string, callId: string, memberIds: string[]) => request<{ call: GroupCall }>(`/${encodeURIComponent(groupId)}/calls/${encodeURIComponent(callId)}/invitations`, post({ memberIds }));
+export const getGroupCallSfuToken = (groupId: string, callId: string) => request<GroupCallSfuConfig>(`/${encodeURIComponent(groupId)}/calls/${encodeURIComponent(callId)}/sfu-token`, post({}));
 export const promoteDirectCall = (directCallId: string, name: string, memberIds: string[]) => request<{ call: GroupCall; group: GroupConversation }>('/calls/promote', post({ directCallId, name, memberIds }));
 export function openGroupCall(call: GroupCall): Window | null {
   return window.open(`/call-modal?groupId=${encodeURIComponent(call.groupId)}&callId=${encodeURIComponent(call.callId)}`, 'CallWindow', 'width=1100,height=760,resizable=yes');

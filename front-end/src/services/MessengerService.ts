@@ -21,6 +21,8 @@ export type RecentChat = {
     muted?: boolean;
     profilePicture?: string;
     checkMark: boolean;
+    isReal?: boolean;
+    recommendationScore?: number;
     isOnline: boolean;
     lastActive: string;
     lastOnline: string;
@@ -293,6 +295,8 @@ export type SearchMessengerUser = {
   fullName?: string;
   profilePicture?: string;
   checkMark?: boolean;
+  isReal?: boolean;
+  recommendationScore?: number;
   bio?: string;
   isSelf?: boolean;
   isOnline?: boolean;
@@ -300,12 +304,25 @@ export type SearchMessengerUser = {
   lastOnline?: string;
 };
 
-export async function searchMessenger(q: string): Promise<{
+export async function searchMessenger(
+  q: string,
+  page = 1,
+  limit = 20
+): Promise<{
   users: SearchMessengerUser[];
   groups: import("./GroupService").GroupConversation[];
+  page?: number;
+  limit?: number;
+  total?: number;
+  hasMore?: boolean;
 }> {
+  const params = new URLSearchParams({
+    q,
+    page: String(page),
+    limit: String(limit),
+  });
   const res = await apiFetch(
-    `${getBaseUrl()}/messenger/search?q=${encodeURIComponent(q)}`,
+    `${getBaseUrl()}/messenger/search?${params.toString()}`,
     { method: "GET" }
   );
   if (!res.ok) throw new Error("Không thể tìm kiếm hội thoại");

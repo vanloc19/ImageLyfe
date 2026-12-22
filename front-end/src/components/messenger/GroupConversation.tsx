@@ -443,7 +443,6 @@ export default function GroupConversation({
         type,
         (group?.members || [])
           .filter((m) => m._id !== ownId)
-          .slice(0, 5)
           .map((m) => m._id),
       );
       popup.location.href = `/call-modal?groupId=${encodeURIComponent(

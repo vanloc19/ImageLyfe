@@ -12,6 +12,14 @@ import { v2 as cloudinary } from 'cloudinary';
 import { getVirtualUserByIdentifier } from '../helper/realisticEngagement.js';
 import { ensureVirtualMessengerSeeded } from '../helper/virtualMessengerSeed.js';
 import { getVirtualStoryStatusMap } from '../helper/virtualStories.js';
+import {
+  buildHasCheckMarkExpr,
+  buildIsRealUserExpr,
+  buildScoreExpr,
+  compareRankedUsers,
+  ensureEngagementScoresSynced,
+  isRealUserDoc,
+} from '../helper/userRanking.js';
 
 async function resolveMessageReceiverId(rawReceiverId) {
   if (!rawReceiverId) return null;
@@ -498,16 +506,26 @@ export const checkUserStatus = async (req, res) => {
 // lấy danh sách người dùng để nhắn tin
 export const getUserMessages = async (req, res) => {
   try {
-    await ensureVirtualMessengerSeeded().catch(() => {});
+    await Promise.all([
+      ensureVirtualMessengerSeeded().catch(() => {}),
+      ensureEngagementScoresSynced().catch(() => {}),
+    ]);
     const userId = req.user._id.toString();
     const io = getIO();
-    const onlineUsers = io.onlineUsers || new Map();
     const Story = (await import('../models/story.model.js')).default;
     const virtualStoryMap = getVirtualStoryStatusMap(userId);
 
     const users = await User.find({})
-      .select('_id username fullName profilePicture checkMark lastActive lastOnline showActivityStatus')
+      .select('_id username fullName profilePicture checkMark email isVirtual isFake recommendationScore lastActive lastOnline showActivityStatus')
       .lean();
+
+    users.sort((a, b) => {
+      const rank = compareRankedUsers(a, b);
+      if (rank !== 0) return rank;
+      const aTime = a.lastActive ? new Date(a.lastActive).getTime() : 0;
+      const bTime = b.lastActive ? new Date(b.lastActive).getTime() : 0;
+      return bTime - aTime;
+    });
 
     const vanlocDoc = users.find((u) => u.username === 'vanloc19_6');
     const vanlocId = vanlocDoc?._id;
@@ -554,6 +572,8 @@ export const getUserMessages = async (req, res) => {
         fullName: u.fullName || u.username,
         profilePicture: u.profilePicture,
         checkMark: !!u.checkMark,
+        isReal: isRealUserDoc(u),
+        recommendationScore: Number(u.recommendationScore) || 0,
         isSelf: uid === userId,
         isOnline: isUserVisiblyOnline(u, io),
         lastActive: u.lastActive,
@@ -616,7 +636,7 @@ export const getRecentChats = async (req, res) => {
     const partnerIds = recentMessages.map((chat) => chat._id).filter(Boolean);
     const partnerUsers = partnerIds.length > 0
       ? await User.find({ _id: { $in: partnerIds } })
-          .select('username fullName profilePicture checkMark lastActive lastOnline showActivityStatus')
+          .select('username fullName profilePicture checkMark email isVirtual isFake recommendationScore lastActive lastOnline showActivityStatus')
           .lean()
       : [];
     const userMap = new Map(partnerUsers.map((u) => [u._id.toString(), u]));
@@ -670,6 +690,8 @@ export const getRecentChats = async (req, res) => {
             fullName: otherUser.fullName,
             profilePicture: otherUser.profilePicture,
             checkMark: !!otherUser.checkMark,
+            isReal: isRealUserDoc(otherUser),
+            recommendationScore: Number(otherUser.recommendationScore) || 0,
             isOnline: isUserVisiblyOnline(otherUser, io),
             lastActive: otherUser.lastActive,
             lastOnline: otherUser.lastOnline,
@@ -689,7 +711,13 @@ export const getRecentChats = async (req, res) => {
         };
       })
       .filter((chat) => chat !== null)
-      .sort((a, b) => new Date(b.lastMessage.createdAt) - new Date(a.lastMessage.createdAt));
+      .sort((a, b) => {
+        const realDiff = (b.user.isReal ? 1 : 0) - (a.user.isReal ? 1 : 0);
+        if (realDiff !== 0) return realDiff;
+        const checkDiff = (b.user.checkMark ? 1 : 0) - (a.user.checkMark ? 1 : 0);
+        if (checkDiff !== 0) return checkDiff;
+        return new Date(b.lastMessage.createdAt) - new Date(a.lastMessage.createdAt);
+      });
 
     return res.status(200).json(filteredChats);
   } catch (error) {
@@ -815,12 +843,24 @@ export const deleteMessagesBetweenUsers = async (req, res) => {
   }
 };
 
-// Tìm kiếm hội thoại nhóm và tài khoản người dùng (chuẩn Direct Search)
+// Tìm kiếm hội thoại nhóm và tài khoản người dùng (chuẩn Direct Search, phân trang limit=20)
 export const searchMessenger = async (req, res) => {
   try {
+    await Promise.all([
+      ensureVirtualMessengerSeeded().catch(() => {}),
+      ensureEngagementScoresSynced().catch(() => {}),
+    ]);
+
     const raw = typeof req.query?.q === 'string' ? req.query.q.trim() : '';
+    const qLower = raw.toLowerCase();
     const escaped = raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const regex = escaped ? new RegExp(escaped, 'i') : null;
+    const prefixRegex = escaped ? new RegExp(`^${escaped}`, 'i') : null;
+    const rawPage = Number.parseInt(String(req.query?.page ?? '1'), 10);
+    const rawLimit = Number.parseInt(String(req.query?.limit ?? '20'), 10);
+    const page = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1;
+    const limit = Number.isFinite(rawLimit) ? Math.min(50, Math.max(1, rawLimit)) : 20;
+    const skip = (page - 1) * limit;
 
     let ioInstance = null;
     try {
@@ -837,16 +877,76 @@ export const searchMessenger = async (req, res) => {
       ? { members: req.user._id, name: regex }
       : { members: req.user._id };
 
-    const [userDocs, groupDocs] = await Promise.all([
-      User.find(userFilter)
-        .select('username fullName profilePicture checkMark bio isOnline lastActive lastOnline showActivityStatus')
-        .limit(25)
-        .lean(),
-      Group.find(groupFilter)
-        .sort({ updatedAt: -1 })
-        .limit(15)
-        .populate('members', 'username fullName profilePicture'),
+    const addFieldsStage = {
+      isReal: buildIsRealUserExpr(),
+      hasCheckMark: buildHasCheckMarkExpr(),
+      score: buildScoreExpr(),
+      ...(raw
+        ? {
+            exactMatch: {
+              $cond: [{ $eq: [{ $toLower: '$username' }, qLower] }, 1, 0],
+            },
+            prefixMatch: {
+              $cond: [
+                {
+                  $or: [
+                    { $regexMatch: { input: { $ifNull: ['$username', ''] }, regex: prefixRegex } },
+                    { $regexMatch: { input: { $ifNull: ['$fullName', ''] }, regex: prefixRegex } },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          }
+        : {}),
+    };
+
+    const sortStage = raw
+      ? { exactMatch: -1, isReal: -1, hasCheckMark: -1, score: -1, prefixMatch: -1, _id: -1 }
+      : { isReal: -1, hasCheckMark: -1, score: -1, _id: -1 };
+
+    const [aggResult, groupDocs] = await Promise.all([
+      User.aggregate([
+        { $match: userFilter },
+        { $addFields: addFieldsStage },
+        { $sort: sortStage },
+        {
+          $facet: {
+            items: [
+              { $skip: skip },
+              { $limit: limit },
+              {
+                $project: {
+                  username: 1,
+                  fullName: 1,
+                  profilePicture: 1,
+                  checkMark: 1,
+                  bio: 1,
+                  isOnline: 1,
+                  lastActive: 1,
+                  lastOnline: 1,
+                  showActivityStatus: 1,
+                  isReal: 1,
+                  score: 1,
+                },
+              },
+            ],
+            meta: [{ $count: 'total' }],
+          },
+        },
+      ]),
+      page === 1
+        ? Group.find(groupFilter)
+            .sort({ updatedAt: -1 })
+            .limit(20)
+            .populate('members', 'username fullName profilePicture')
+        : Promise.resolve([]),
     ]);
+
+    const userDocs = Array.isArray(aggResult?.[0]?.items) ? aggResult[0].items : [];
+    const total = Number(aggResult?.[0]?.meta?.[0]?.total || 0);
+    const hasMore = skip + userDocs.length < total;
 
     const currentId = String(req.user._id);
     const users = userDocs.map((u) => ({
@@ -855,6 +955,8 @@ export const searchMessenger = async (req, res) => {
       fullName: u.fullName || '',
       profilePicture: u.profilePicture || '',
       checkMark: Boolean(u.checkMark),
+      isReal: Boolean(u.isReal),
+      recommendationScore: Number(u.score) || 0,
       bio: u.bio || '',
       isSelf: String(u._id) === currentId,
       isOnline: isUserVisiblyOnline(u, ioInstance),
@@ -864,7 +966,7 @@ export const searchMessenger = async (req, res) => {
 
     const groups = await Promise.all(groupDocs.map((g) => groupView(g, req.user._id)));
 
-    return res.json({ users, groups });
+    return res.json({ users, groups, page, limit, total, hasMore });
   } catch (error) {
     console.error('Lỗi khi tìm kiếm messenger:', error);
     return res.status(500).json({ message: 'Không thể tìm kiếm hội thoại' });

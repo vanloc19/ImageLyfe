@@ -52,11 +52,10 @@ export function assertCallAvailable(ids) {
   if (ids.some(id => busy.has(id))) throw groupError(409, 'Thành viên đang bận trong cuộc gọi khác');
 }
 function checkInvitees(call, ids) {
-  if (!Array.isArray(ids) || ids.length > 100) throw groupError(400, 'Danh sách người mời không hợp lệ');
+  if (!Array.isArray(ids)) throw groupError(400, 'Danh sách người mời không hợp lệ');
   const unique = [...new Set(ids.map(validId))];
   for (const id of unique) if (!call.members.has(id)) throw groupError(403, 'Người mời phải thuộc nhóm');
   const additions = unique.filter(id => !call.joined.has(id) && !call.reserved.has(id));
-  if (call.joined.size + call.reserved.size + additions.length > 6) throw groupError(409, 'Cuộc gọi tối đa 6 người');
   if (additions.some(id => busy.has(id) && busy.get(id) !== call.callId)) throw groupError(409, 'Thành viên đang bận trong cuộc gọi khác');
   return additions;
 }
@@ -115,7 +114,7 @@ export function joinGroupCall(callId, socket) {
   }
   if (!call.reserved.has(id)) {
     if (!(call.rejoin.get(id) > Date.now())) throw groupError(403, 'Lời mời không tồn tại hoặc đã hết hạn');
-    if (call.joined.size + call.reserved.size >= 6 || (busy.has(id) && busy.get(id) !== call.callId)) throw groupError(409, 'Cuộc gọi đã đầy hoặc bạn đang bận');
+    if (busy.has(id) && busy.get(id) !== call.callId) throw groupError(409, 'Bạn đang bận trong cuộc gọi khác');
     busy.set(id, call.callId);
   }
   call.rejoin.delete(id);

@@ -28,8 +28,10 @@ const UploadPost = dynamic(
   () => import("@/components/post/PostUploadModal"),
   { ssr: false },
 );
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { fetchAvailableUsers } from "@/store/messengerSlice";
+import {
+  searchUsersApi,
+  type SearchUserItem,
+} from "@/services/UserService";
 import {
   getSessionUserId,
   hasSessionHintCookie,
@@ -56,14 +58,11 @@ const getAbsolutePath = (href: string | undefined) => {
 function SiderBarComponent() {
   const pathname = usePathname();
   const router = useRouter();
-  const dispatch = useAppDispatch();
   const { user } = useUser();
   const hasUnreadNotifications = useUnreadNotifications();
-  const availableUsers = useAppSelector(
-    (state) => state.messenger.availableUsers
-  );
 
   const navRef = useRef<HTMLElement>(null);
+  const searchLoadingMoreRef = useRef(false);
   const [visibleMainCount, setVisibleMainCount] = useState(8);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [activeMoreModal, setActiveMoreModal] = useState<
@@ -75,6 +74,11 @@ function SiderBarComponent() {
   const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [mobileNavHidden, setMobileNavHidden] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState("");
+  const [searchUsers, setSearchUsers] = useState<SearchUserItem[]>([]);
+  const [searchPage, setSearchPage] = useState(1);
+  const [searchHasMore, setSearchHasMore] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchLoadingMore, setSearchLoadingMore] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string>("");
 
   useEffect(() => {
@@ -93,12 +97,70 @@ function SiderBarComponent() {
     setIsNotificationOpen(false);
   }, [pathname]);
 
-  // Fetch user list when opening sidebar Search panel if empty
+  // Server-backed ranked & paginated search (limit=20)
   useEffect(() => {
-    if (isSearchOpen && availableUsers.length === 0) {
-      dispatch(fetchAvailableUsers());
+    if (!isSearchOpen) return;
+    const controller = new AbortController();
+    let cancelled = false;
+    const q = searchKeyword.trim();
+    const timer = setTimeout(
+      () => {
+        setSearchLoading(true);
+        searchLoadingMoreRef.current = false;
+        void searchUsersApi(q, 1, 20, controller.signal)
+          .then((res) => {
+            if (cancelled) return;
+            setSearchUsers(res.users);
+            setSearchPage(res.page);
+            setSearchHasMore(res.hasMore);
+          })
+          .catch(() => {
+            if (!cancelled && !controller.signal.aborted) {
+              setSearchUsers([]);
+              setSearchHasMore(false);
+            }
+          })
+          .finally(() => {
+            if (!cancelled) setSearchLoading(false);
+          });
+      },
+      q ? 180 : 0
+    );
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isSearchOpen, searchKeyword]);
+
+  const loadMoreSearchUsers = useCallback(async () => {
+    if (searchLoading || !searchHasMore || searchLoadingMoreRef.current) return;
+    searchLoadingMoreRef.current = true;
+    setSearchLoadingMore(true);
+    const nextPage = searchPage + 1;
+    try {
+      const res = await searchUsersApi(searchKeyword.trim(), nextPage, 20);
+      setSearchUsers((prev) => {
+        const seen = new Set(prev.map((u) => u._id));
+        const merged = [...prev];
+        for (const item of res.users) {
+          if (!seen.has(item._id)) {
+            seen.add(item._id);
+            merged.push(item);
+          }
+        }
+        return merged;
+      });
+      setSearchPage(res.page);
+      setSearchHasMore(res.hasMore);
+    } catch {
+      setSearchHasMore(false);
+    } finally {
+      searchLoadingMoreRef.current = false;
+      setSearchLoadingMore(false);
     }
-  }, [isSearchOpen, availableUsers.length, dispatch]);
+  }, [searchLoading, searchHasMore, searchPage, searchKeyword]);
 
   // Measure sidebar height dynamically so it never renders scrollbars:
   // first shrinks icons & spacing via CSS, then folds overflow items cleanly into MoreMenu
@@ -307,21 +369,6 @@ function SiderBarComponent() {
       moreItem: more,
     };
   }, [navItems, visibleMainCount]);
-
-  const filteredSearchUsers = useMemo(() => {
-    const q = searchKeyword.trim().toLowerCase();
-    return availableUsers
-      .filter((u) => {
-        if (!q) return true;
-        const isSelf = u.isSelf || (currentUserId && u._id === currentUserId);
-        return (
-          u.username.toLowerCase().includes(q) ||
-          (u.fullName || "").toLowerCase().includes(q) ||
-          (isSelf && ("bạn".includes(q) || "tôi".includes(q) || "me".includes(q)))
-        );
-      })
-      .slice(0, 20);
-  }, [availableUsers, searchKeyword, currentUserId]);
 
   if (pathname && pathname.includes("call-modal")) {
     return null;
@@ -542,64 +589,100 @@ function SiderBarComponent() {
             )}
           </div>
 
-          <div className="flex-1 overflow-y-auto space-y-1 pr-1">
-            {filteredSearchUsers.length > 0 ? (
-              filteredSearchUsers.map((u) => {
-                const isSelf =
-                  u.isSelf || (currentUserId && u._id === currentUserId);
-                return (
-                  <div
-                    key={u._id}
-                    className="flex items-center justify-between gap-2 p-2 rounded-lg hover:bg-[var(--ig-hover-overlay)] transition-colors cursor-pointer"
-                    onClick={() => {
-                      setIsSearchOpen(false);
-                      router.push(`/${u.username}`);
-                    }}
-                  >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <div className="w-10 h-10 rounded-full overflow-hidden bg-[var(--ig-secondary-background)] flex-shrink-0">
-                        {u.profilePicture ? (
-                          <Image
-                            src={u.profilePicture}
-                            alt={u.username}
-                            width={40}
-                            height={40}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-sm font-semibold text-[var(--ig-primary-text)]">
-                            {u.username.charAt(0).toUpperCase()}
-                          </div>
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-[var(--ig-primary-text)] truncate">
-                          {u.username}
-                          {isSelf && (
-                            <span className="ml-1.5 text-xs font-normal text-[var(--ig-borderless-button-text)]">
-                              (Bạn)
-                            </span>
-                          )}
-                        </p>
-                        <p className="text-xs text-[var(--ig-secondary-text)] truncate">
-                          {u.fullName || u.username}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
+          <div
+            className="flex-1 overflow-y-auto space-y-1 pr-1"
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              if (el.scrollHeight - el.scrollTop - el.clientHeight < 160) {
+                void loadMoreSearchUsers();
+              }
+            }}
+          >
+            {searchLoading && searchUsers.length === 0 ? (
+              <p className="text-sm text-[var(--ig-secondary-text)] text-center py-8">
+                Đang tải danh sách...
+              </p>
+            ) : searchUsers.length > 0 ? (
+              <>
+                {searchUsers.map((u) => {
+                  const isSelf =
+                    u.isSelf || (currentUserId && u._id === currentUserId);
+                  return (
+                    <div
+                      key={u._id}
+                      className="flex items-center justify-between gap-2 p-2 rounded-lg hover:bg-[var(--ig-hover-overlay)] transition-colors cursor-pointer"
+                      onClick={() => {
                         setIsSearchOpen(false);
-                        router.push(`/messages?id=${u._id}`);
+                        router.push(`/${u.username}`);
                       }}
-                      className="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-[var(--ig-secondary-button-background)] hover:bg-[var(--ig-secondary-button-hover)] text-[var(--ig-secondary-button-text)] flex-shrink-0"
                     >
-                      Nhắn tin
-                    </button>
-                  </div>
-                );
-              })
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className="w-10 h-10 rounded-full overflow-hidden bg-[var(--ig-secondary-background)] flex-shrink-0">
+                          {u.profilePicture ? (
+                            <Image
+                              src={u.profilePicture}
+                              alt={u.username}
+                              width={40}
+                              height={40}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-sm font-semibold text-[var(--ig-primary-text)]">
+                              {u.username.charAt(0).toUpperCase()}
+                            </div>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-[var(--ig-primary-text)] truncate flex items-center gap-1">
+                            <span className="truncate">{u.username}</span>
+                            {u.checkMark && (
+                              <svg
+                                aria-label="Đã xác minh"
+                                fill="#0095F6"
+                                height="12"
+                                role="img"
+                                viewBox="0 0 40 40"
+                                width="12"
+                                className="flex-shrink-0"
+                              >
+                                <title>Đã xác minh</title>
+                                <path
+                                  d="M19.998 3.094 14.638 0l-2.972 5.15H5.432v6.354L0 14.64 3.094 20 0 25.359l5.432 3.137v5.905h5.975L14.638 40l5.36-3.094L25.358 40l3.232-5.6h6.162v-6.01L40 25.359 36.905 20 40 14.641l-5.248-3.03v-6.46h-6.419L25.358 0l-5.36 3.094Zm7.415 11.225 2.254 2.287-11.43 11.5-6.835-6.93 2.244-2.258 4.587 4.581 9.18-9.18Z"
+                                  fillRule="evenodd"
+                                />
+                              </svg>
+                            )}
+                            {isSelf && (
+                              <span className="ml-1 text-xs font-normal text-[var(--ig-borderless-button-text)] flex-shrink-0">
+                                (Bạn)
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-xs text-[var(--ig-secondary-text)] truncate">
+                            {u.fullName || u.username}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setIsSearchOpen(false);
+                          router.push(`/messages?id=${u._id}`);
+                        }}
+                        className="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-[var(--ig-secondary-button-background)] hover:bg-[var(--ig-secondary-button-hover)] text-[var(--ig-secondary-button-text)] flex-shrink-0"
+                      >
+                        Nhắn tin
+                      </button>
+                    </div>
+                  );
+                })}
+                {searchLoadingMore && (
+                  <p className="text-xs text-[var(--ig-secondary-text)] text-center py-3">
+                    Đang tải thêm...
+                  </p>
+                )}
+              </>
             ) : (
               <p className="text-sm text-[var(--ig-secondary-text)] text-center py-8">
                 Không tìm thấy người dùng phù hợp

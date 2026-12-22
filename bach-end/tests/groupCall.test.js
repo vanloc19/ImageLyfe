@@ -16,19 +16,19 @@ let groupNumber=100;
 const group=()=>({_id:id(groupNumber++),name:'Synthetic',members:users});
 const socket=n=>({id:`socket-${n}`,data:{groupUser:users[n-1]}});
 
-test('six unique joined/reserved slots, atomic invitations and one user call',()=>{
+test('unlimited joined/reserved slots, atomic invitations and one user call',()=>{
  const g=group();const call=createGroupCall({group:g,user:users[0],type:'video',inviteeIds:users.slice(1,6).map(u=>u._id)});
  assert.equal(call.participants.length,0);
  assert.throws(()=>createGroupCall({group:g,user:users[6],type:'audio',inviteeIds:[]}),{status:409});
  assert.throws(()=>createGroupCall({group:group(),user:users[1],type:'audio',inviteeIds:[]}),{status:409});
- assert.throws(()=>inviteToGroupCall({callId:call.callId,group:g,user:users[0],memberIds:[users[6]._id]}),{status:409});
+ // Inviting beyond 6 participants succeeds with no upper cap.
+ inviteToGroupCall({callId:call.callId,group:g,user:users[0],memberIds:[users[6]._id,users[7]._id,users[8]._id]});
  joinGroupCall(call.callId,socket(1));
  assert.equal(joinGroupCall(call.callId,socket(1)).participants.length,1);
  assert.throws(()=>joinGroupCall(call.callId,{...socket(1),id:'another-tab'}),{status:409});
- assert.throws(()=>joinGroupCall(call.callId,socket(7)),{status:403});
- declineGroupCall(call.callId,socket(2));
- inviteToGroupCall({callId:call.callId,group:g,user:users[0],memberIds:[users[6]._id]});
- assert.throws(()=>inviteToGroupCall({callId:call.callId,group:g,user:users[0],memberIds:[users[7]._id,users[8]._id]}),{status:409});
+ for(let n=2;n<=9;n++) joinGroupCall(call.callId,socket(n));
+ assert.equal(getActiveGroupCall(g._id).participants.length,9);
+ for(let n=9;n>=2;n--) leaveGroupCall(call.callId,socket(n));
  expireGroupCalls(Date.now()+61000);assert.equal(getActiveGroupCall(g._id).participants.length,1);
  leaveGroupCall(call.callId,socket(1));assert.equal(getActiveGroupCall(g._id),null);
 });

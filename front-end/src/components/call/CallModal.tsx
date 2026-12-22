@@ -1104,7 +1104,6 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
       {showInvite && (
         <InvitePeople
           excluded={[currentUserId || "", remoteUserId || ""]}
-          max={4}
           onClose={() => setShowInvite(false)}
           onInvite={async (ids) => {
             if (!directCallId || resources.current?.closed)

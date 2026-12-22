@@ -11,6 +11,10 @@ import {
   isVirtualPostId,
 } from "../helper/realisticEngagement.js";
 import { createNotification } from "./notification.service.js";
+import {
+  ENGAGEMENT_POINTS,
+  awardEngagementPoints,
+} from "../helper/userRanking.js";
 
 const normalizeAuthor = (author) => {
   if (!author) return { _id: "", username: "nguoidung", checkMark: false };
@@ -79,10 +83,17 @@ export const createCommentForPost = async (authorId, postId, text) => {
 
     if (savedComment) {
       await emitSocketEvent(savedComment, postId, "post");
+      const scoreUpdates = [
+        { userId: authorId, delta: ENGAGEMENT_POINTS.COMMENT_GIVEN },
+      ];
 
       if (!isVirtualPostId(postId)) {
         const post = await Post.findById(postId).lean();
         if (post && post.author && post.author.toString() !== authorId.toString()) {
+          scoreUpdates.push({
+            userId: post.author,
+            delta: ENGAGEMENT_POINTS.COMMENT_RECEIVED,
+          });
           await createNotification({
             user: post.author,
             type: "comment",
@@ -93,6 +104,7 @@ export const createCommentForPost = async (authorId, postId, text) => {
           });
         }
       }
+      void awardEngagementPoints(scoreUpdates);
     }
 
     return savedComment;
@@ -114,6 +126,9 @@ export const createCommentForReel = async (authorId, reelId, text) => {
 
     if (savedComment) {
       await emitSocketEvent(savedComment, reelId, "reel");
+      void awardEngagementPoints([
+        { userId: authorId, delta: ENGAGEMENT_POINTS.COMMENT_GIVEN },
+      ]);
     }
 
     return savedComment;
@@ -152,6 +167,9 @@ export const createReplyForComment = async (
 
     if (savedReply) {
       await emitSocketEvent(savedReply, associatedItemId, itemType);
+      const scoreUpdates = [
+        { userId: authorId, delta: ENGAGEMENT_POINTS.COMMENT_GIVEN },
+      ];
 
       if (!isVirtualCommentId(String(parentId))) {
         const parentComment = await Comment.findById(parentId).lean();
@@ -160,6 +178,10 @@ export const createReplyForComment = async (
           parentComment.author &&
           parentComment.author.toString() !== authorId.toString()
         ) {
+          scoreUpdates.push({
+            userId: parentComment.author,
+            delta: ENGAGEMENT_POINTS.COMMENT_RECEIVED,
+          });
           await createNotification({
             user: parentComment.author,
             type: "reply",
@@ -173,6 +195,7 @@ export const createReplyForComment = async (
           });
         }
       }
+      void awardEngagementPoints(scoreUpdates);
     }
 
     return savedReply;

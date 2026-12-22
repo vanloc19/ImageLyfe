@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { X, Play } from "lucide-react";
 import {
-  fetchNotifications,
+  fetchNotificationsPage,
   markNotificationsAsRead,
 } from "@/services/NotificationService";
 import { followUserApi } from "@/services/UserService";
@@ -168,8 +168,13 @@ export default function Notification({
 }: { onClose?: () => void } = {}) {
   const [notifications, setNotifications] = useState<NotificationType[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
+  const loadingMoreRef = useRef(false);
+  const markedReadOnceRef = useRef(false);
   const [followingMap, setFollowingMap] = useState<Record<string, boolean>>({});
   const [followBusyMap, setFollowBusyMap] = useState<Record<string, boolean>>(
     {},
@@ -195,13 +200,25 @@ export default function Notification({
   };
 
   useEffect(() => {
+    const controller = new AbortController();
     let ignore = false;
     setLoading(true);
-    fetchNotifications()
-      .then((data: unknown) => {
-        if (!ignore && Array.isArray(data)) {
-          const list = data as NotificationType[];
-          setNotifications(list);
+    setError(null);
+    loadingMoreRef.current = false;
+
+    fetchNotificationsPage<NotificationType>({
+      limit: 20,
+      type: activeTab,
+      signal: controller.signal,
+    })
+      .then((page) => {
+        if (ignore) return;
+        const list = page.notifications;
+        setNotifications(list);
+        setHasMore(page.hasMore);
+        setNextCursor(page.nextCursor);
+        if (!markedReadOnceRef.current) {
+          markedReadOnceRef.current = true;
           if (list.some((n) => !n.isRead)) {
             notifyNotificationsRead();
             markNotificationsAsRead()
@@ -219,15 +236,49 @@ export default function Notification({
         }
       })
       .catch(() => {
-        if (!ignore) setError("Không thể tải thông báo");
+        if (!ignore && !controller.signal.aborted) {
+          setError("Không thể tải thông báo");
+        }
       })
       .finally(() => {
         if (!ignore) setLoading(false);
       });
     return () => {
       ignore = true;
+      controller.abort();
     };
-  }, []);
+  }, [activeTab]);
+
+  const loadMoreNotifications = useCallback(async () => {
+    if (loading || !hasMore || !nextCursor || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    try {
+      const page = await fetchNotificationsPage<NotificationType>({
+        limit: 20,
+        before: nextCursor,
+        type: activeTab,
+      });
+      setNotifications((prev) => {
+        const seen = new Set(prev.map((n) => n._id));
+        const merged = [...prev];
+        for (const item of page.notifications) {
+          if (!seen.has(item._id)) {
+            seen.add(item._id);
+            merged.push(item);
+          }
+        }
+        return merged;
+      });
+      setHasMore(page.hasMore);
+      setNextCursor(page.nextCursor);
+    } catch {
+      setHasMore(false);
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  }, [loading, hasMore, nextCursor, activeTab]);
 
   useEffect(() => {
     const handleNewNotification = (data: { notification: unknown }) => {
@@ -368,7 +419,15 @@ export default function Notification({
       )}
 
       {/* Body */}
-      <div className="flex-1 min-h-0 overflow-y-auto pb-6 [scrollbar-width:thin] [scrollbar-color:var(--ig-scroll-thumb)_transparent]">
+      <div
+        className="flex-1 min-h-0 overflow-y-auto pb-6 [scrollbar-width:thin] [scrollbar-color:var(--ig-scroll-thumb)_transparent]"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          if (el.scrollHeight - el.scrollTop - el.clientHeight < 160) {
+            void loadMoreNotifications();
+          }
+        }}
+      >
         {loading ? (
           <div className="px-5 pt-2">
             {showSkeleton ? <NotificationListSkeleton count={7} /> : null}
@@ -577,6 +636,11 @@ export default function Notification({
                 </div>
               </section>
             ))}
+            {loadingMore && (
+              <p className="text-xs text-[var(--ig-secondary-text)] text-center py-4">
+                Đang tải thêm thông báo...
+              </p>
+            )}
           </div>
         )}
       </div>
