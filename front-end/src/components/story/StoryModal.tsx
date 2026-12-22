@@ -48,6 +48,7 @@ interface StoryModalProps {
   onPrevAuthor?: () => void;
   onNextAuthor?: () => void;
   onSelectAuthor?: (authorId: string) => void;
+  isSwitchingAuthor?: boolean;
   externalAudioRef?: React.MutableRefObject<HTMLAudioElement | null>;
 }
 
@@ -75,6 +76,7 @@ const StoryModal: React.FC<
   onPrevAuthor,
   onNextAuthor,
   onSelectAuthor,
+  isSwitchingAuthor = false,
   externalAudioRef,
 }) => {
   const [isPlaying, setIsPlaying] = useState(true);
@@ -1237,6 +1239,17 @@ const StoryModal: React.FC<
   const uniqueViewerCount = new Set(rawViewers.map((v) => v._id)).size;
 
   if (!shouldShow || (waitForConfirm && !confirmed)) return null;
+
+  if (isSwitchingAuthor) {
+    return (
+      <div className="fixed inset-0 z-[1150] flex items-center justify-center bg-[#0c1014]/90 text-white">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-7 h-7 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+          <span className="text-sm text-white/80">Đang chuyển tin</span>
+        </div>
+      </div>
+    );
+  }
 
   if (!stories || stories.length === 0) {
     return (

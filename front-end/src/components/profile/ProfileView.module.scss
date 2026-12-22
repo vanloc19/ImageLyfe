@@ -103,16 +103,16 @@
   border-radius: 999px;
   background: var(--ig-secondary-background);
   color: var(--ig-primary-text);
-  font-size: 13px;
-  line-height: 16px;
+  font-size: 14px;
+  line-height: 18px;
   font-weight: 500;
   width: fit-content;
 }
 
 .mobileBioText {
   margin: 6px 0 0;
-  font-size: 13.5px;
-  line-height: 18px;
+  font-size: 14.5px;
+  line-height: 20px;
   color: var(--ig-primary-text);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -121,7 +121,8 @@
 .mobileWebsiteLink {
   display: inline-block;
   margin-top: 4px;
-  font-size: 13.5px;
+  font-size: 14.5px;
+  line-height: 20px;
   font-weight: 500;
   color: var(--ig-link-text);
   text-decoration: none;

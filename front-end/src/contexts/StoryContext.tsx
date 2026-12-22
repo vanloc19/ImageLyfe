@@ -122,6 +122,8 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
   const [modalAuthor, setModalAuthor] = useState<StoryAuthorType | null>(null);
   const [modalInitialIndex, setModalInitialIndex] = useState(0);
   const [modalStories, setModalStories] = useState<StoryModalItem[]>([]);
+  const [isSwitchingAuthor, setIsSwitchingAuthor] = useState(false);
+  const authorSwitchTokenRef = useRef(0);
   const [modalDurations, setModalDurations] = useState<number[]>([]);
   const [authorQueue, setAuthorQueue] = useState<StoryAuthorType[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -332,6 +334,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         Math.max(0, Math.min(startIndex, transformed.length - 1))
       );
       setShowModal(true);
+      setIsSwitchingAuthor(false);
       // Warm NEXT slide (not active slide 0) in the standby pool slot; active slide is claimed immediately by StoryPooledVideoHost
       const safeStart = Math.max(0, Math.min(startIndex, transformed.length - 1));
       const nextSlide = transformed[safeStart + 1];
@@ -471,6 +474,8 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
   const handleCloseModal = useCallback(() => {
     pauseAllStoryVideos();
     silenceSharedAudio();
+    authorSwitchTokenRef.current += 1;
+    setIsSwitchingAuthor(false);
     activeAuthorIdRef.current = null;
     pendingSelectAuthorRef.current = null;
     setShowModal(false);
@@ -517,6 +522,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
   const handleSelectAuthor = useCallback(
     async (targetAuthorId: string) => {
       if (!targetAuthorId || targetAuthorId === modalAuthor?._id) return;
+      const token = ++authorSwitchTokenRef.current;
       primeSharedAudioOnGesture();
       pauseAllStoryVideos();
       primeStoryVideoOnGesture();
@@ -524,11 +530,15 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
       const candidate = authorQueue.find((a) => a._id === targetAuthorId);
       if (!candidate) return;
       pendingSelectAuthorRef.current = targetAuthorId;
+      setIsSwitchingAuthor(true);
       const transformed = await loadAuthorStories(candidate);
+      if (token !== authorSwitchTokenRef.current) return;
       if (pendingSelectAuthorRef.current !== targetAuthorId) return;
       pendingSelectAuthorRef.current = null;
       if (transformed.length > 0) {
         applyAuthorStories(candidate, transformed, 0, authorQueue);
+      } else {
+        setIsSwitchingAuthor(false);
       }
     },
     [
@@ -555,6 +565,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
       handleCloseModal();
       return;
     }
+    const token = ++authorSwitchTokenRef.current;
     const idx = authorQueue.findIndex((a) => a._id === modalAuthor._id);
     for (let nextIdx = idx + 1; nextIdx < authorQueue.length; nextIdx++) {
       const candidate = authorQueue[nextIdx];
@@ -565,12 +576,16 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         return;
       }
       pauseAllStoryVideos();
+      setIsSwitchingAuthor(true);
       const transformed = await loadAuthorStories(candidate);
+      if (token !== authorSwitchTokenRef.current) return;
       if (transformed.length > 0) {
         applyAuthorStories(candidate, transformed, 0, authorQueue);
         return;
       }
+      setIsSwitchingAuthor(false);
     }
+    if (token !== authorSwitchTokenRef.current) return;
     pauseAllStoryVideos();
     handleCloseModal();
   }, [modalAuthor, authorQueue, loadAuthorStories, applyAuthorStories, handleCloseModal, silenceSharedAudio]);
@@ -578,6 +593,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
   const handlePrevAuthor = useCallback(async () => {
     silenceSharedAudio();
     if (!modalAuthor || authorQueue.length === 0) return;
+    const token = ++authorSwitchTokenRef.current;
     const idx = authorQueue.findIndex((a) => a._id === modalAuthor._id);
     for (let prevIdx = idx - 1; prevIdx >= 0; prevIdx--) {
       const candidate = authorQueue[prevIdx];
@@ -588,7 +604,9 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         return;
       }
       pauseAllStoryVideos();
+      setIsSwitchingAuthor(true);
       const transformed = await loadAuthorStories(candidate);
+      if (token !== authorSwitchTokenRef.current) return;
       if (transformed.length > 0) {
         applyAuthorStories(
           candidate,
@@ -598,6 +616,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         );
         return;
       }
+      setIsSwitchingAuthor(false);
     }
   }, [modalAuthor, authorQueue, loadAuthorStories, applyAuthorStories, silenceSharedAudio]);
 
@@ -636,6 +655,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
           onPrevAuthor={handlePrevAuthor}
           onNextAuthor={handleNextAuthor}
           onSelectAuthor={handleSelectAuthor}
+          isSwitchingAuthor={isSwitchingAuthor}
           externalAudioRef={sharedAudioRef}
         />
       )}

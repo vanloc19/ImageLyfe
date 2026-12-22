@@ -461,12 +461,15 @@ const StoryUi: React.FC<StoryUiProps> = ({
     const absDy = Math.abs(e.clientY - start.y);
     const pressMs = Date.now() - start.time;
 
-    // Quick tap navigates smoothly like Instagram Stories (left 28% = prev, right 72% = next)
+    // Quick tap navigates like Instagram Stories: left half = previous,
+    // right half = next. When a direction is unavailable fall through to the
+    // modal's end-of-author handling instead of swallowing the tap.
     if (absDx < 12 && absDy < 12 && pressMs < 260) {
       primeStoryVideoOnGesture();
       const relX = (e.clientX - start.cardLeft) / Math.max(1, start.cardWidth);
-      if (relX < 0.28) {
+      if (relX < 0.5) {
         if (hasPrev) prevStory();
+        else nextStory();
       } else {
         nextStory();
       }
@@ -1263,7 +1266,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
 
                 {stories.map((s, idx) => {
                   const fitClassForThisSlide =
-                    storyFitStyles[s._id] || "object-cover";
+                    storyFitStyles[s._id] || (isMobile ? "object-contain" : "object-cover");
                   const slideBackgroundColor = getSlideBackground(
                     s._id,
                     s.mediaType

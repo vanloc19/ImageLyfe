@@ -52,10 +52,8 @@ export function getStoryMediaFit(
   height: number,
   isMobileViewport: boolean,
 ): "object-contain" | "object-cover" {
+  if (isMobileViewport) return "object-contain";
   if (!width || !height) return "object-cover";
   const ratio = width / height;
-  if (isMobileViewport) {
-    return ratio < 1 ? "object-cover" : "object-contain";
-  }
   return ratio > 0.85 ? "object-contain" : "object-cover";
 }

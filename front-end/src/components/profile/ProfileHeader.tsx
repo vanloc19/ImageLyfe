@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import dynamic from "next/dynamic";
 import styles from "./ProfileHeader.module.scss";
 import { User } from "@/types/User";
 import {
@@ -15,12 +17,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import IsProfile from "./ProfileOwnerOnly";
 
+const AccountSwitcherModal = dynamic(
+  () => import("@/components/auth/AccountSwitcherModal"),
+  { ssr: false }
+);
+
 export default function HeaderProfile({
   user,
 }: {
   user: User;
 }) {
   const router = useRouter();
+  const [isSwitcherOpen, setIsSwitcherOpen] = useState(false);
 
   const handleShareProfile = async () => {
     if (typeof window === "undefined") return;
@@ -104,14 +112,23 @@ export default function HeaderProfile({
             </button>
           </div>
 
-          <div className={styles.usernameContainer}>
-            {user.isPrivate && (
-              <Lock size={14} className={styles.lockIcon} aria-hidden="true" />
-            )}
-            <h2 className={styles.username}>{user.username}</h2>
-            {verifiedBadge}
-            <ChevronDown size={16} className={styles.chevronIcon} aria-hidden="true" />
-          </div>
+          <button
+            type="button"
+            className={styles.ownerUsernameButton}
+            onClick={() => setIsSwitcherOpen(true)}
+            aria-label={`Chuyển tài khoản, đang sử dụng ${user.username}`}
+            aria-haspopup="dialog"
+            aria-expanded={isSwitcherOpen}
+          >
+            <div className={styles.usernameContainer}>
+              {user.isPrivate && (
+                <Lock size={14} className={styles.lockIcon} aria-hidden="true" />
+              )}
+              <h2 className={styles.username}>{user.username}</h2>
+              {verifiedBadge}
+              <ChevronDown size={16} className={styles.chevronIcon} aria-hidden="true" />
+            </div>
+          </button>
 
           <div className={styles.actions}>
             <Link
@@ -131,6 +148,10 @@ export default function HeaderProfile({
           </div>
         </div>
       </IsProfile>
+      <AccountSwitcherModal
+        open={isSwitcherOpen}
+        onClose={() => setIsSwitcherOpen(false)}
+      />
     </div>
   );
 }
