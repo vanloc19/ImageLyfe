@@ -78,7 +78,9 @@ export default function ReelsView({
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [isMobile, setIsMobile] = useState(false);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth <= 768 : false,
+  );
   const [mobileNavHidden, setMobileNavHidden] = useState(false);
 
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
@@ -331,9 +333,14 @@ export default function ReelsView({
     const active = reels[activeIndex];
     if (!active?._id || typeof window === "undefined") return;
     const targetPath = `/reels/${active._id}`;
-    if (window.location.pathname !== targetPath) {
-      window.history.replaceState(window.history.state, "", targetPath);
-    }
+    if (window.location.pathname === targetPath) return;
+    // Defer replaceState slightly on mobile so WebKit scroll-snap momentum is never interrupted
+    const timer = window.setTimeout(() => {
+      if (window.location.pathname !== targetPath) {
+        window.history.replaceState(window.history.state, "", targetPath);
+      }
+    }, 200);
+    return () => window.clearTimeout(timer);
   }, [activeIndex, reels]);
 
   // Keep in-memory viewport snapshot synced so Back from profile restores exact reel & feed order
@@ -1027,6 +1034,9 @@ export default function ReelsView({
         {reels.map((reel, idx) => {
           const authorId = reel.author?._id || "";
           const isOwnPost = Boolean(user?._id && authorId === user._id);
+          // On mobile/iOS, window heavy ReelSlideCard mounts to [activeIndex - 1 .. activeIndex + 2]
+          // so WebKit never holds 14-42 off-screen <video>/layer trees that cause swipe jank.
+          const shouldMountCard = !isMobile || Math.abs(idx - activeIndex) <= 2;
           return (
             <div
               key={reel._id}
@@ -1036,27 +1046,31 @@ export default function ReelsView({
               data-reel-index={idx}
               className={styles.reelSlide}
             >
-              <ReelSlideCard
-                reel={reel}
-                isActive={idx === activeIndex}
-                // Next Reel is pre-warmed directly in the standby iosVideoPool slot (0ms handoff, no duplicate download)
-                preloadVideo={idx === activeIndex}
-                pausedByOverlay={mobileCommentOpen}
-                isMobile={isMobile}
-                isOwnPost={isOwnPost}
-                isSaved={savedIds.has(reel._id)}
-                isReposted={repostedIds.has(reel._id)}
-                isFollowing={Boolean(followingMap[authorId])}
-                followPending={Boolean(followPendingMap[authorId])}
-                onLike={handleLike}
-                onOpenComments={handleOpenComments}
-                onRepost={handleRepost}
-                onShare={handleShare}
-                onSave={handleSave}
-                onOpenMore={setMoreReel}
-                onFollow={handleFollow}
-                onAuthorClick={handleReelAuthorClick}
-              />
+              {shouldMountCard ? (
+                <ReelSlideCard
+                  reel={reel}
+                  isActive={idx === activeIndex}
+                  // Next Reel is pre-warmed directly in the standby iosVideoPool slot (0ms handoff, no duplicate download)
+                  preloadVideo={idx === activeIndex}
+                  pausedByOverlay={mobileCommentOpen}
+                  isMobile={isMobile}
+                  isOwnPost={isOwnPost}
+                  isSaved={savedIds.has(reel._id)}
+                  isReposted={repostedIds.has(reel._id)}
+                  isFollowing={Boolean(followingMap[authorId])}
+                  followPending={Boolean(followPendingMap[authorId])}
+                  onLike={handleLike}
+                  onOpenComments={handleOpenComments}
+                  onRepost={handleRepost}
+                  onShare={handleShare}
+                  onSave={handleSave}
+                  onOpenMore={setMoreReel}
+                  onFollow={handleFollow}
+                  onAuthorClick={handleReelAuthorClick}
+                />
+              ) : (
+                <div className={styles.reelStage} aria-hidden="true" />
+              )}
             </div>
           );
         })}

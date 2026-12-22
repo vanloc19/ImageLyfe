@@ -62,15 +62,74 @@ export function optimizeVoiceSdp(sdp: string): string {
       withInserted.push(line);
       const rtpmapMatch = /^a=rtpmap:(\d+)\s+opus\/\d+/i.exec(line);
       if (rtpmapMatch && !seenFmtp.has(rtpmapMatch[1])) {
-        withInserted.push(
-          `a=fmtp:${rtpmapMatch[1]} ${mergeOpusFmtp("")}`
-        );
+        withInserted.push(`a=fmtp:${rtpmapMatch[1]} ${mergeOpusFmtp("")}`);
       }
     }
     return withInserted.join(eol);
   }
 
   return updated.join(eol);
+}
+
+export type HowlingPeak = {
+  freq: number;
+  peakDb: number;
+  prominenceDb: number;
+};
+
+/**
+ * Detect narrowband acoustic feedback / howling tones in an FFT magnitude spectrum (dBFS).
+ * Compares each bin in 700–5800 Hz against neighboring sidebands (bins ±3..±10 away) so
+ * broadband speech harmonics are preserved while sharp sinusoidal ringing spikes are caught.
+ */
+export function detectHowlingPeak(
+  freqBinsDb: Float32Array,
+  sampleRate: number,
+  fftSize: number,
+  minPeakDb = -42,
+  minProminenceDb = 13.5
+): HowlingPeak | null {
+  if (!freqBinsDb.length || sampleRate <= 0 || fftSize <= 0) return null;
+  const binHz = sampleRate / fftSize;
+  const minBin = Math.max(4, Math.floor(700 / binHz));
+  const maxBin = Math.min(freqBinsDb.length - 5, Math.ceil(5800 / binHz));
+  if (minBin >= maxBin) return null;
+
+  let bestPeak: HowlingPeak | null = null;
+  for (let i = minBin; i <= maxBin; i += 1) {
+    const val = freqBinsDb[i];
+    if (!Number.isFinite(val) || val < minPeakDb) continue;
+    // Must be a strict local peak among immediate neighbors
+    if (val < freqBinsDb[i - 1] || val < freqBinsDb[i + 1]) continue;
+
+    let neighborSum = 0;
+    let neighborCount = 0;
+    for (let offset = 3; offset <= 10; offset += 1) {
+      const leftIdx = i - offset;
+      const rightIdx = i + offset;
+      if (leftIdx >= 1 && Number.isFinite(freqBinsDb[leftIdx])) {
+        neighborSum += Math.max(-100, freqBinsDb[leftIdx]);
+        neighborCount += 1;
+      }
+      if (rightIdx < freqBinsDb.length && Number.isFinite(freqBinsDb[rightIdx])) {
+        neighborSum += Math.max(-100, freqBinsDb[rightIdx]);
+        neighborCount += 1;
+      }
+    }
+    if (neighborCount < 4) continue;
+    const localFloor = neighborSum / neighborCount;
+    const prominence = val - localFloor;
+    if (prominence >= minProminenceDb) {
+      if (!bestPeak || prominence > bestPeak.prominenceDb) {
+        bestPeak = {
+          freq: Math.round(i * binHz),
+          peakDb: val,
+          prominenceDb: prominence,
+        };
+      }
+    }
+  }
+  return bestPeak;
 }
 
 function createAudioContextCompat(): AudioContext | null {
@@ -98,10 +157,11 @@ export type OutboundVoiceProcessor = {
 };
 
 /**
- * Condition local microphone audio for clean, loud, noise-free speech:
- * - Preserves browser AEC3 by capturing with echoCancellation/noiseSuppression first.
- * - Cascades 24 dB/oct 95 Hz high-pass + 50 Hz mains hum notch + 300 Hz mud cut + 2.8 kHz presence + 7.2 kHz low-pass.
- * - Runs smart voice-band VAD noise gate + speech-only auto-leveler in AudioWorklet (silences hiss/fan/clicks, boosts quiet voice).
+ * Condition local microphone audio for clean, feedback-free speech:
+ * - Preserves browser AEC3 + NS + AGC on the captured track.
+ * - Cascades 24 dB/oct 95 Hz high-pass + 50 Hz mains hum notch + 300 Hz mud cut + 5.8 kHz low-pass + mild +1 dB presence.
+ * - Runs 2 dynamic FFT-driven anti-howling notch filters (Q=14) + fast anti-howl ducking to kill acoustic ringing instantly.
+ * - Runs smart voice-band VAD + tonal-howl guard + capped auto-leveler in AudioWorklet.
  * - Only replaces the transmitted track once AudioContext is running (never silences on autoplay suspend).
  */
 export function createOutboundVoiceProcessor(
@@ -115,6 +175,7 @@ export function createOutboundVoiceProcessor(
   let activating = false;
   let ctx: AudioContext | null = null;
   let processedTrack: MediaStreamTrack | null = null;
+  let howlTimer: number | null = null;
   const nodes: AudioNode[] = [];
 
   rawTrack.enabled = !muted;
@@ -127,6 +188,10 @@ export function createOutboundVoiceProcessor(
   };
 
   const cleanupGraph = () => {
+    if (howlTimer !== null) {
+      window.clearInterval(howlTimer);
+      howlTimer = null;
+    }
     for (const node of nodes.splice(0)) {
       try {
         node.disconnect();
@@ -166,12 +231,12 @@ export function createOutboundVoiceProcessor(
       }
       if (disposed || (ctx.state as string) !== "running") return;
 
-      // Prevent browser AGC from pumping room noise/echo while our speech-only leveler is active.
+      // Keep browser AEC3 + NS + AGC intact so hardware echo cancellation never resets.
       try {
         await rawTrack.applyConstraints({
           echoCancellation: true,
           noiseSuppression: true,
-          autoGainControl: false,
+          autoGainControl: true,
           channelCount: 1,
         });
       } catch {
@@ -206,18 +271,37 @@ export function createOutboundVoiceProcessor(
       mudCut.Q.value = 1.0;
       mudCut.gain.value = -2.5;
 
-      // 7.2 kHz low-pass removes harsh mic hiss and high-frequency static/feedback.
+      // 5.8 kHz low-pass removes harsh mic hiss and upper feedback frequencies while keeping voice crisp.
       const lowpass = ctx.createBiquadFilter();
       lowpass.type = "lowpass";
-      lowpass.frequency.value = 7200;
+      lowpass.frequency.value = 5800;
       lowpass.Q.value = 0.707;
 
-      // 2.8 kHz vocal presence lift brings speech clear and forward.
+      // Mild +1 dB presence lift (kept gentle to avoid exciting 2-4 kHz speaker-mic resonance).
       const presence = ctx.createBiquadFilter();
       presence.type = "peaking";
-      presence.frequency.value = 2800;
+      presence.frequency.value = 2600;
       presence.Q.value = 0.9;
-      presence.gain.value = 3.0;
+      presence.gain.value = 1.0;
+
+      // Two dynamic anti-howling notch filters, parked harmlessly at 20 kHz until feedback is detected.
+      const howlNotch1 = ctx.createBiquadFilter();
+      howlNotch1.type = "notch";
+      howlNotch1.frequency.value = 20000;
+      howlNotch1.Q.value = 14;
+
+      const howlNotch2 = ctx.createBiquadFilter();
+      howlNotch2.type = "notch";
+      howlNotch2.frequency.value = 20000;
+      howlNotch2.Q.value = 14;
+
+      const antiHowlGain = ctx.createGain();
+      antiHowlGain.gain.value = 1.0;
+
+      // Read-only FFT analyser inspecting mic signal before dynamic notches so we catch ringing immediately.
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      analyser.smoothingTimeConstant = 0.2;
 
       let gateNode: AudioWorkletNode | null = null;
       if (ctx.audioWorklet) {
@@ -239,20 +323,20 @@ export function createOutboundVoiceProcessor(
         return;
       }
 
-      // Speech leveler: keeps loud/soft phrases balanced cleanly after smart VAD gating.
+      // Speech leveler: smooths loud/soft phrases cleanly without pumping background noise.
       const compressor = ctx.createDynamicsCompressor();
-      compressor.threshold.value = -22;
+      compressor.threshold.value = -24;
       compressor.knee.value = 10;
-      compressor.ratio.value = 3.2;
-      compressor.attack.value = 0.006;
+      compressor.ratio.value = 3.4;
+      compressor.attack.value = 0.005;
       compressor.release.value = 0.16;
 
       const makeup = ctx.createGain();
-      makeup.gain.value = 1.28;
+      makeup.gain.value = 1.06;
 
-      // Brickwall ceiling limiter: prevents clipping and acoustic howling spikes at -2.5 dBFS.
+      // Brickwall ceiling limiter at -4 dBFS prevents harsh clipping or ear-piercing spikes.
       const limiter = ctx.createDynamicsCompressor();
-      limiter.threshold.value = -2.5;
+      limiter.threshold.value = -4.0;
       limiter.knee.value = 0;
       limiter.ratio.value = 20;
       limiter.attack.value = 0.001;
@@ -261,7 +345,19 @@ export function createOutboundVoiceProcessor(
       const destination = ctx.createMediaStreamDestination();
       destination.channelCount = 1;
 
-      nodes.push(source, highpass1, highpass2, humNotch, mudCut, lowpass, presence);
+      nodes.push(
+        source,
+        highpass1,
+        highpass2,
+        humNotch,
+        mudCut,
+        lowpass,
+        presence,
+        analyser,
+        howlNotch1,
+        howlNotch2,
+        antiHowlGain
+      );
       if (gateNode) nodes.push(gateNode);
       nodes.push(compressor, makeup, limiter, destination);
 
@@ -271,15 +367,88 @@ export function createOutboundVoiceProcessor(
       humNotch.connect(mudCut);
       mudCut.connect(lowpass);
       lowpass.connect(presence);
+      presence.connect(analyser);
+      presence.connect(howlNotch1);
+      howlNotch1.connect(howlNotch2);
+      howlNotch2.connect(antiHowlGain);
       if (gateNode) {
-        presence.connect(gateNode);
+        antiHowlGain.connect(gateNode);
         gateNode.connect(compressor);
       } else {
-        presence.connect(compressor);
+        antiHowlGain.connect(compressor);
       }
       compressor.connect(makeup);
       makeup.connect(limiter);
       limiter.connect(destination);
+
+      // Real-time anti-howling tracker: locks notch filters onto feedback frequencies & ducks gain fast.
+      const freqBins = new Float32Array(analyser.frequencyBinCount);
+      const notchSlots = [
+        { node: howlNotch1, freq: 0, expiresAt: 0 },
+        { node: howlNotch2, freq: 0, expiresAt: 0 },
+      ];
+      let nextSlot = 0;
+      let lastCandidateFreq = 0;
+      let candidateStreak = 0;
+      let howlHoldUntil = 0;
+      let notifiedHowling = false;
+
+      const activeCtx = ctx;
+      howlTimer = window.setInterval(() => {
+        if (disposed || activeCtx.state !== "running" || muted) return;
+        analyser.getFloatFrequencyData(freqBins);
+        const now = Date.now();
+        const peak = detectHowlingPeak(freqBins, activeCtx.sampleRate, analyser.fftSize);
+
+        if (peak) {
+          if (Math.abs(peak.freq - lastCandidateFreq) <= 140) {
+            candidateStreak += 1;
+          } else {
+            lastCandidateFreq = peak.freq;
+            candidateStreak = 1;
+          }
+          if (candidateStreak >= 2) {
+            howlHoldUntil = now + 260;
+            // Reuse an existing nearby notch slot or allocate the oldest one
+            const existing = notchSlots.find(
+              (s) => s.freq > 0 && Math.abs(s.freq - peak.freq) <= 120
+            );
+            const target = existing || notchSlots[nextSlot % notchSlots.length];
+            if (!existing) nextSlot += 1;
+            target.freq = peak.freq;
+            target.expiresAt = now + 4500;
+            target.node.frequency.setTargetAtTime(peak.freq, activeCtx.currentTime, 0.01);
+          }
+        } else {
+          candidateStreak = 0;
+          lastCandidateFreq = 0;
+        }
+
+        // Park expired notch slots out of audible range once howling has been gone for 4.5s
+        for (const slot of notchSlots) {
+          if (slot.freq > 0 && now > slot.expiresAt) {
+            slot.freq = 0;
+            slot.node.frequency.setTargetAtTime(20000, activeCtx.currentTime, 0.08);
+          }
+        }
+
+        const howlingActive = now < howlHoldUntil;
+        const targetGain = howlingActive ? 0.14 : 1.0;
+        antiHowlGain.gain.setTargetAtTime(
+          targetGain,
+          activeCtx.currentTime,
+          howlingActive ? 0.008 : 0.12
+        );
+
+        if (gateNode && howlingActive !== notifiedHowling) {
+          notifiedHowling = howlingActive;
+          try {
+            gateNode.port.postMessage({ type: "howling", active: howlingActive });
+          } catch {
+            // Ignore port errors during teardown.
+          }
+        }
+      }, 25);
 
       const nextTrack = destination.stream.getAudioTracks()[0];
       if (!nextTrack) {
@@ -353,19 +522,21 @@ function releaseRemoteMonitorContext() {
 }
 
 /**
- * Read-only remote audio loudness & anti-howl monitor.
+ * Read-only remote audio loudness & spectral anti-howl monitor.
  * Keeps playback on the native <audio>/<video> element (preserving browser AEC3 reference)
- * while ducking volume smoothly whenever sustained feedback/clipping spikes occur.
+ * while ducking volume rapidly whenever narrowband acoustic howling or clipping spikes occur.
  */
 export function attachRemoteAudioGuard(
   mediaEl: HTMLMediaElement,
   stream: MediaStream,
-  baseVolume = 0.9
+  baseVolume = 0.85
 ): () => void {
   let disposed = false;
   let acquiredCtx = false;
   let currentVolume = baseVolume;
   let overloadStreak = 0;
+  let howlStreak = 0;
+  let howlHoldUntil = 0;
   let ctx: AudioContext | null = null;
   let source: MediaStreamAudioSourceNode | null = null;
   let analyser: AnalyserNode | null = null;
@@ -382,8 +553,8 @@ export function attachRemoteAudioGuard(
     try {
       source = ctx.createMediaStreamSource(stream);
       analyser = ctx.createAnalyser();
-      analyser.fftSize = 512;
-      analyser.smoothingTimeConstant = 0.25;
+      analyser.fftSize = 1024;
+      analyser.smoothingTimeConstant = 0.2;
       // Read-only tap: NEVER connect to ctx.destination to avoid double audio or breaking AEC3.
       source.connect(analyser);
     } catch {
@@ -394,6 +565,7 @@ export function attachRemoteAudioGuard(
     }
 
     const timeData = new Float32Array(analyser.fftSize);
+    const freqData = new Float32Array(analyser.frequencyBinCount);
 
     timer = window.setInterval(() => {
       if (disposed || !ctx || !analyser) return;
@@ -422,20 +594,39 @@ export function attachRemoteAudioGuard(
       }
       const rms = Math.sqrt(sumSq / timeData.length);
 
-      const isSustainedLoud = rms > 0.36 || peak > 0.94;
+      let tonalHowl = false;
+      if (typeof analyser.getFloatFrequencyData === "function") {
+        analyser.getFloatFrequencyData(freqData);
+        const howlPeak = detectHowlingPeak(freqData, ctx.sampleRate, analyser.fftSize, -38, 13.5);
+        if (howlPeak) {
+          howlStreak += 1;
+          if (howlStreak >= 2) {
+            tonalHowl = true;
+            howlHoldUntil = Date.now() + 240;
+          }
+        } else {
+          howlStreak = 0;
+        }
+      }
+
+      const isSustainedLoud = rms > 0.30 || peak > 0.90;
       if (isSustainedLoud) overloadStreak += 1;
       else overloadStreak = 0;
 
+      const now = Date.now();
       let targetVolume = baseVolume;
-      if (peak > 0.985 || overloadStreak >= 2) {
-        const duckRatio = Math.min(1, 0.26 / Math.max(rms, 0.26));
-        targetVolume = Math.max(0.22, Math.min(baseVolume, baseVolume * duckRatio));
+      if (tonalHowl || now < howlHoldUntil) {
+        // Cut speaker output immediately to break speaker->mic acoustic feedback loop
+        targetVolume = 0.08;
+      } else if (peak > 0.96 || overloadStreak >= 2) {
+        const duckRatio = Math.min(1, 0.22 / Math.max(rms, 0.22));
+        targetVolume = Math.max(0.16, Math.min(baseVolume, baseVolume * duckRatio));
       }
 
-      const rate = targetVolume < currentVolume ? 0.55 : 0.14;
+      const rate = targetVolume < currentVolume ? 0.72 : 0.14;
       currentVolume += (targetVolume - currentVolume) * rate;
-      mediaEl.volume = Math.max(0.15, Math.min(1, Number(currentVolume.toFixed(3))));
-    }, 35);
+      mediaEl.volume = Math.max(0.06, Math.min(1, Number(currentVolume.toFixed(3))));
+    }, 25);
   };
 
   startMonitor();

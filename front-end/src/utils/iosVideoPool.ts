@@ -1,14 +1,20 @@
 // Persistent 2-slot ping-pong <video> pools for iOS Safari / WebKit unmuted autoplay continuity
 // and 0ms next-slide handoff across Reels, Home feed, and Stories.
-// WebKit attaches media-unmute permission per HTMLMediaElement instance: once both slots are
-// primed inside a user gesture, the active slot plays slide N while the standby slot pre-buffers
-// slide N+1 in CoreMedia (inside an in-viewport 2x2 opacity:0.001 host — never display:none or visibility:hidden).
-// Swapping to the pre-warmed slot on slide N+1 starts instantly with full audio on iOS.
+//
+// Why this matters on iOS WebKit/CoreMedia:
+// 1. CoreMedia does NOT share HTTP cache with fetch() Range prefetches — only a real <video> element
+//    can pre-buffer and pre-decode the next slide's H.264 stream.
+// 2. Setting preload="auto" + load() alone on iOS often stops at HAVE_METADATA (readyState=1) until
+//    play() is invoked. Performing a 1-frame muted pre-decode pulse (play -> pause at loadeddata/playing)
+//    forces AVFoundation to spin up the hardware H.264 decoder and buffer 2-4s of the next slide so
+//    swapping to slide N+1 starts in ~16ms with zero stutter.
+// 3. Never deadlock standby warming on unlock state: always pre-buffer & pre-decode the standby slot
+//    immediately, and unlock both slots during tap gestures whenever safe.
 
 const SILENT_WAV_DATA_URI =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
-const MOBILE_STANDBY_WARM_FALLBACK_MS = 450;
+const MOBILE_STANDBY_WARM_FALLBACK_MS = 260;
 
 type PoolOwner = {
   id: string;
@@ -19,6 +25,7 @@ interface TwoSlotPoolState {
   slots: [HTMLVideoElement | null, HTMLVideoElement | null];
   unlocked: [boolean, boolean];
   priming: [boolean, boolean];
+  predecodeCleanups: [(() => void) | null, (() => void) | null];
   silentWavUnsupported: boolean;
   activeIdx: 0 | 1;
   owner: PoolOwner | null;
@@ -32,6 +39,7 @@ const feedPool: TwoSlotPoolState = {
   slots: [null, null],
   unlocked: [false, false],
   priming: [false, false],
+  predecodeCleanups: [null, null],
   silentWavUnsupported: false,
   activeIdx: 0,
   owner: null,
@@ -45,6 +53,7 @@ const storyPool: TwoSlotPoolState = {
   slots: [null, null],
   unlocked: [false, false],
   priming: [false, false],
+  predecodeCleanups: [null, null],
   silentWavUnsupported: false,
   activeIdx: 0,
   owner: null,
@@ -147,6 +156,14 @@ function getStandbyIdx(activeIdx: 0 | 1): 0 | 1 {
   return activeIdx === 0 ? 1 : 0;
 }
 
+function clearSlotPredecode(pool: TwoSlotPoolState, idx: 0 | 1): void {
+  const cleanup = pool.predecodeCleanups[idx];
+  if (cleanup) {
+    pool.predecodeCleanups[idx] = null;
+    cleanup();
+  }
+}
+
 function clearPendingWarmDefer(pool: TwoSlotPoolState): void {
   if (pool.warmDeferCleanup) {
     pool.warmDeferCleanup();
@@ -181,12 +198,10 @@ function primeSlotWithSilentWav(
   const video = ensurePoolSlot(pool, idx);
   if (!video) return;
 
-  // Do not interrupt a standby slot that is actively preloading the currently requested next URL
-  const isPreloadingRequestedNext =
-    Boolean(pool.pendingWarmUrl) &&
-    video.dataset.poolSrc === pool.pendingWarmUrl &&
-    video.dataset.poolIdle !== "1";
-  if (isPreloadingRequestedNext) return;
+  // Do not interrupt a standby slot that is already preloading/pre-decoded with a real upcoming URL
+  if (video.dataset.poolSrc && video.dataset.poolIdle !== "1") {
+    return;
+  }
 
   pool.priming[idx] = true;
   try {
@@ -210,7 +225,6 @@ function primeSlotWithSilentWav(
             // Ignore seek before ready
           }
         }
-        // Immediately warm any queued next-slide URL now that this standby slot is unlocked
         flushPendingWarm(pool);
       }).catch((err: unknown) => {
         pool.priming[idx] = false;
@@ -222,7 +236,6 @@ function primeSlotWithSilentWav(
           pool.silentWavUnsupported = true;
           flushPendingWarm(pool);
         }
-        // Non-activating gesture (e.g., scroll-only touch); stays armed for next tap
       });
     } else {
       pool.priming[idx] = false;
@@ -259,6 +272,107 @@ function unlockWebAudioContext(): void {
   }
 }
 
+/**
+ * Trigger a silent 1-frame pre-decode pulse on a parked iOS standby <video> so AVFoundation
+ * initializes the hardware H.264 decoder and buffers the opening frames BEFORE the user swipes.
+ * Never seeks back to 0 afterward (seeking flushes the iOS decode pipeline and adds 150-250ms).
+ */
+function kickStandbyPredecode(
+  pool: TwoSlotPoolState,
+  standbyIdx: 0 | 1,
+  video: HTMLVideoElement,
+  expectedSrc: string
+): void {
+  clearSlotPredecode(pool, standbyIdx);
+  if (!isIOSWebKit()) return;
+
+  let done = false;
+  let pulseStarted = false;
+
+  const isStillStandby = () =>
+    !done &&
+    pool.activeIdx !== standbyIdx &&
+    !video.dataset.poolOwner &&
+    video.dataset.poolSrc === expectedSrc &&
+    video.dataset.poolIdle !== "1";
+
+  const stopAndFinish = () => {
+    if (done) return;
+    done = true;
+    cleanup();
+    if (pool.activeIdx !== standbyIdx && !video.dataset.poolOwner) {
+      try {
+        video.pause();
+        video.muted = true;
+      } catch {
+        // Ignore standby pause errors
+      }
+    }
+  };
+
+  const triggerPulse = () => {
+    if (!isStillStandby() || pulseStarted) return;
+    if (video.readyState >= 3 && video.videoWidth > 0) {
+      stopAndFinish();
+      return;
+    }
+    pulseStarted = true;
+    try {
+      video.muted = true;
+      const p = video.play();
+      if (p && typeof p.then === "function") {
+        p.then(() => {
+          if (!isStillStandby()) return;
+          // Pause immediately on first decoded frame (keeping decode pipeline warm without seeking)
+          if (video.readyState >= 2 && video.videoWidth > 0) {
+            stopAndFinish();
+          }
+        }).catch(() => {
+          stopAndFinish();
+        });
+      }
+    } catch {
+      stopAndFinish();
+    }
+  };
+
+  const onFrameDecoded = () => {
+    if (!isStillStandby()) {
+      done = true;
+      cleanup();
+      return;
+    }
+    if (video.readyState >= 2 && video.videoWidth > 0) {
+      stopAndFinish();
+    }
+  };
+
+  const safetyTimer = window.setTimeout(stopAndFinish, 1400);
+
+  const cleanup = () => {
+    window.clearTimeout(safetyTimer);
+    video.removeEventListener("loadedmetadata", triggerPulse);
+    video.removeEventListener("loadeddata", onFrameDecoded);
+    video.removeEventListener("playing", onFrameDecoded);
+    video.removeEventListener("canplay", onFrameDecoded);
+    video.removeEventListener("error", stopAndFinish);
+    if (pool.predecodeCleanups[standbyIdx] === cleanup) {
+      pool.predecodeCleanups[standbyIdx] = null;
+    }
+  };
+
+  pool.predecodeCleanups[standbyIdx] = cleanup;
+  video.addEventListener("loadedmetadata", triggerPulse);
+  video.addEventListener("loadeddata", onFrameDecoded);
+  video.addEventListener("playing", onFrameDecoded);
+  video.addEventListener("canplay", onFrameDecoded);
+  video.addEventListener("error", stopAndFinish);
+
+  if (video.readyState >= 1) {
+    triggerPulse();
+  }
+}
+
 function executeStandbyWarm(pool: TwoSlotPoolState, expectedSrc: string): void {
   const activeVideo = pool.slots[pool.activeIdx];
   if (activeVideo && activeVideo.dataset.poolSrc === expectedSrc) {
@@ -267,19 +381,6 @@ function executeStandbyWarm(pool: TwoSlotPoolState, expectedSrc: string): void {
   }
 
   const standbyIdx = getStandbyIdx(pool.activeIdx);
-  // Only defer standby loading while waiting for silent-WAV unlock when active IS already unlocked
-  // (so we don't lose unmuted handoff); when active isn't unlocked either (e.g., swipe-only Reels
-  // before first tap), warm muted immediately so transitions are instant!
-  if (
-    isIOSWebKit() &&
-    !pool.unlocked[standbyIdx] &&
-    pool.unlocked[pool.activeIdx] &&
-    !pool.silentWavUnsupported
-  ) {
-    pool.pendingWarmUrl = expectedSrc;
-    return;
-  }
-
   const standbyVideo = ensurePoolSlot(pool, standbyIdx);
   if (!standbyVideo) return;
   if (
@@ -287,9 +388,13 @@ function executeStandbyWarm(pool: TwoSlotPoolState, expectedSrc: string): void {
     standbyVideo.dataset.poolIdle !== "1"
   ) {
     if (pool.pendingWarmUrl === expectedSrc) pool.pendingWarmUrl = null;
+    if (standbyVideo.readyState < 2) {
+      kickStandbyPredecode(pool, standbyIdx, standbyVideo, expectedSrc);
+    }
     return;
   }
 
+  clearSlotPredecode(pool, standbyIdx);
   const parking = ensureParkingHost(pool);
   if (parking && standbyVideo.parentElement !== parking) {
     parking.appendChild(standbyVideo);
@@ -309,6 +414,7 @@ function executeStandbyWarm(pool: TwoSlotPoolState, expectedSrc: string): void {
     standbyVideo.src = expectedSrc;
     standbyVideo.load();
     if (pool.pendingWarmUrl === expectedSrc) pool.pendingWarmUrl = null;
+    kickStandbyPredecode(pool, standbyIdx, standbyVideo, expectedSrc);
   } catch {
     // Ignore preload errors
   }
@@ -342,25 +448,15 @@ function warmPoolUrl(pool: TwoSlotPoolState, url?: string | null): void {
   clearPendingWarmDefer(pool);
   pool.pendingWarmUrl = expectedSrc;
 
-  // If iOS standby unlock is pending while active is already unlocked, wait for unlock callback
-  if (
-    isIOSWebKit() &&
-    !pool.unlocked[standbyIdx] &&
-    pool.unlocked[pool.activeIdx] &&
-    !pool.silentWavUnsupported
-  ) {
-    return;
-  }
-
-  // On mobile/iOS, give the active video 100% of startup bandwidth until it reaches readyState >= 3
-  // (canplay/playing, or a short 450ms fallback) before kicking off standby slide N+1 download.
+  // On mobile/iOS, protect the active slide's opening frame bandwidth briefly until readyState >= 2
+  // (or at most 260ms), then IMMEDIATELY pre-buffer & pre-decode the next slide in standby.
   const shouldWaitForActiveBuffer =
     isMobileVideoEnvironment() &&
     Boolean(pool.owner) &&
     Boolean(activeVideo) &&
     Boolean(activeVideo?.dataset.poolSrc) &&
     activeVideo?.dataset.poolIdle !== "1" &&
-    (activeVideo?.readyState ?? 0) < 3;
+    (activeVideo?.readyState ?? 0) < 2;
 
   if (shouldWaitForActiveBuffer && activeVideo) {
     let settled = false;
@@ -415,20 +511,16 @@ function claimPoolVideo(
   const standbyVideo = pool.slots[standbyIdx];
   const prevActive = pool.slots[pool.activeIdx];
 
-  // Ping-pong swap: if standby slot already pre-buffered this exact URL, promote it in 0ms
-  // ONLY when we will not downgrade an unlocked active slot to an unprimed standby slot.
-  const canKeepAudioUnlock =
-    !pool.unlocked[pool.activeIdx] ||
-    pool.unlocked[standbyIdx] ||
-    pool.silentWavUnsupported;
+  // Ping-pong swap: ALWAYS promote standby when it already holds the exact requested URL.
+  // Never throw away a pre-buffered/pre-decoded standby video just to chase unlock state.
   if (
     normalizedSrc &&
-    canKeepAudioUnlock &&
     standbyVideo &&
     standbyVideo.dataset.poolSrc === normalizedSrc &&
     standbyVideo.dataset.poolIdle !== "1"
   ) {
     clearPendingWarmDefer(pool);
+    clearSlotPredecode(pool, standbyIdx);
     if (prevActive) {
       try {
         prevActive.pause();
@@ -443,6 +535,8 @@ function claimPoolVideo(
       }
     }
     pool.activeIdx = standbyIdx;
+  } else {
+    clearSlotPredecode(pool, pool.activeIdx);
   }
 
   const video = ensurePoolSlot(pool, pool.activeIdx);
@@ -509,6 +603,8 @@ function pauseAllPoolVideos(pool: TwoSlotPoolState): void {
   const prevOwner = pool.owner;
   pool.owner = null;
   clearPendingWarmDefer(pool);
+  clearSlotPredecode(pool, 0);
+  clearSlotPredecode(pool, 1);
   const parking = ensureParkingHost(pool);
 
   for (const slot of pool.slots) {
@@ -542,7 +638,7 @@ export function getOrCreateSharedVideo(): HTMLVideoElement | null {
 }
 
 export function isSharedVideoUnlocked(): boolean {
-  return feedPool.unlocked[feedPool.activeIdx] || feedPool.unlocked[0] || feedPool.unlocked[1];
+  return feedPool.unlocked[feedPool.activeIdx];
 }
 
 export function markSharedVideoUnlocked(): void {
@@ -569,6 +665,10 @@ export function releaseSharedVideo(ownerId: string): void {
 
 // --- Dedicated Persistent Story Video Pool API ---
 
+export function isStoryVideoUnlocked(): boolean {
+  return storyPool.unlocked[storyPool.activeIdx];
+}
+
 export function primeStoryVideoOnGesture(): void {
   if (typeof window === "undefined") return;
   unlockWebAudioContext();
@@ -576,8 +676,8 @@ export function primeStoryVideoOnGesture(): void {
   primeSlotWithSilentWav(storyPool, 1);
 }
 
-// Synchronously load & start a prefetched Story's first video inside the user's tap gesture
-// before React finishes mounting StoryModal, while priming the standby slot for slide 2.
+// Synchronously load & start a prefetched Story's video inside the user's tap gesture
+// before React finishes committing StoryModal, while keeping the standby slot ready for slide N+1.
 export function prepareStoryVideoOnGesture(
   url?: string | null,
   muted = false
@@ -597,13 +697,28 @@ export function prepareStoryVideoOnGesture(
     existingStandby.dataset.poolSrc === expectedSrc &&
     existingStandby.dataset.poolIdle !== "1"
   ) {
+    clearSlotPredecode(storyPool, standbyIdx);
+    const prevActive = storyPool.slots[storyPool.activeIdx];
+    if (prevActive) {
+      try {
+        prevActive.pause();
+        prevActive.muted = true;
+      } catch {
+        // Ignore pause errors
+      }
+      delete prevActive.dataset.poolOwner;
+      const parking = ensureParkingHost(storyPool);
+      if (parking && prevActive.parentElement !== parking) {
+        parking.appendChild(prevActive);
+      }
+    }
     storyPool.activeIdx = standbyIdx;
   }
 
   const targetIdx = storyPool.activeIdx;
   const otherIdx = getStandbyIdx(targetIdx);
 
-  // Prime standby FIRST so the real Story video below always wins last-caller iOS AudioSession focus
+  // Prime standby slot first (if empty) so the real Story video below wins iOS AudioSession focus
   primeSlotWithSilentWav(storyPool, otherIdx, { allowWhileActivePlaying: true });
 
   const video = ensurePoolSlot(storyPool, targetIdx);
@@ -624,13 +739,13 @@ export function prepareStoryVideoOnGesture(
     const srcChanged =
       video.dataset.poolSrc !== expectedSrc ||
       Boolean(video.error) ||
-      video.networkState === HTMLMediaElement.NETWORK_EMPTY;
+      (!video.getAttribute("src") && !video.currentSrc);
     if (srcChanged) {
       video.pause();
       video.dataset.poolSrc = expectedSrc;
       video.src = expectedSrc;
       video.load();
-    } else if (video.ended || video.currentTime > 0.25) {
+    } else if (video.ended || video.currentTime > 0.35) {
       try {
         video.currentTime = 0;
       } catch {
@@ -702,12 +817,13 @@ export function primeSharedVideoOnGesture(): void {
 export function initGlobalMediaAudioUnlock(): void {
   if (listenersInstalled || typeof window === "undefined") return;
   listenersInstalled = true;
+
   const onGesture = () => {
     primeSharedVideoOnGesture();
   };
-  // Omit pointerdown: on iOS Safari pointerdown is not a media-activating gesture and only causes
-  // redundant silent-WAV play attempts on every touch start before touchend/click.
+
   window.addEventListener("touchend", onGesture, { capture: true, passive: true });
+  window.addEventListener("pointerdown", onGesture, { capture: true, passive: true });
   window.addEventListener("click", onGesture, { capture: true, passive: true });
   window.addEventListener("keydown", onGesture, { capture: true, passive: true });
 }

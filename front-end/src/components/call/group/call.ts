@@ -1,4 +1,4 @@
-import { announceCallWindow } from './lifecycle';
+import { announceCallWindow, openCallWindow } from './lifecycle';
 import { optimizeVoiceSdp } from '@/utils/callAudioPipeline';
 
 export type Signal = { description?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
@@ -149,7 +149,8 @@ export class Mesh {
 }
 
 export function openGroupCall(call: { groupId: string; callId: string }, browser: Pick<Window, 'open'> = window) {
-  const child = browser.open(`/call-modal?groupId=${encodeURIComponent(call.groupId)}&callId=${encodeURIComponent(call.callId)}`, `GroupCall-${call.callId}`, 'width=1100,height=760,resizable=yes');
+  const url = `/call-modal?groupId=${encodeURIComponent(call.groupId)}&callId=${encodeURIComponent(call.callId)}`;
+  const child = openCallWindow(url, `GroupCall-${call.callId}`, browser);
   if (child && typeof window !== 'undefined') announceCallWindow(child, { callId: call.callId });
   return child;
 }

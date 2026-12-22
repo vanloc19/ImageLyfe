@@ -658,6 +658,7 @@
     padding: 0;
     margin: 0;
     overflow: hidden;
+    contain: layout style paint;
   }
 
   .reelStage {
@@ -667,9 +668,6 @@
     display: block;
     position: relative;
     overflow: hidden;
-    transition:
-      height 0.28s ease,
-      min-height 0.28s ease;
   }
 
   .desktopMetaCol,

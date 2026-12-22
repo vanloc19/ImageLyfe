@@ -3,6 +3,30 @@ import type { Socket } from 'socket.io-client';
 export type CallWindowSession = { directCallId: string; peerId: string } | { callId: string };
 export const CALL_WINDOW_OPENED = 'call:window-opened';
 
+export function isMobileCallClient(): boolean {
+  if (typeof window === 'undefined') return false;
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const mobileUa = /Android|iPhone|iPad|iPod|Mobile|webOS|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+  const coarsePointer = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  return mobileUa || (coarsePointer && window.innerWidth <= 900);
+}
+
+/**
+ * Open the call UI in a separate browser tab on mobile (no popup geometry string so iOS/Android
+ * open a real switchable tab, letting users keep browsing in another tab while talking) and a
+ * Messenger-sized popup window on desktop.
+ */
+export function openCallWindow(
+  url = 'about:blank',
+  desktopWindowName = 'CallWindow',
+  browser: Pick<Window, 'open'> = window
+): Window | null {
+  if (isMobileCallClient()) {
+    return browser.open(url, '_blank');
+  }
+  return browser.open(url, desktopWindowName, 'width=1100,height=760,resizable=yes');
+}
+
 export function callWindowId(session: CallWindowSession) {
   return 'directCallId' in session ? session.directCallId : session.callId;
 }

@@ -8,9 +8,10 @@ import { getUser } from '@/services/UserService';
 import type { GroupCall, GroupMember } from '@/services/GroupService';
 import { openGroupCall } from '@/components/call/group/call';
 import IncomingCall from './IncomingCall';
-import { announceCallWindow, CALL_WINDOW_OPENED, callAck, callWindowId, watchCallWindow, type CallWindowSession } from '@/components/call/group/lifecycle';
+import { announceCallWindow, CALL_WINDOW_OPENED, callAck, callWindowId, isMobileCallClient, openCallWindow, watchCallWindow, type CallWindowSession } from '@/components/call/group/lifecycle';
 import { initTabAlertAudioUnlock, playSoftNotificationChime, startCallTabAlert, stopCallTabAlert } from '@/utils/tabAlert';
 import { useNotification } from '@/hooks/useNotification';
+import { acquireActiveCallMediaLock, initGlobalCallMediaGuard, pauseAllNonCallMedia } from '@/utils/callMediaLock';
 
 type Invitation = {
   callerId: string;
@@ -64,6 +65,16 @@ export default function CallProvider({ userId }: { userId: string }) {
     closeAll();
     if (ringtone.current) { ringtone.current.pause(); ringtone.current.currentTime = 0; }
   };
+  useEffect(() => {
+    if (window.location.pathname === '/call-modal') return;
+    initGlobalCallMediaGuard();
+  }, []);
+  useEffect(() => {
+    if (window.location.pathname === '/call-modal') return;
+    if (!inCall && !incoming) return;
+    pauseAllNonCallMedia();
+    return acquireActiveCallMediaLock(`provider-${userId}-${inCall ? 'in-call' : 'ringing'}`);
+  }, [inCall, incoming, userId]);
   useEffect(() => {
     if (window.location.pathname === '/call-modal') return;
     let dispose: (() => void) | undefined;
@@ -195,24 +206,37 @@ export default function CallProvider({ userId }: { userId: string }) {
     if (!value || busy.current) return;
     const socket = socketService.getSocket();
     if (!socket.connected) { setError('Mất kết nối. Vui lòng thử lại.'); return; }
-    const child = value.call ? openGroupCall(value.call) : window.open('about:blank', 'CallWindow', 'width=1100,height=760,resizable=yes');
-    if (!child) { setError('Trình duyệt đã chặn cửa sổ cuộc gọi. Hãy cho phép cửa sổ bật lên rồi thử lại.'); return; }
+    pauseAllNonCallMedia();
+    const mobile = isMobileCallClient();
+    const child = value.call ? openGroupCall(value.call) : openCallWindow('about:blank', 'CallWindow');
+    if (!child && !mobile) { setError('Trình duyệt đã chặn cửa sổ cuộc gọi. Hãy cho phép cửa sổ bật lên rồi thử lại.'); return; }
     busy.current = true; popup.current = child; dispatch(setInCall(true));
     if (ringtone.current) { ringtone.current.pause(); ringtone.current.currentTime = 0; }
     try {
       if (!value.call) {
         const result = await callAck<{ ok: boolean; directCallId: string }>(socket, 'acceptCall', { callerId: value.callerId, directCallId: value.directCallId });
         if (!result.directCallId) throw new Error('Cuộc gọi không còn hoạt động.');
+        const targetUrl = `/call-modal?${new URLSearchParams({ userId, calleeId: value.callerId, callType: value.callType, role: 'receiver', directCallId: result.directCallId })}`;
+        if (!child) {
+          clear();
+          window.location.assign(targetUrl);
+          return;
+        }
         if (child.closed || current.current !== value) {
           socket.emit('endCall', { directCallId: result.directCallId, to: value.callerId });
           child.close(); popup.current = null; busy.current = false; dispatch(setInCall(false)); clear(); return;
         }
         announceCallWindow(child, { directCallId: result.directCallId, peerId: value.callerId });
-        child.location.replace(`/call-modal?${new URLSearchParams({ userId, calleeId: value.callerId, callType: value.callType, role: 'receiver', directCallId: result.directCallId })}`);
+        child.location.replace(targetUrl);
+      } else if (!child) {
+        const groupUrl = `/call-modal?groupId=${encodeURIComponent(value.call.groupId)}&callId=${encodeURIComponent(value.call.callId)}`;
+        clear();
+        window.location.assign(groupUrl);
+        return;
       }
       clear();
     } catch (error) {
-      child.close(); popup.current = null; busy.current = false; dispatch(setInCall(false));
+      child?.close(); popup.current = null; busy.current = false; dispatch(setInCall(false));
       if (current.current === value) { setError(error instanceof Error ? error.message : 'Không thể nhận cuộc gọi.'); playRingtone(); }
     }
   };
@@ -226,5 +250,5 @@ export default function CallProvider({ userId }: { userId: string }) {
       fullName: incoming?.callerFullName || incoming?.callerName || 'Người dùng',
       profilePicture: incoming?.callerProfilePicture || '',
     };
-  return <><audio ref={ringtone} src="/RingTone.mp3" loop preload="auto" />{incoming && <IncomingCall caller={caller} groupName={incoming.call?.groupName} type={incoming.callType} onAccept={accept} onReject={reject} error={error} onEnableSound={ringBlocked ? playRingtone : undefined} />}</>;
+  return <><audio ref={ringtone} src="/RingTone.mp3" loop preload="auto" data-call-media="true" />{incoming && <IncomingCall caller={caller} groupName={incoming.call?.groupName} type={incoming.callType} onAccept={accept} onReject={reject} error={error} onEnableSound={ringBlocked ? playRingtone : undefined} />}</>;
 }

@@ -1,4 +1,5 @@
 import { initGlobalMediaAudioUnlock } from "@/utils/iosVideoPool";
+import { initGlobalCallMediaGuard } from "@/utils/callMediaLock";
 
 // Global mute & volume preference: default UNMUTED so videos play with sound whenever browser policy allows
 let globalMuted = false;
@@ -8,6 +9,7 @@ const volumeListeners = new Set<(vol: number) => void>();
 
 if (typeof window !== "undefined") {
   initGlobalMediaAudioUnlock();
+  initGlobalCallMediaGuard();
 }
 
 // Exclusive video playback & modal audio coordinator (guarantees only 1 video plays at a time)

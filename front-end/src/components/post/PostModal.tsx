@@ -566,20 +566,13 @@ export default function PostModal({
             key={currentPost._id}
             className={`relative z-[1] w-full h-full flex items-center justify-center ${styles.mediaFadeStage}`}
             style={
-              activeMediaDims && desktopGeometry
-                ? mediaAspect < 0.88
-                  ? {
-                      width: `min(100%, ${Math.round(desktopGeometry.modalH * mediaAspect)}px)`,
-                      height: "100%",
-                      borderRadius: "8px",
-                      overflow: "hidden",
-                    }
-                  : {
-                      width: "100%",
-                      height: `min(100%, ${Math.round(desktopGeometry.mediaW / mediaAspect)}px)`,
-                      borderRadius: "8px",
-                      overflow: "hidden",
-                    }
+              activeMediaDims && desktopGeometry && mediaAspect < 0.85
+                ? {
+                    width: `min(100%, ${Math.round(desktopGeometry.modalH * mediaAspect)}px)`,
+                    height: "100%",
+                    borderRadius: "8px",
+                    overflow: "hidden",
+                  }
                 : undefined
             }
           >
@@ -588,7 +581,7 @@ export default function PostModal({
               alt={
                 currentPost.caption || currentPost.author?.username || "Post"
               }
-              objectFit="contain"
+              objectFit={isMobileViewport ? "cover" : "contain"}
               rounded={!isMobileViewport}
               dotsPlacement="overlay"
               autoPlayVideo

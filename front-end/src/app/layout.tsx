@@ -28,6 +28,7 @@ export default function RootLayout(props: { children: React.ReactNode }) {
       suppressHydrationWarning
     >
       <head>
+        <link rel="preconnect" href="https://res.cloudinary.com" />
         <link
           rel="preconnect"
           href="https://res.cloudinary.com"

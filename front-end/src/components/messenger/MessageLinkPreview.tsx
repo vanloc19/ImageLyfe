@@ -17,92 +17,59 @@ export interface LinkPreviewMetadata {
 
 type ResolvedImageMode = "banner" | "logo";
 
-interface StoredPreviewEntry {
-  data: LinkPreviewMetadata;
-  imageMode?: ResolvedImageMode;
-  expiresAt: number;
-}
+const LEGACY_STORAGE_KEY = "ig_link_preview_cache_v1";
+const MAX_MEMORY_ENTRIES = 100;
 
-const STORAGE_KEY = "ig_link_preview_cache_v1";
-const STORAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const MAX_STORAGE_ENTRIES = 200;
-
+// In-memory LRU caches only (rely on browser HTTP Cache + Vercel edge Cache-Control from /api/link-preview
+// so client localStorage never bloats or blocks the main thread).
 const previewCache = new Map<string, LinkPreviewMetadata | null>();
 const imageModeCache = new Map<string, ResolvedImageMode>();
 const inflightRequests = new Map<string, Promise<LinkPreviewMetadata | null>>();
-let storageHydrated = false;
+let legacyStorageCleaned = false;
 
-function hydrateFromStorage(): void {
-  if (storageHydrated || typeof window === "undefined") return;
-  storageHydrated = true;
+function cleanupLegacyStorageOnce(): void {
+  if (legacyStorageCleaned || typeof window === "undefined") return;
+  legacyStorageCleaned = true;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return;
-    const parsed = JSON.parse(raw) as Record<string, StoredPreviewEntry>;
-    if (!parsed || typeof parsed !== "object") return;
-    const now = Date.now();
-    let mutated = false;
-    for (const [key, entry] of Object.entries(parsed)) {
-      if (!entry || !entry.data || typeof entry.expiresAt !== "number" || entry.expiresAt <= now) {
-        mutated = true;
-        continue;
-      }
-      previewCache.set(key, entry.data);
-      if (entry.imageMode === "banner" || entry.imageMode === "logo") {
-        imageModeCache.set(key, entry.imageMode);
-      }
-    }
-    if (mutated) {
-      persistToStorage();
-    }
+    window.localStorage.removeItem(LEGACY_STORAGE_KEY);
   } catch {
-    // Ignore corrupted storage or private-mode access errors
+    // Ignore private-mode storage errors.
   }
 }
 
-function persistToStorage(): void {
-  if (typeof window === "undefined") return;
-  try {
-    const now = Date.now();
-    const out: Record<string, StoredPreviewEntry> = {};
-    const validEntries: Array<[string, LinkPreviewMetadata]> = [];
-    for (const [key, value] of previewCache.entries()) {
-      if (value) validEntries.push([key, value]);
-    }
-    const slice = validEntries.slice(-MAX_STORAGE_ENTRIES);
-    for (const [key, value] of slice) {
-      out[key] = {
-        data: value,
-        imageMode: imageModeCache.get(key),
-        expiresAt: now + STORAGE_TTL_MS,
-      };
-    }
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(out));
-  } catch {
-    // Ignore storage quota / private-mode errors
+function setMemoryCache<T>(map: Map<string, T>, key: string, value: T): void {
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  while (map.size > MAX_MEMORY_ENTRIES) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
   }
 }
 
 function getCachedPreview(url: string): LinkPreviewMetadata | null | undefined {
-  hydrateFromStorage();
-  return previewCache.has(url) ? previewCache.get(url) ?? null : undefined;
+  cleanupLegacyStorageOnce();
+  if (!previewCache.has(url)) return undefined;
+  const value = previewCache.get(url) ?? null;
+  // Touch LRU order
+  previewCache.delete(url);
+  previewCache.set(url, value);
+  return value;
 }
 
 function getCachedImageMode(url: string): ResolvedImageMode | undefined {
-  hydrateFromStorage();
   return imageModeCache.get(url);
 }
 
 function saveImageMode(url: string, mode: ResolvedImageMode): void {
   if (imageModeCache.get(url) === mode) return;
-  imageModeCache.set(url, mode);
-  persistToStorage();
+  setMemoryCache(imageModeCache, url, mode);
 }
 
 async function fetchLinkPreview(url: string): Promise<LinkPreviewMetadata | null> {
-  hydrateFromStorage();
+  cleanupLegacyStorageOnce();
   if (previewCache.has(url)) {
-    return previewCache.get(url) ?? null;
+    return getCachedPreview(url) ?? null;
   }
   const existing = inflightRequests.get(url);
   if (existing) {
@@ -111,6 +78,7 @@ async function fetchLinkPreview(url: string): Promise<LinkPreviewMetadata | null
 
   const req = fetch(`/api/link-preview?url=${encodeURIComponent(url)}`, {
     method: "GET",
+    cache: "force-cache",
   })
     .then(async (res) => {
       if (!res.ok) return null;
@@ -120,10 +88,7 @@ async function fetchLinkPreview(url: string): Promise<LinkPreviewMetadata | null
     })
     .catch(() => null)
     .then((data) => {
-      previewCache.set(url, data);
-      if (data) {
-        persistToStorage();
-      }
+      setMemoryCache(previewCache, url, data);
       inflightRequests.delete(url);
       return data;
     });

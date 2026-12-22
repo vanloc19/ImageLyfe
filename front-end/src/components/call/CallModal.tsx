@@ -20,6 +20,7 @@ import {
   optimizeVoiceSdp,
   type OutboundVoiceProcessor,
 } from "@/utils/callAudioPipeline";
+import { acquireActiveCallMediaLock } from "@/utils/callMediaLock";
 import InvitePeople from "@/components/call/group/InvitePeople";
 import IncomingCall from "./IncomingCall";
 
@@ -142,6 +143,12 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
   const canShareScreen =
     typeof navigator !== "undefined" &&
     Boolean(navigator.mediaDevices && "getDisplayMedia" in navigator.mediaDevices);
+
+  // Broadcast cross-tab active-call media lock so feed/Reels/Story videos pause immediately while calling
+  useEffect(() => {
+    if (endedInfo) return;
+    return acquireActiveCallMediaLock(`direct-${directCallId || "active"}`);
+  }, [directCallId, endedInfo]);
 
   // Play gentle outgoing ringtone like Facebook Messenger while calling/ringing (even if callee is offline)
   useEffect(() => {
@@ -1075,7 +1082,7 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
 
   return (
     <>
-      <audio ref={outgoingRingRef} src="/RingTone.mp3" loop preload="auto" />
+      <audio ref={outgoingRingRef} src="/RingTone.mp3" loop preload="auto" data-call-media="true" />
       {promotion && (
         <IncomingCall
           caller={{ _id: remoteUserId || "", ...callerInfo }}
