@@ -4,11 +4,14 @@ import React from "react";
 import {
   applyVideoCrossOrigin,
   claimStoryVideo,
-  isIOSWebKit,
-  isStoryVideoUnlocked,
   markStoryVideoUnlocked,
   releaseStoryVideo,
 } from "@/utils/iosVideoPool";
+import {
+  getPlayableVideoUrl,
+  invalidateVideoBlobUrl,
+  pinPlayableVideoUrl,
+} from "@/utils/mediaPrefetch";
 import { isActiveCallMediaLocked } from "@/utils/callMediaLock";
 
 export interface StoryPooledVideoHostProps {
@@ -48,6 +51,7 @@ export function StoryPooledVideoHost({
   const autoPlayRef = React.useRef(autoPlay);
   autoPlayRef.current = autoPlay;
   const videoNodeRef = React.useRef<HTMLVideoElement | null>(null);
+  const [frameReady, setFrameReady] = React.useState(false);
 
   React.useLayoutEffect(() => {
     const host = hostRef.current;
@@ -55,6 +59,10 @@ export function StoryPooledVideoHost({
 
     const ownerId = `story:${storyId}`;
     let disposed = false;
+    setFrameReady(false);
+
+    const playableSrc = getPlayableVideoUrl(src);
+    const releaseBlobPin = pinPlayableVideoUrl(src);
 
     const handleReleased = () => {
       if (disposed) return;
@@ -73,12 +81,21 @@ export function StoryPooledVideoHost({
     };
 
     const video = claimStoryVideo(ownerId, host, handleReleased, src);
-    if (!video) return;
+    if (!video) {
+      releaseBlobPin();
+      return;
+    }
     videoNodeRef.current = video;
 
+    const applyFitStyle = (fit: string) => {
+      // createPooledVideo() sets inline objectFit: cover, which overrides Tailwind object-contain classes.
+      video.style.objectFit = fit.includes("contain") ? "contain" : "cover";
+    };
+    applyFitStyle(fitClassRef.current);
     video.className = `relative z-[1] w-full h-full ${fitClassRef.current} select-none pointer-events-none`;
     video.style.visibility = "visible";
     video.controls = false;
+    video.removeAttribute("controls");
     video.setAttribute(
       "controlsList",
       "nodownload noplaybackrate noremoteplayback",
@@ -91,30 +108,63 @@ export function StoryPooledVideoHost({
     video.setAttribute("webkit-playsinline", "true");
     video.preload = "auto";
     video.loop = false;
-    // Skip iOS Safari's NotAllowedError rejection delay when this pool slot isn't gesture-unlocked yet
-    const startMuted =
-      mutedRef.current || (isIOSWebKit() && !isStoryVideoUnlocked());
-    video.muted = startMuted;
+    video.muted = mutedRef.current;
     video.volume = 1;
-    // StoryViewer renders a dedicated <img> poster directly beneath this host,
-    // so omit video.poster to prevent iOS Safari from double-decoding poster frames on swap.
+    // Poster overlay is rendered at z-[2] above the video until frame 0 decodes,
+    // preventing black flash and hiding iOS Safari's unstarted video chrome completely.
     video.removeAttribute("poster");
-    void poster;
-    applyVideoCrossOrigin(video, src);
+    applyVideoCrossOrigin(video, playableSrc);
+
+    const markReadyIfDecoded = () => {
+      if (disposed) return;
+      if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+        setFrameReady(true);
+      }
+    };
 
     const handleMeta = () => {
       if (disposed) return;
       if (video.videoWidth > 0 && video.videoHeight > 0) {
         onLoadedMetadataRef.current(video);
       }
+      markReadyIfDecoded();
+    };
+    const handleLoadedData = () => {
+      markReadyIfDecoded();
+    };
+    const handlePlaying = () => {
+      if (disposed) return;
+      if (video.videoWidth > 0) setFrameReady(true);
+    };
+    const handleTimeUpdate = () => {
+      if (disposed) return;
+      if (video.currentTime > 0 && video.videoWidth > 0) {
+        setFrameReady(true);
+      }
     };
     const handleEnded = () => {
       if (disposed) return;
       onEndedRef.current();
     };
+    const handleError = () => {
+      if (disposed) return;
+      if (video.src.startsWith("blob:")) {
+        invalidateVideoBlobUrl(src);
+        applyVideoCrossOrigin(video, src);
+        video.src = src;
+        video.load();
+        if (autoPlayRef.current && !isActiveCallMediaLocked()) {
+          void video.play().catch(() => {});
+        }
+      }
+    };
 
     video.addEventListener("loadedmetadata", handleMeta);
+    video.addEventListener("loadeddata", handleLoadedData);
+    video.addEventListener("playing", handlePlaying);
+    video.addEventListener("timeupdate", handleTimeUpdate);
     video.addEventListener("ended", handleEnded);
+    video.addEventListener("error", handleError);
 
     const srcChanged =
       video.dataset.poolSrc !== src ||
@@ -123,10 +173,12 @@ export function StoryPooledVideoHost({
     if (srcChanged) {
       video.pause();
       video.dataset.poolSrc = src;
-      video.src = src;
+      video.src = playableSrc;
       video.load();
     } else {
-      if (video.ended || video.currentTime > 0.4) {
+      // Only restart when re-entering a finished/far-advanced story; keep a gesture-prepared
+      // first slide playing seamlessly instead of seeking it back to 0.
+      if (video.ended || video.currentTime > 0.8) {
         try {
           video.currentTime = 0;
         } catch {
@@ -136,10 +188,10 @@ export function StoryPooledVideoHost({
       if (video.videoWidth > 0 && video.videoHeight > 0) {
         onLoadedMetadataRef.current(video);
       }
+      markReadyIfDecoded();
     }
 
-    // Start playback immediately before paint instead of waiting for a second StoryModal render+effect cycle.
-    // StoryModal's effect still attaches buffering/policy-mute fallback listeners cleanly.
+    // Start playback immediately before paint instead of waiting for a second render+effect cycle.
     if (autoPlayRef.current && video.paused && !isActiveCallMediaLocked()) {
       const p = video.play();
       if (p && typeof p.then === "function") {
@@ -156,8 +208,9 @@ export function StoryPooledVideoHost({
           if (!video.muted) {
             markStoryVideoUnlocked();
           }
+          if (video.videoWidth > 0) setFrameReady(true);
         }).catch(() => {
-          // StoryModal effect handles NotAllowedError muted fallback & UI sync
+          // StoryModal effect handles explicit NotAllowedError muted fallback
         });
       }
     }
@@ -166,8 +219,13 @@ export function StoryPooledVideoHost({
 
     return () => {
       disposed = true;
+      releaseBlobPin();
       video.removeEventListener("loadedmetadata", handleMeta);
+      video.removeEventListener("loadeddata", handleLoadedData);
+      video.removeEventListener("playing", handlePlaying);
+      video.removeEventListener("timeupdate", handleTimeUpdate);
       video.removeEventListener("ended", handleEnded);
+      video.removeEventListener("error", handleError);
       try {
         video.pause();
         video.muted = true;
@@ -178,21 +236,38 @@ export function StoryPooledVideoHost({
       releaseStoryVideo(ownerId);
       setVideoRefRef.current((prev) => (prev === video ? null : prev));
     };
-  }, [storyId, src, poster]);
+  }, [storyId, src]);
 
   React.useEffect(() => {
     const video = videoNodeRef.current;
     if (video) {
+      video.style.objectFit = fitClass.includes("contain")
+        ? "contain"
+        : "cover";
       video.className = `relative z-[1] w-full h-full ${fitClass} select-none pointer-events-none`;
     }
   }, [fitClass]);
 
   return (
     <div
-      ref={hostRef}
-      className="relative z-[1] w-full h-full select-none pointer-events-none"
+      className="relative w-full h-full select-none pointer-events-none"
       onContextMenu={(e) => e.preventDefault()}
       onDragStart={(e) => e.preventDefault()}
-    />
+    >
+      <div
+        ref={hostRef}
+        className="relative z-[1] w-full h-full select-none pointer-events-none"
+      />
+      {poster && !frameReady && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={poster}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className={`absolute inset-0 z-[2] w-full h-full ${fitClass} select-none pointer-events-none`}
+        />
+      )}
+    </div>
   );
 }

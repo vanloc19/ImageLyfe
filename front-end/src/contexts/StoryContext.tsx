@@ -17,7 +17,7 @@ import StoryModal, {
 } from "@/components/story/StoryModal";
 import type { Story, StoryMusicInfo } from "@/types/Story";
 import { clearLegacyStoryLocalStorage } from "@/utils/storyLocalStorage";
-import { prefetchStoryItems } from "@/utils/mediaPrefetch";
+import { getPlayableVideoUrl, prefetchStoryItems } from "@/utils/mediaPrefetch";
 import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 import {
   isMobileVideoEnvironment,
@@ -377,9 +377,11 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         const shouldMuteFirst = firstSlide.audioUrl
           ? firstSlide.muteOriginalAudio !== false
           : false;
+        const canonicalFirstUrl = getCompatibleVideoUrl(firstSlide.mediaUrl);
         prepareStoryVideoOnGesture(
-          getCompatibleVideoUrl(firstSlide.mediaUrl),
-          shouldMuteFirst
+          canonicalFirstUrl,
+          shouldMuteFirst,
+          getPlayableVideoUrl(canonicalFirstUrl)
         );
       } else {
         primeStoryVideoOnGesture();
@@ -516,8 +518,8 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     async (targetAuthorId: string) => {
       if (!targetAuthorId || targetAuthorId === modalAuthor?._id) return;
       primeSharedAudioOnGesture();
-      primeStoryVideoOnGesture();
       pauseAllStoryVideos();
+      primeStoryVideoOnGesture();
       silenceSharedAudio();
       const candidate = authorQueue.find((a) => a._id === targetAuthorId);
       if (!candidate) return;
@@ -547,31 +549,45 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     currentAuthorIndex !== -1 && currentAuthorIndex < authorQueue.length - 1;
 
   const handleNextAuthor = useCallback(async () => {
-    pauseAllStoryVideos();
     silenceSharedAudio();
     if (!modalAuthor || authorQueue.length === 0) {
+      pauseAllStoryVideos();
       handleCloseModal();
       return;
     }
     const idx = authorQueue.findIndex((a) => a._id === modalAuthor._id);
     for (let nextIdx = idx + 1; nextIdx < authorQueue.length; nextIdx++) {
       const candidate = authorQueue[nextIdx];
+      const cached = prefetchedByAuthorRef.current[candidate._id];
+      const fetchedAt = prefetchedAtRef.current[candidate._id] || 0;
+      if (cached && cached.length > 0 && Date.now() - fetchedAt <= STORY_PREFETCH_TTL_MS) {
+        applyAuthorStories(candidate, cached, 0, authorQueue);
+        return;
+      }
+      pauseAllStoryVideos();
       const transformed = await loadAuthorStories(candidate);
       if (transformed.length > 0) {
         applyAuthorStories(candidate, transformed, 0, authorQueue);
         return;
       }
     }
+    pauseAllStoryVideos();
     handleCloseModal();
   }, [modalAuthor, authorQueue, loadAuthorStories, applyAuthorStories, handleCloseModal, silenceSharedAudio]);
 
   const handlePrevAuthor = useCallback(async () => {
-    pauseAllStoryVideos();
     silenceSharedAudio();
     if (!modalAuthor || authorQueue.length === 0) return;
     const idx = authorQueue.findIndex((a) => a._id === modalAuthor._id);
     for (let prevIdx = idx - 1; prevIdx >= 0; prevIdx--) {
       const candidate = authorQueue[prevIdx];
+      const cached = prefetchedByAuthorRef.current[candidate._id];
+      const fetchedAt = prefetchedAtRef.current[candidate._id] || 0;
+      if (cached && cached.length > 0 && Date.now() - fetchedAt <= STORY_PREFETCH_TTL_MS) {
+        applyAuthorStories(candidate, cached, cached.length - 1, authorQueue);
+        return;
+      }
+      pauseAllStoryVideos();
       const transformed = await loadAuthorStories(candidate);
       if (transformed.length > 0) {
         applyAuthorStories(
