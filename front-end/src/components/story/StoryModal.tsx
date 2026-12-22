@@ -324,6 +324,10 @@ const StoryModal: React.FC<
       pendingAuthorSwitchRef.current = null;
       pauseAllStoryVideos();
       stopAndClearAudio(getAudioEl());
+      if (trackRef.current) {
+        isSyncingTrackRef.current = true;
+        trackRef.current.scrollLeft = 0;
+      }
       if (dir === "next" && onNextAuthor) {
         onNextAuthor();
       } else if (dir === "prev" && onPrevAuthor) {
@@ -345,19 +349,17 @@ const StoryModal: React.FC<
   );
 
   const scrollTrackTo = useCallback(
-    (trackIdx: number, behavior: "instant" | "smooth") => {
+    (trackIdx: number) => {
       const track = trackRef.current;
       if (!track || track.clientWidth <= 0) return;
       const targetLeft = Math.max(0, trackIdx * track.clientWidth);
-      if (behavior === "instant") {
-        isSyncingTrackRef.current = true;
-        track.scrollLeft = targetLeft;
+      isSyncingTrackRef.current = true;
+      track.scrollLeft = targetLeft;
+      window.requestAnimationFrame(() => {
         window.requestAnimationFrame(() => {
           isSyncingTrackRef.current = false;
         });
-      } else {
-        track.scrollTo({ left: targetLeft, behavior: "smooth" });
-      }
+      });
     },
     []
   );
@@ -380,7 +382,7 @@ const StoryModal: React.FC<
     setCurrent(clampedInitialIndex);
     setIsBuffering(false);
     resetProgress();
-    scrollTrackTo(clampedInitialIndex + leadOffset, "instant");
+    scrollTrackTo(clampedInitialIndex + leadOffset);
     return () => {
       clearPendingSwitchTimer();
     };
@@ -403,6 +405,15 @@ const StoryModal: React.FC<
     resetProgress();
   }, [current, story?._id, resetProgress]);
 
+  // Keep programmatic navigation pixel-locked after the active slide's DOM updates
+  useLayoutEffect(() => {
+    if (!open) return;
+    if (pendingAuthorSwitchRef.current) return;
+    const track = trackRef.current;
+    if (!track || track.clientWidth <= 0) return;
+    scrollTrackTo(current + leadOffset);
+  }, [open, current, leadOffset, story?._id, author._id, scrollTrackTo]);
+
   const advanceToNext = useCallback(() => {
     if (pendingAuthorSwitchRef.current) return;
     primeStoryVideoOnGesture();
@@ -417,23 +428,12 @@ const StoryModal: React.FC<
       // Update the active slide immediately so rapid taps never collapse onto the same index;
       // StoryPooledVideoHost swaps to the prefetched Blob URL while the native track glides smoothly.
       setCurrent(nextIdx);
-      if (trackRef.current && trackRef.current.clientWidth > 0) {
-        clearPendingSwitchTimer();
-        scrollTrackTo(nextIdx + leadOffset, "smooth");
-      }
+      clearPendingSwitchTimer();
+      scrollTrackTo(leadOffset + nextIdx);
       return;
     }
-    if (hasNextSentinel && trackRef.current && trackRef.current.clientWidth > 0 && onNextAuthor) {
-      pauseAllStoryVideos();
-      stopAndClearAudio(getAudioEl());
-      pendingAuthorSwitchRef.current = "next";
-      scrollTrackTo(leadOffset + stories.length, "smooth");
-      clearPendingSwitchTimer();
-      pendingSwitchTimerRef.current = window.setTimeout(() => {
-        if (pendingAuthorSwitchRef.current === "next") {
-          commitAuthorSwitch("next");
-        }
-      }, 320);
+    if (hasNextSentinel && onNextAuthor) {
+      commitAuthorSwitch("next");
       return;
     }
     pauseAllStoryVideos();
@@ -474,23 +474,12 @@ const StoryModal: React.FC<
       }
       unlockStoryAudio(prevSlide?.audioUrl);
       setCurrent(prevIdx);
-      if (trackRef.current && trackRef.current.clientWidth > 0) {
-        clearPendingSwitchTimer();
-        scrollTrackTo(prevIdx + leadOffset, "smooth");
-      }
+      clearPendingSwitchTimer();
+      scrollTrackTo(leadOffset + prevIdx);
       return;
     }
-    if (hasPrevSentinel && trackRef.current && trackRef.current.clientWidth > 0 && onPrevAuthor) {
-      pauseAllStoryVideos();
-      stopAndClearAudio(getAudioEl());
-      pendingAuthorSwitchRef.current = "prev";
-      scrollTrackTo(0, "smooth");
-      clearPendingSwitchTimer();
-      pendingSwitchTimerRef.current = window.setTimeout(() => {
-        if (pendingAuthorSwitchRef.current === "prev") {
-          commitAuthorSwitch("prev");
-        }
-      }, 320);
+    if (hasPrevSentinel && onPrevAuthor) {
+      commitAuthorSwitch("prev");
       return;
     }
     pauseAllStoryVideos();
@@ -1117,6 +1106,20 @@ const StoryModal: React.FC<
     (trackIdx: number) => {
       if (isSyncingTrackRef.current) return;
       clearPendingSwitchTimer();
+      const track = trackRef.current;
+      if (track && track.clientWidth > 0) {
+        const snappedIdx = Math.max(
+          0,
+          Math.min(
+            stories.length + leadOffset,
+            trackIdx
+          )
+        );
+        // Realign any sub-pixel/off-snap residue left by an interrupted swipe
+        if (Math.abs(track.scrollLeft - snappedIdx * track.clientWidth) > 1) {
+          scrollTrackTo(snappedIdx);
+        }
+      }
 
       if (hasPrevSentinel && trackIdx === 0) {
         commitAuthorSwitch("prev");
@@ -1149,16 +1152,15 @@ const StoryModal: React.FC<
       unlockStoryAudio,
       clearPendingSwitchTimer,
       commitAuthorSwitch,
+      scrollTrackTo,
     ]
   );
 
   const handleSelectStorySlide = useCallback(
     (realIdx: number) => {
       const clamped = Math.max(0, Math.min(stories.length - 1, realIdx));
-      if (trackRef.current && trackRef.current.clientWidth > 0) {
-        scrollTrackTo(clamped + leadOffset, "smooth");
-      }
       setCurrent(clamped);
+      scrollTrackTo(clamped + leadOffset);
     },
     [stories.length, leadOffset, scrollTrackTo]
   );
