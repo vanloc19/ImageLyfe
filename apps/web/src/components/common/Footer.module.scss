@@ -9,12 +9,12 @@
   align-items: center;
   text-align: center;
   color: var(--ig-secondary-text);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--ig-text-meta-size);
+  line-height: var(--ig-text-meta-line);
 
   @media (max-width: 640px) {
     padding: 16px 12px 20px;
-    font-size: 11px;
+    font-size: var(--ig-text-micro-size);
   }
 }
 
@@ -28,7 +28,7 @@
   align-items: center;
   text-align: center;
   color: var(--ig-secondary-text);
-  font-size: 12px;
+  font-size: var(--ig-text-meta-size);
 
   @media (max-width: 768px) {
     display: none;
@@ -44,17 +44,17 @@
   align-items: center;
   column-gap: 16px;
   row-gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 
   @media (max-width: 640px) {
     column-gap: 12px;
-    row-gap: 6px;
+    row-gap: 4px;
     margin-bottom: 12px;
   }
 
   @media (max-width: 360px) {
-    column-gap: 10px;
-    row-gap: 5px;
+    column-gap: 8px;
+    row-gap: 4px;
   }
 }
 
@@ -73,7 +73,7 @@
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  column-gap: 14px;
+  column-gap: 12px;
   row-gap: 4px;
   color: var(--ig-secondary-text);
 }

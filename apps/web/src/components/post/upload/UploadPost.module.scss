@@ -70,7 +70,7 @@
   border: 0;
   color: var(--ig-primary-text);
   cursor: pointer;
-  padding: 6px;
+  padding: 4px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -96,7 +96,7 @@
 
   background-color: var(--ig-elevated-background);
   border: none;
-  border-radius: 14px;
+  border-radius: var(--ig-radius-button);
   overflow: hidden;
   box-shadow: 0 24px 68px rgba(0, 0, 0, 0.6);
   display: flex;
@@ -153,22 +153,24 @@
     &.stepCrop,
     &.stepFilter,
     &.stepCaption {
+      // Full-width mobile dialog with a fixed, centered height (not full screen)
+      --upload-mobile-h: min(82dvh, 660px);
       position: fixed;
-      inset: 0;
+      inset: auto 0;
+      top: 50%;
       width: 100%;
       max-width: none;
-      height: 100vh;
-      height: 100dvh;
-      max-height: 100dvh;
+      height: var(--upload-mobile-h);
+      max-height: calc(100dvh - 32px);
       min-height: 0;
-      border-radius: 0;
+      border-radius: var(--ig-radius-card);
       border: 0;
-      box-shadow: none;
-      transform: none;
+      box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.35);
+      transform: translateY(-50%) scale(1.04);
     }
 
     &.modalVisible {
-      transform: none;
+      transform: translateY(-50%) scale(1);
     }
   }
 }
@@ -236,8 +238,8 @@
   background: none;
   border: none;
   cursor: pointer;
-  padding: 6px 8px;
-  font-size: 14px;
+  padding: 4px 8px;
+  font-size: var(--ig-text-body-size);
   font-weight: 600;
   transition: color 140ms ease;
 
@@ -252,8 +254,8 @@
 
 .headerTitle {
   color: var(--ig-primary-text);
-  font-size: 16px;
-  line-height: 20px;
+  font-size: var(--ig-text-heading-size);
+  line-height: var(--ig-text-heading-line);
   font-weight: 600;
   text-align: center;
   flex: 1;
@@ -268,7 +270,7 @@
 .cropError {
   margin: 0;
   padding: 8px 16px;
-  font-size: 13px;
+  font-size: var(--ig-text-meta-size);
   color: var(--ig-error-or-destructive);
   background: rgba(237, 73, 86, 0.1);
   border-bottom: 1px solid rgba(237, 73, 86, 0.25);
@@ -296,7 +298,7 @@
   max-width: calc(100vw - 32px);
   background-color: var(--ig-elevated-background);
   border: none;
-  border-radius: 14px;
+  border-radius: var(--ig-radius-card);
   overflow: hidden;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
   display: flex;
@@ -305,21 +307,21 @@
 }
 
 .discardBody {
-  padding: 28px 24px 24px;
+  padding: 24px 24px 24px;
   text-align: center;
 
   h3 {
-    margin: 0 0 6px;
-    font-size: 20px;
-    line-height: 25px;
+    margin: 0 0 4px;
+    font-size: var(--ig-text-title-size);
+    line-height: var(--ig-text-title-line);
     font-weight: 600;
     color: var(--ig-primary-text);
   }
 
   p {
     margin: 0;
-    font-size: 14px;
-    line-height: 18px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
     color: var(--ig-secondary-text);
   }
 }
@@ -331,7 +333,7 @@
   border: 0;
   border-top: 1px solid var(--ig-elevated-separator);
   background: transparent;
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
   cursor: pointer;
   transition: background-color 140ms ease;
 

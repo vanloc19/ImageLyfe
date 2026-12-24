@@ -114,8 +114,8 @@ export default function ShortenCaption({
             <span
               style={{
                 color: "#f5f5f5",
-                fontSize: 16,
-                lineHeight: 1.6,
+                fontSize: "var(--ig-text-title-size)",
+                lineHeight: "var(--ig-text-title-line)",
                 wordBreak: "break-word",
                 width: "100%",
               }}

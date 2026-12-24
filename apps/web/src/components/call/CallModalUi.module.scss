@@ -32,7 +32,7 @@
 .peerBadge {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -53,8 +53,8 @@
   flex-direction: column;
 
   strong {
-    font-size: 15px;
-    line-height: 20px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
     font-weight: 600;
     color: #ffffff;
     overflow: hidden;
@@ -63,8 +63,8 @@
   }
 
   span {
-    font-size: 12px;
-    line-height: 16px;
+    font-size: var(--ig-text-meta-size);
+    line-height: var(--ig-text-meta-line);
     color: rgba(255, 255, 255, 0.78);
   }
 }
@@ -72,19 +72,19 @@
 .topRight {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
 .sharingPill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 999px;
+  gap: 4px;
+  padding: 4px 12px;
+  border-radius: var(--ig-radius-pill);
   background: rgba(0, 149, 246, 0.88);
   color: #ffffff;
-  font-size: 12px;
+  font-size: var(--ig-text-meta-size);
   font-weight: 600;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
@@ -163,7 +163,7 @@
   height: 120px;
   border-radius: 50%;
   overflow: hidden;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   border: 3px solid rgba(255, 255, 255, 0.16);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
   background: #25292e;
@@ -176,30 +176,30 @@
 
 .fallbackName {
   margin: 0;
-  font-size: 24px;
-  line-height: 30px;
+  font-size: var(--ig-text-profile-size);
+  line-height: var(--ig-text-profile-line);
   font-weight: 700;
   color: #ffffff;
 
   @media (max-width: 768px) {
-    font-size: 20px;
+    font-size: var(--ig-text-title-size);
   }
 }
 
 .fallbackStatus {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
   color: #b8c0ca;
 }
 
 .mutedChip {
-  margin-top: 6px;
-  padding: 5px 12px;
-  border-radius: 999px;
+  margin-top: 4px;
+  padding: 4px 12px;
+  border-radius: var(--ig-radius-pill);
   background: rgba(237, 73, 86, 0.22);
   border: 1px solid rgba(237, 73, 86, 0.45);
   color: #ff9aa3;
-  font-size: 12px;
+  font-size: var(--ig-text-meta-size);
   font-weight: 500;
 }
 
@@ -210,7 +210,7 @@
   right: 24px;
   width: 224px;
   aspect-ratio: 16 / 9;
-  border-radius: 14px;
+  border-radius: var(--ig-radius-card);
   overflow: hidden;
   background: #090c10;
   border: 1.5px solid rgba(255, 255, 255, 0.22);
@@ -231,14 +231,14 @@
     bottom: calc(max(20px, env(safe-area-inset-bottom)) + 78px);
     right: 14px;
     width: 108px;
-    aspect-ratio: 3 / 4;
-    border-radius: 14px;
+    aspect-ratio: var(--ig-media-aspect-grid);
+    border-radius: var(--ig-radius-card);
   }
 }
 
 .localPipPortrait {
   width: 132px;
-  aspect-ratio: 3 / 4;
+  aspect-ratio: var(--ig-media-aspect-grid);
 
   @media (max-width: 880px) and (min-width: 769px) {
     width: 118px;
@@ -246,7 +246,7 @@
 
   @media (max-width: 768px) {
     width: 108px;
-    aspect-ratio: 3 / 4;
+    aspect-ratio: var(--ig-media-aspect-grid);
   }
 }
 
@@ -276,10 +276,10 @@
   left: 8px;
   bottom: 8px;
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: var(--ig-radius-button);
   background: rgba(0, 0, 0, 0.65);
   color: #ffffff;
-  font-size: 11px;
+  font-size: var(--ig-text-micro-size);
   font-weight: 500;
   backdrop-filter: blur(6px);
 }
@@ -294,7 +294,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 0 16px;
   pointer-events: none;
 }
@@ -304,17 +304,17 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  padding: 10px 18px;
-  border-radius: 999px;
+  gap: 12px;
+  padding: 8px 16px;
+  border-radius: var(--ig-radius-pill);
   background: rgba(24, 27, 32, 0.82);
   border: 1px solid rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(18px);
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.52);
 
   @media (max-width: 480px) {
-    gap: 10px;
-    padding: 9px 14px;
+    gap: 8px;
+    padding: 8px 12px;
   }
 }
 
@@ -371,7 +371,7 @@
 .controlBtnEnd {
   width: 54px;
   height: 48px;
-  border-radius: 24px;
+  border-radius: var(--ig-radius-button);
   background: #ed4956;
   color: #ffffff;
 
@@ -390,13 +390,13 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 28px 24px;
+  padding: 24px 24px;
   gap: 8px;
 }
 
 .endedDuration {
   margin: 4px 0 0;
-  font-size: 16px;
+  font-size: var(--ig-text-heading-size);
   font-weight: 600;
   color: #e4e6eb;
   letter-spacing: 0.04em;
@@ -404,7 +404,7 @@
 }
 
 .endedActions {
-  margin-top: 28px;
+  margin-top: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -418,7 +418,7 @@
   gap: 8px;
 
   span {
-    font-size: 13px;
+    font-size: var(--ig-text-meta-size);
     color: #c7cdd4;
     font-weight: 500;
   }

@@ -32,13 +32,13 @@ export const SiderBarSkeleton = ({
       {!preview && <div className={styles.searchArea}>
         <div className={`relative flex items-center rounded-full px-3 py-2 ig-skeleton ${styles.searchInput}`}>
           <div className="h-4 w-4 mr-2 flex-shrink-0" />
-          <input disabled tabIndex={-1} className="flex-1 bg-transparent text-sm outline-none" />
+          <input disabled tabIndex={-1} className="flex-1 bg-transparent text-ig-body outline-none" />
         </div>
       </div>}
 
       {!preview && <div className="flex items-start px-5 pt-2 pb-2.5 min-h-[144px] flex-shrink-0">
         <div className="relative flex flex-col items-center w-[110px] pt-[40px]">
-          <div className="absolute top-1 left-1/2 -translate-x-1/2 w-[100px] h-[44px] rounded-[18px] ig-skeleton" />
+          <div className="absolute top-1 left-1/2 -translate-x-1/2 w-[100px] h-[44px] rounded-ig-bubble ig-skeleton" />
           <div className="w-[74px] h-[74px] rounded-full ig-skeleton" />
           <div className="mt-1.5 h-3.5 w-20 rounded ig-skeleton" />
         </div>
@@ -47,7 +47,7 @@ export const SiderBarSkeleton = ({
       <div className={`flex flex-col flex-1 min-h-0 overflow-hidden ${styles.chatList}`}>
         <div className={`flex px-4 pb-2 flex-shrink-0 ${styles.inboxTabs}`} hidden={preview}>
           {["Tin nhắn", "Tạo nhóm"].map((label) => (
-            <div key={label} className="flex-1 py-2 px-4 mx-1 rounded-full text-sm font-medium text-center ig-skeleton">
+            <div key={label} className="flex-1 py-2 px-4 mx-1 rounded-full text-ig-body font-medium text-center ig-skeleton">
               <span className="invisible">{label}</span>
             </div>
           ))}

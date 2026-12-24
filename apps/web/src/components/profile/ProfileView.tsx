@@ -222,10 +222,10 @@ export default function Profile({ user: initialUser }: { user: User }) {
             if (e.target === e.currentTarget) setShowChoiceModal(false);
           }}
         >
-          <div className="w-full max-w-[400px] bg-[var(--ig-elevated-background)] border border-[var(--ig-border-subtle)] rounded-[14px] overflow-hidden shadow-2xl text-center">
+          <div className="w-full max-w-[400px] bg-[var(--ig-elevated-background)] border border-[var(--ig-border-subtle)] rounded-ig-card overflow-hidden shadow-2xl text-center">
             <button
               type="button"
-              className="w-full h-12 text-sm font-semibold text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-subtle)] transition-colors"
+              className="w-full h-12 text-ig-body font-semibold text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-subtle)] transition-colors"
               onClick={async () => {
                 setShowChoiceModal(false);
                 if (!isStoryLoading) {
@@ -237,7 +237,7 @@ export default function Profile({ user: initialUser }: { user: User }) {
             </button>
             <button
               type="button"
-              className="w-full h-12 text-sm font-bold text-[#4a5df9] border-t border-[var(--ig-elevated-separator)] hover:bg-[var(--ig-hover-subtle)] transition-colors"
+              className="w-full h-12 text-ig-body font-bold text-[#4a5df9] border-t border-[var(--ig-elevated-separator)] hover:bg-[var(--ig-hover-subtle)] transition-colors"
               onClick={() => {
                 setShowChoiceModal(false);
                 setShowAvatarModal(true);
@@ -247,7 +247,7 @@ export default function Profile({ user: initialUser }: { user: User }) {
             </button>
             <button
               type="button"
-              className="w-full h-12 text-sm font-normal text-[var(--ig-primary-text)] border-t border-[var(--ig-elevated-separator)] hover:bg-[var(--ig-hover-subtle)] transition-colors"
+              className="w-full h-12 text-ig-body font-normal text-[var(--ig-primary-text)] border-t border-[var(--ig-elevated-separator)] hover:bg-[var(--ig-hover-subtle)] transition-colors"
               onClick={() => setShowChoiceModal(false)}
             >
               Hủy

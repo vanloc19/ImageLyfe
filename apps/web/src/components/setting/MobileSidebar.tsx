@@ -33,7 +33,7 @@ export default function MobileSidebar({
       <div className="flex items-center justify-between px-4 h-[52px] border-b border-[var(--ig-separator)]">
         <div className="flex items-center space-x-2">
           <Settings size={20} className="text-[var(--ig-primary-text)]" />
-          <h1 className="text-[18px] font-bold text-[var(--ig-primary-text)]">Cài đặt</h1>
+          <h1 className="text-ig-title font-bold text-[var(--ig-primary-text)]">Cài đặt</h1>
         </div>
         <button
           type="button"
@@ -57,7 +57,7 @@ export default function MobileSidebar({
                 setActiveTab(tab.id);
                 setMobileMenuOpen(false);
               }}
-              className={`w-full flex items-center gap-3 px-3 py-3 rounded-lg text-left text-sm transition-colors ${
+              className={`w-full flex items-center gap-3 px-3 py-3 rounded-lg text-left text-ig-body transition-colors ${
                 isActive
                   ? "bg-[var(--ig-secondary-background)] text-[var(--ig-primary-text)] font-semibold"
                   : isDanger

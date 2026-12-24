@@ -3,7 +3,7 @@
   border-top: 1px solid var(--ig-separator);
   background-color: var(--ig-primary-background);
   color: var(--ig-primary-text);
-  padding: 48px 20px 36px;
+  padding: 48px 20px 32px;
 }
 
 .inner {
@@ -25,9 +25,9 @@
   display: inline-flex;
   align-items: center;
   width: fit-content;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: var(--ig-radius-pill);
+  font-size: var(--ig-text-meta-size);
   font-weight: 600;
   color: var(--ig-link-text);
   background-color: var(--ig-surface-subtle);
@@ -44,8 +44,8 @@
 }
 
 .lead {
-  font-size: 14.5px;
-  line-height: 1.65;
+  font-size: var(--ig-text-body-size);
+  line-height: var(--ig-text-body-line);
   color: var(--ig-secondary-text);
   margin: 0;
 }
@@ -53,7 +53,7 @@
 .quickLinks {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   margin-top: 4px;
 }
 
@@ -61,9 +61,9 @@
 .quickLink {
   display: inline-flex;
   align-items: center;
-  padding: 8px 14px;
-  border-radius: 10px;
-  font-size: 13.5px;
+  padding: 8px 12px;
+  border-radius: var(--ig-radius-button);
+  font-size: var(--ig-text-body-size);
   font-weight: 600;
   text-decoration: none;
   transition: background-color 0.15s ease, border-color 0.15s ease;
@@ -89,7 +89,7 @@
 }
 
 .sectionTitle {
-  font-size: 17px;
+  font-size: var(--ig-text-heading-size);
   font-weight: 700;
   margin: 0 0 12px;
   color: var(--ig-primary-text);
@@ -111,23 +111,23 @@
 
 .featureCard {
   padding: 16px;
-  border-radius: 12px;
+  border-radius: var(--ig-radius-card);
   background-color: var(--ig-surface-subtle);
   border: 1px solid var(--ig-border-subtle);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 
   h3 {
-    font-size: 14.5px;
+    font-size: var(--ig-text-body-size);
     font-weight: 600;
     margin: 0;
     color: var(--ig-primary-text);
   }
 
   p {
-    font-size: 13px;
-    line-height: 1.55;
+    font-size: var(--ig-text-meta-size);
+    line-height: var(--ig-text-meta-line);
     margin: 0;
     color: var(--ig-secondary-text);
   }
@@ -136,7 +136,7 @@
 .discoveryBlock {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .pillList {
@@ -152,9 +152,9 @@
   display: inline-flex;
   align-items: center;
   max-width: 280px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  font-size: 12.5px;
+  padding: 4px 12px;
+  border-radius: var(--ig-radius-pill);
+  font-size: var(--ig-text-meta-size);
   color: var(--ig-secondary-text);
   background-color: var(--ig-surface-subtle);
   border: 1px solid var(--ig-border-subtle);
@@ -177,13 +177,13 @@
 }
 
 .faqItem {
-  border-radius: 10px;
+  border-radius: var(--ig-radius-button);
   background-color: var(--ig-surface-subtle);
   border: 1px solid var(--ig-border-subtle);
   padding: 12px 16px;
 
   summary {
-    font-size: 14px;
+    font-size: var(--ig-text-body-size);
     font-weight: 600;
     cursor: pointer;
     color: var(--ig-primary-text);
@@ -196,8 +196,8 @@
 
   p {
     margin: 8px 0 0;
-    font-size: 13.5px;
-    line-height: 1.6;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
     color: var(--ig-secondary-text);
   }
 }

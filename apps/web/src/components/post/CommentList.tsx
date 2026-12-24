@@ -459,8 +459,8 @@ export default function Comment({
                 background: "var(--ig-hover-subtle)",
                 border: "1px solid var(--ig-border-light)",
                 color: "var(--ig-secondary-text)",
-                fontSize: "12.5px",
-                lineHeight: "17px",
+                fontSize: "var(--ig-text-meta-size)",
+                lineHeight: "var(--ig-text-meta-line)",
               }}
             >
               Bình luận từ thông báo này có thể đã bị xóa hoặc không còn tồn tại.
@@ -562,7 +562,7 @@ export default function Comment({
             style={{
               margin: 0,
               color: "var(--ig-primary-text, #f5f5f5)",
-              fontSize: "16px",
+              fontSize: "var(--ig-text-heading-size)",
               fontWeight: "600",
               textAlign: "center",
               flex: 1,

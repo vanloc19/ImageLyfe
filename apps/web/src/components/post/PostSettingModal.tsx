@@ -88,7 +88,7 @@ export default function PostSetting({
             >
               {/* Title nếu có */}
               {title && (
-                <div className="py-4 px-5 text-center border-b border-[var(--ig-elevated-separator)] font-semibold text-[var(--ig-primary-text)] text-sm">
+                <div className="py-4 px-5 text-center border-b border-[var(--ig-elevated-separator)] font-semibold text-[var(--ig-primary-text)] text-ig-body">
                   {title}
                 </div>
               )}
@@ -100,7 +100,7 @@ export default function PostSetting({
                   .map((item, index, filteredItems) => (
                     <button
                       key={item.id}
-                      className={`w-full py-4 px-5 text-center border-b border-[var(--ig-elevated-separator)] hover:bg-[var(--ig-hover-overlay)] transition-colors text-sm leading-5 ${
+                      className={`w-full py-4 px-5 text-center border-b border-[var(--ig-elevated-separator)] hover:bg-[var(--ig-hover-overlay)] transition-colors text-ig-body leading-ig-body ${
                         item.danger
                           ? "text-[#ed4956] font-semibold"
                           : "text-[var(--ig-primary-text)]"
@@ -112,7 +112,7 @@ export default function PostSetting({
                           ? "border-b-0"
                           : ""
                       }
-                      max-[480px]:py-3 max-[480px]:text-base max-[480px]:font-normal`}
+                      max-[480px]:py-3 max-[480px]:text-ig-heading max-[480px]:font-normal`}
                       onClick={() => handleClick(item.action)}
                     >
                       {item.label}
@@ -131,8 +131,8 @@ export default function PostSetting({
                         (item) => item.action === "cancel"
                       )!.id
                     }
-                    className="w-full py-4 px-5 text-center bg-[var(--ig-elevated-background)] text-[var(--ig-primary-text)] font-semibold text-sm hover:bg-[var(--ig-hover-overlay)] transition-colors
-                               max-[480px]:py-3 max-[480px]:text-base max-[480px]:font-normal"
+                    className="w-full py-4 px-5 text-center bg-[var(--ig-elevated-background)] text-[var(--ig-primary-text)] font-semibold text-ig-body hover:bg-[var(--ig-hover-overlay)] transition-colors
+                               max-[480px]:py-3 max-[480px]:text-ig-heading max-[480px]:font-normal"
                     onClick={() => handleClick("cancel")}
                   >
                     {
@@ -169,7 +169,7 @@ export default function PostSetting({
           >
             {/* Title nếu có */}
             {title && (
-              <div className="py-4 px-5 text-center border-b border-[var(--ig-elevated-separator)] font-semibold text-[var(--ig-primary-text)] text-sm">
+              <div className="py-4 px-5 text-center border-b border-[var(--ig-elevated-separator)] font-semibold text-[var(--ig-primary-text)] text-ig-body">
                 {title}
               </div>
             )}
@@ -181,7 +181,7 @@ export default function PostSetting({
                 .map((item, index, filteredItems) => (
                   <button
                     key={item.id}
-                    className={`w-full py-4 px-5 text-center border-b border-[var(--ig-elevated-separator)] hover:bg-[var(--ig-hover-overlay)] transition-colors text-sm leading-5 ${
+                    className={`w-full py-4 px-5 text-center border-b border-[var(--ig-elevated-separator)] hover:bg-[var(--ig-hover-overlay)] transition-colors text-ig-body leading-ig-body ${
                       item.danger
                         ? "text-[#ed4956] font-semibold"
                         : "text-[var(--ig-primary-text)]"
@@ -193,7 +193,7 @@ export default function PostSetting({
                         ? "border-b-0"
                         : ""
                     }
-                    max-[480px]:py-3 max-[480px]:text-base max-[480px]:font-normal`}
+                    max-[480px]:py-3 max-[480px]:text-ig-heading max-[480px]:font-normal`}
                     onClick={() => handleClick(item.action)}
                   >
                     {item.label}
@@ -212,8 +212,8 @@ export default function PostSetting({
                       (item) => item.action === "cancel"
                     )!.id
                   }
-                  className="w-full py-4 px-5 text-center bg-[var(--ig-elevated-background)] text-[var(--ig-primary-text)] font-semibold text-sm hover:bg-[var(--ig-hover-overlay)] transition-colors
-                             max-[480px]:py-3 max-[480px]:text-base max-[480px]:font-normal"
+                  className="w-full py-4 px-5 text-center bg-[var(--ig-elevated-background)] text-[var(--ig-primary-text)] font-semibold text-ig-body hover:bg-[var(--ig-hover-overlay)] transition-colors
+                             max-[480px]:py-3 max-[480px]:text-ig-heading max-[480px]:font-normal"
                   onClick={() => handleClick("cancel")}
                 >
                   {

@@ -15,12 +15,12 @@ export default function NotFoundPage() {
         gap: "12px",
       }}
     >
-      <h1 style={{ fontSize: "24px", fontWeight: 700, margin: 0 }}>
+      <h1 style={{ fontSize: "var(--ig-text-profile-size)", fontWeight: 700, margin: 0 }}>
         Rất tiếc, trang này không khả dụng.
       </h1>
       <p
         style={{
-          fontSize: "14px",
+          fontSize: "var(--ig-text-body-size)",
           color: "var(--ig-secondary-text)",
           maxWidth: "420px",
           margin: 0,
@@ -34,7 +34,7 @@ export default function NotFoundPage() {
         style={{
           marginTop: "8px",
           color: "var(--ig-link-text)",
-          fontSize: "14px",
+          fontSize: "var(--ig-text-body-size)",
           fontWeight: 600,
           textDecoration: "none",
         }}

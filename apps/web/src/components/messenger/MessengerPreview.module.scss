@@ -2,14 +2,14 @@
   position: fixed; bottom: 24px; right: 32px; z-index: 997;
   display: flex; align-items: center; gap: 12px;
   width: 252px; height: 56px; padding: 0 16px; user-select: none;
-  background: var(--ig-elevated-background); color: var(--ig-primary-text); border: 1px solid var(--ig-tablist-border); border-radius: 32px;
-  font-size: 16px; font-weight: 600; cursor: pointer;
+  background: var(--ig-elevated-background); color: var(--ig-primary-text); border: 1px solid var(--ig-tablist-border); border-radius: var(--ig-radius-pill);
+  font-size: var(--ig-text-heading-size); font-weight: 600; cursor: pointer;
   box-shadow: var(--ig-strong-shadow);
   transition: transform 180ms, opacity 180ms, background-color 150ms;
   &:hover { background: var(--ig-secondary-background); }
 }
 .avatars { display: flex; margin-left: auto; padding-left: 24px;
-  > span { width: 30px; height: 30px; border-radius: 50%; background: #465971; color: #ffffff; border: 2px solid #23252b; margin-left: -8px; overflow: hidden; display: grid; place-items: center; font-size: 12px;
+  > span { width: 30px; height: 30px; border-radius: 50%; background: #465971; color: #ffffff; border: 2px solid #23252b; margin-left: -8px; overflow: hidden; display: grid; place-items: center; font-size: var(--ig-text-meta-size);
     :global(html[data-theme="light"]) & { border-color: var(--ig-elevated-background); }
   }
   img { width: 100%; height: 100%; object-fit: cover; }
@@ -18,7 +18,7 @@
 .modalWrapper {
   position: fixed; bottom: 24px; right: 24px; z-index: 998;
   width: min(360px, calc(100vw - 32px)); height: min(520px, calc(100dvh - 48px));
-  background: var(--ig-elevated-background); color: var(--ig-primary-text); border: 0; border-radius: 12px;
+  background: var(--ig-elevated-background); color: var(--ig-primary-text); border: 0; border-radius: var(--ig-radius-card);
   box-shadow: 0 12px 48px #0006; overflow: hidden; display: flex; flex-direction: column;
   transform-origin: bottom right; transition: opacity 180ms, transform 180ms;
 
@@ -29,7 +29,7 @@
 }
 .toolbar { user-select: none; display: flex; align-items: center; gap: 4px; padding: 12px; height: 56px; min-height: 56px; border-bottom: 1px solid #303239; flex-shrink: 0;
   :global(html[data-theme="light"]) & { border-bottom-color: var(--ig-separator); }
-  h2 { font-size: 16px; line-height: 20px; font-weight: 600; margin-right: auto; }
+  h2 { font-size: var(--ig-text-heading-size); line-height: var(--ig-text-heading-line); font-weight: 600; margin-right: auto; }
   a, button { display: grid; place-items: center; width: 30px; height: 30px; background: none; border: 0; color: inherit; cursor: pointer; }
 }
 .chatToolbar { position: absolute; top: 0; right: 8px; z-index: 5; width: auto; border: 0; padding-left: 0; padding-right: 0; }
@@ -39,14 +39,14 @@
 @media (max-width: 769px) { .messengerPreview, .modalWrapper { display: none; } }
 @media (prefers-reduced-motion: reduce) { .messengerPreview, .modalWrapper { transition: none; } }
 @media (min-width: 1920px) {
-  .messengerPreview { width: 288px; height: 64px; padding: 0 20px; gap: 14px; font-size: 18px; border-radius: 36px; bottom: 28px; right: 36px; > svg { width: 26px; height: 26px; } }
-  .avatars > span { width: 34px; height: 34px; font-size: 13px; }
-  .modalWrapper { width: min(410px, calc(100vw - 40px)); height: min(590px, calc(100dvh - 56px)); border-radius: 14px; }
-  .toolbar { height: 62px; min-height: 62px; padding: 14px; h2 { font-size: 18px; } a, button { width: 34px; height: 34px; } }
+  .messengerPreview { width: 288px; height: 64px; padding: 0 20px; gap: 12px; font-size: var(--ig-text-heading-size); border-radius: var(--ig-radius-pill); bottom: 28px; right: 36px; > svg { width: 26px; height: 26px; } }
+  .avatars > span { width: 34px; height: 34px; font-size: var(--ig-text-meta-size); }
+  .modalWrapper { width: min(410px, calc(100vw - 40px)); height: min(590px, calc(100dvh - 56px)); border-radius: var(--ig-radius-card); }
+  .toolbar { height: 62px; min-height: 62px; padding: 12px; h2 { font-size: var(--ig-text-heading-size); } a, button { width: 34px; height: 34px; } }
 }
 @media (min-width: 2400px) {
-  .messengerPreview { width: 324px; height: 70px; padding: 0 22px; gap: 16px; font-size: 20px; border-radius: 40px; bottom: 32px; right: 44px; > svg { width: 30px; height: 30px; } }
-  .avatars > span { width: 38px; height: 38px; font-size: 14px; }
-  .modalWrapper { width: min(460px, calc(100vw - 48px)); height: min(660px, calc(100dvh - 64px)); border-radius: 16px; }
-  .toolbar { height: 68px; min-height: 68px; padding: 16px; h2 { font-size: 20px; } a, button { width: 38px; height: 38px; } }
+  .messengerPreview { width: 324px; height: 70px; padding: 0 20px; gap: 16px; font-size: var(--ig-text-title-size); border-radius: var(--ig-radius-card); bottom: 32px; right: 44px; > svg { width: 30px; height: 30px; } }
+  .avatars > span { width: 38px; height: 38px; font-size: var(--ig-text-body-size); }
+  .modalWrapper { width: min(460px, calc(100vw - 48px)); height: min(660px, calc(100dvh - 64px)); border-radius: var(--ig-radius-card); }
+  .toolbar { height: 68px; min-height: 68px; padding: 16px; h2 { font-size: var(--ig-text-title-size); } a, button { width: 38px; height: 38px; } }
 }

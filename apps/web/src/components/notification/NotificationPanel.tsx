@@ -379,7 +379,7 @@ export default function Notification({
     <div className="flex flex-col h-full text-[var(--ig-primary-text)] select-none">
       {/* Header matching Imagelyfe Notifications drawer */}
       <div className="flex items-center justify-between px-5 pt-5 pb-3 flex-shrink-0">
-        <h1 className="text-[22px] leading-[28px] font-bold tracking-[-0.01em] text-[var(--ig-primary-text)] m-0">
+        <h1 className="text-ig-title leading-ig-title font-bold tracking-[-0.01em] text-[var(--ig-primary-text)] m-0">
           Thông báo
         </h1>
         <button
@@ -401,7 +401,7 @@ export default function Notification({
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`px-3.5 h-8 rounded-full text-[13px] font-semibold whitespace-nowrap transition-colors cursor-pointer flex-shrink-0 border ${
+              className={`px-3.5 h-8 rounded-full text-ig-meta font-semibold whitespace-nowrap transition-colors cursor-pointer flex-shrink-0 border ${
                 isActive
                   ? "bg-[var(--ig-elevated-highlight-background)] text-[var(--ig-primary-text)] border-transparent"
                   : "bg-transparent text-[var(--ig-primary-text)] border-[var(--ig-border-light)] hover:bg-[var(--ig-border-subtle)]"
@@ -414,7 +414,7 @@ export default function Notification({
       </div>
 
       {notice && (
-        <div className="mx-5 mb-2.5 px-3 py-2 rounded-lg bg-[var(--ig-secondary-background)] border border-[var(--ig-border-light)] text-[12.5px] text-[var(--ig-primary-text)]">
+        <div className="mx-5 mb-2.5 px-3 py-2 rounded-lg bg-[var(--ig-secondary-background)] border border-[var(--ig-border-light)] text-ig-meta text-[var(--ig-primary-text)]">
           {notice}
         </div>
       )}
@@ -435,15 +435,15 @@ export default function Notification({
           </div>
         ) : error && grouped.length === 0 ? (
           <div className="px-5 py-10 text-center">
-            <p className="text-[#ed4956] text-[14px]">{error}</p>
+            <p className="text-[var(--ig-error-or-destructive)] text-ig-body leading-ig-body">{error}</p>
           </div>
         ) : grouped.length === 0 ? (
           loading ? null : (
             <div className="px-6 py-14 text-center">
-              <p className="text-[var(--ig-primary-text)] text-[15px] font-semibold mb-1">
+              <p className="text-[var(--ig-primary-text)] text-ig-body font-semibold mb-1">
                 Chưa có thông báo nào
               </p>
-              <p className="text-[var(--ig-secondary-text)] text-[13px]">
+              <p className="text-[var(--ig-secondary-text)] text-ig-meta">
                 Khi có người thích, bình luận hoặc theo dõi bạn, thông báo sẽ hiện
                 ở đây.
               </p>
@@ -460,7 +460,7 @@ export default function Notification({
                     : "border-t border-[var(--ig-border-subtle)] pt-1"
                 }
               >
-                <h2 className="px-5 pt-3.5 pb-2 text-[15px] leading-[20px] font-bold text-[var(--ig-primary-text)] m-0">
+                <h2 className="px-5 pt-3.5 pb-2 text-ig-heading leading-ig-heading font-bold text-[var(--ig-primary-text)] m-0">
                   {timeCategory}
                 </h2>
 
@@ -537,14 +537,14 @@ export default function Notification({
                               className="w-full h-full object-cover"
                             />
                           ) : (
-                            <span className="text-[15px] font-semibold text-[var(--ig-primary-text)] uppercase">
+                            <span className="text-ig-body font-semibold text-[var(--ig-primary-text)] uppercase">
                               {username.charAt(0)}
                             </span>
                           )}
                         </button>
 
                         {/* Flowing text + inline compact timestamp */}
-                        <div className="flex-1 min-w-0 text-[13.5px] leading-[18px] text-[var(--ig-primary-text)] break-words">
+                        <div className="flex-1 min-w-0 text-ig-body leading-ig-body text-[var(--ig-primary-text)] break-words">
                           <span
                             onClick={(e) =>
                               handleOpenProfile(e, n.fromUser?.username)
@@ -592,7 +592,7 @@ export default function Notification({
                             type="button"
                             disabled={Boolean(followBusyMap[fromUserId])}
                             onClick={(e) => handleFollowToggle(e, fromUserId)}
-                            className={`h-8 px-3.5 rounded-lg text-[13px] font-semibold flex-shrink-0 transition-colors cursor-pointer ${
+                            className={`h-8 px-3.5 rounded-lg text-ig-meta font-semibold flex-shrink-0 transition-colors cursor-pointer ${
                               isFollowing
                                 ? "bg-[var(--ig-secondary-button-background)] hover:bg-[var(--ig-secondary-button-hover)] text-[var(--ig-secondary-button-text)]"
                                 : "bg-[#4a5df9] hover:bg-[#4150f7] text-white"
@@ -601,7 +601,7 @@ export default function Notification({
                             {isFollowing ? "Đang theo dõi" : "Theo dõi"}
                           </button>
                         ) : postId && (showThumbImg || thumb.isVideo) ? (
-                          <div className="relative w-11 h-11 rounded-[8px] overflow-hidden flex-shrink-0 bg-[var(--ig-secondary-background)] border border-[var(--ig-border-light)] flex items-center justify-center">
+                          <div className="relative w-11 h-11 rounded-ig-button overflow-hidden flex-shrink-0 bg-[var(--ig-secondary-background)] border border-[var(--ig-border-light)] flex items-center justify-center">
                             {showThumbImg && thumb.src ? (
                               <Image
                                 src={thumb.src}
@@ -640,7 +640,7 @@ export default function Notification({
               </section>
             ))}
             {loadingMore && (
-              <p className="text-xs text-[var(--ig-secondary-text)] text-center py-4">
+              <p className="text-ig-meta leading-ig-meta text-[var(--ig-secondary-text)] text-center py-4">
                 Đang tải thêm thông báo...
               </p>
             )}

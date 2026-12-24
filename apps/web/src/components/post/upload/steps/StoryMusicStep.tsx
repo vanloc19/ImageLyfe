@@ -806,12 +806,12 @@ export default function StoryMusicStep({
 
           <div className={styles.trackList}>
             {loadingMusic ? (
-              <div className="flex items-center justify-center py-6 text-neutral-400 text-xs gap-2">
+              <div className="flex items-center justify-center py-6 text-neutral-400 text-ig-meta gap-2">
                 <Loader2 size={15} className="animate-spin" />
                 Đang tải kho nhạc...
               </div>
             ) : filteredMusic.length === 0 ? (
-              <p className="text-center py-6 text-neutral-400 text-xs">
+              <p className="text-center py-6 text-neutral-400 text-ig-meta">
                 Không tìm thấy bài hát phù hợp.
               </p>
             ) : (

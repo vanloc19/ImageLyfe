@@ -70,6 +70,53 @@
   }
 }
 
+@mixin type-micro {
+  font-size: $ig-text-micro-size;
+  line-height: $ig-text-micro-line;
+}
+
+@mixin type-meta {
+  font-size: $ig-text-meta-size;
+  line-height: $ig-text-meta-line;
+}
+
+@mixin type-body {
+  font-size: $ig-text-body-size;
+  line-height: $ig-text-body-line;
+}
+
+@mixin type-heading {
+  font-size: $ig-text-heading-size;
+  line-height: $ig-text-heading-line;
+}
+
+@mixin type-title {
+  font-size: $ig-text-title-size;
+  line-height: $ig-text-title-line;
+}
+
+@mixin type-profile {
+  font-size: $ig-text-profile-size;
+  line-height: $ig-text-profile-line;
+}
+
+@mixin avatar($size) {
+  width: $size;
+  height: $size;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+@mixin media-cover($aspect: null) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  @if $aspect {
+    aspect-ratio: $aspect;
+  }
+}
+
 @mixin cover-background {
   background-repeat: no-repeat;
   background-size: cover;

@@ -103,7 +103,7 @@ export default function Setting() {
         >
           <ArrowLeft size={22} />
         </button>
-        <h1 className="text-[16px] font-semibold text-[var(--ig-primary-text)] truncate">
+        <h1 className="text-ig-heading font-semibold text-[var(--ig-primary-text)] truncate">
           {activeTabMeta?.label || "Cài đặt"}
         </h1>
         <button
@@ -221,7 +221,7 @@ export default function Setting() {
         )}
 
         {filteredTabs.length === 0 && (
-          <p className="text-xs text-[var(--ig-secondary-text)] px-3 py-4 text-center">
+          <p className="text-ig-meta text-[var(--ig-secondary-text)] px-3 py-4 text-center">
             Không tìm thấy mục cài đặt phù hợp.
           </p>
         )}
@@ -259,7 +259,7 @@ export default function Setting() {
                 Bạn sẽ cần đăng nhập lại để tiếp tục sử dụng Imagelyfe.
               </p>
               {logoutError && (
-                <p className="mt-3 text-xs text-[#ed4956]">{logoutError}</p>
+                <p className="mt-3 text-ig-meta text-[#ed4956]">{logoutError}</p>
               )}
             </div>
             <button

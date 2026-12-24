@@ -24,7 +24,7 @@ const Loading = () => {
       </div>
 
       <div className="absolute bottom-16 flex flex-col items-center gap-2" aria-hidden="true">
-        <span className="text-xs tracking-wide" style={{ color: "var(--ig-secondary-text)" }}>from</span>
+        <span className="text-ig-meta tracking-wide" style={{ color: "var(--ig-secondary-text)" }}>from</span>
         <ImagelyfeLogo variant="wordmark" fontSize="1.85rem" />
       </div>
     </div>

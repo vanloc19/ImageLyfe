@@ -97,11 +97,11 @@ export default function ForgotPasswordPage() {
               <KeyRound size={22} />
             )}
           </div>
-          <h1 className="text-lg font-semibold">
+          <h1 className="text-ig-title font-semibold">
             {step === "done" ? "Đã cập nhật mật khẩu" : "Bạn gặp sự cố đăng nhập?"}
           </h1>
           <p
-            className="text-xs leading-relaxed"
+            className="text-ig-meta leading-ig-body"
             style={{ color: "var(--ig-secondary-text)" }}
           >
             {step === "request"
@@ -119,7 +119,7 @@ export default function ForgotPasswordPage() {
               placeholder="Tên người dùng hoặc email"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-lg text-sm outline-none"
+              className="w-full px-3.5 py-2.5 rounded-lg text-ig-body outline-none"
               style={{
                 backgroundColor: "var(--ig-secondary-background)",
                 color: "var(--ig-input-text-primary)",
@@ -130,7 +130,7 @@ export default function ForgotPasswordPage() {
             {error && (
               <p
                 role="alert"
-                className="text-xs"
+                className="text-ig-meta"
                 style={{ color: "var(--ig-error-or-destructive)" }}
               >
                 {error}
@@ -139,7 +139,7 @@ export default function ForgotPasswordPage() {
             <button
               type="submit"
               disabled={!identifier.trim() || submitting}
-              className="w-full py-2.5 rounded-lg text-sm font-semibold cursor-pointer transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full py-2.5 rounded-lg text-ig-body font-semibold cursor-pointer transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
               style={{
                 backgroundColor: "var(--ig-primary-button)",
                 color: "var(--ig-text-on-color)",
@@ -154,7 +154,7 @@ export default function ForgotPasswordPage() {
           <form onSubmit={handleReset} className="space-y-3">
             {devResetCode && (
               <p
-                className="text-xs px-3 py-2 rounded-lg"
+                className="text-ig-meta px-3 py-2 rounded-lg"
                 style={{
                   backgroundColor: "var(--ig-secondary-background)",
                   border: "1px solid var(--ig-elevated-separator)",
@@ -171,7 +171,7 @@ export default function ForgotPasswordPage() {
               placeholder="Mã xác nhận 6 chữ số"
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-lg text-sm outline-none"
+              className="w-full px-3.5 py-2.5 rounded-lg text-ig-body outline-none"
               style={{
                 backgroundColor: "var(--ig-secondary-background)",
                 color: "var(--ig-input-text-primary)",
@@ -184,7 +184,7 @@ export default function ForgotPasswordPage() {
               placeholder="Mật khẩu mới (tối thiểu 6 ký tự)"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-lg text-sm outline-none"
+              className="w-full px-3.5 py-2.5 rounded-lg text-ig-body outline-none"
               style={{
                 backgroundColor: "var(--ig-secondary-background)",
                 color: "var(--ig-input-text-primary)",
@@ -194,7 +194,7 @@ export default function ForgotPasswordPage() {
             {error && (
               <p
                 role="alert"
-                className="text-xs"
+                className="text-ig-meta"
                 style={{ color: "var(--ig-error-or-destructive)" }}
               >
                 {error}
@@ -203,7 +203,7 @@ export default function ForgotPasswordPage() {
             <button
               type="submit"
               disabled={code.trim().length < 6 || newPassword.length < 6 || submitting}
-              className="w-full py-2.5 rounded-lg text-sm font-semibold cursor-pointer transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full py-2.5 rounded-lg text-ig-body font-semibold cursor-pointer transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
               style={{
                 backgroundColor: "var(--ig-primary-button)",
                 color: "var(--ig-text-on-color)",
@@ -218,7 +218,7 @@ export default function ForgotPasswordPage() {
           <button
             type="button"
             onClick={() => router.push("/accounts/login")}
-            className="w-full py-2.5 rounded-lg text-sm font-semibold cursor-pointer"
+            className="w-full py-2.5 rounded-lg text-ig-body font-semibold cursor-pointer"
             style={{
               backgroundColor: "var(--ig-primary-button)",
               color: "var(--ig-text-on-color)",
@@ -234,7 +234,7 @@ export default function ForgotPasswordPage() {
         >
           <Link
             href="/accounts/login"
-            className="text-xs font-semibold hover:underline"
+            className="text-ig-meta font-semibold hover:underline"
             style={{ color: "var(--ig-borderless-button-text)" }}
           >
             Quay lại trang đăng nhập

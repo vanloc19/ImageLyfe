@@ -26,12 +26,12 @@
 
   @media (min-width: 769px) and (max-height: 560px) {
     padding-top: 8px;
-    padding-bottom: 10px;
+    padding-bottom: 8px;
   }
 
   @media (min-width: 769px) and (max-height: 450px) {
     padding-top: 4px;
-    padding-bottom: 6px;
+    padding-bottom: 4px;
   }
 
   @media (max-width: 768px) {
@@ -71,9 +71,9 @@
 }
 
 .logo {
-  margin-top: 10px;
+  margin-top: 8px;
   margin-bottom: 12px;
-  padding-left: 11px;
+  padding-left: 12px;
   height: 36px;
   display: flex;
   align-items: center;
@@ -82,13 +82,13 @@
 
   @media (min-width: 769px) and (max-height: 560px) {
     margin-top: 4px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
     height: 30px;
   }
 
   @media (min-width: 769px) and (max-height: 450px) {
     margin-top: 2px;
-    margin-bottom: 6px;
+    margin-bottom: 4px;
     height: 26px;
   }
 
@@ -177,7 +177,7 @@
 .navMainGroup {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   margin-top: auto;
   margin-bottom: auto;
   width: 100%;
@@ -209,10 +209,10 @@
   justify-content: flex-start;
   box-sizing: border-box;
   gap: 16px;
-  padding: 11px 11px;
-  border-radius: 8px;
+  padding: 12px 12px;
+  border-radius: var(--ig-radius-button);
   transition: background-color 0.15s ease;
-  font-size: 15px;
+  font-size: var(--ig-text-body-size);
   cursor: pointer;
   width: 100%;
   background: transparent;
@@ -229,15 +229,15 @@
   }
 
   @media (min-width: 769px) and (max-height: 560px) {
-    padding: 7px 11px;
+    padding: 8px 12px;
     gap: 12px;
-    font-size: 14px;
+    font-size: var(--ig-text-body-size);
   }
 
   @media (min-width: 769px) and (max-height: 450px) {
-    padding: 5px 11px;
-    gap: 10px;
-    font-size: 13.5px;
+    padding: 4px 12px;
+    gap: 8px;
+    font-size: var(--ig-text-body-size);
   }
 
   @media (max-width: 768px) {
@@ -259,8 +259,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: var(--ig-icon-size);
+  height: var(--ig-icon-size);
   flex-shrink: 0;
   transition: width 0.18s ease, height 0.18s ease;
 
@@ -269,12 +269,12 @@
   }
 
   @media (max-width: 768px) {
-    width: 30px;
-    height: 30px;
+    width: var(--ig-icon-size);
+    height: var(--ig-icon-size);
 
     svg {
-      width: 30px;
-      height: 30px;
+      width: var(--ig-icon-size);
+      height: var(--ig-icon-size);
     }
   }
 
@@ -337,8 +337,8 @@
 .avatar {
   img {
     border: none;
-    width: 26px;
-    height: 26px;
+    width: var(--ig-avatar-xs);
+    height: var(--ig-avatar-xs);
     border-radius: 50%;
     object-fit: cover;
     flex-shrink: 0;
@@ -447,11 +447,11 @@
 @media (min-width: 1680px) {
   .sidebar {
     width: 296px;
-    padding: 22px 16px 24px 16px;
+    padding: 20px 16px 24px 16px;
   }
 
   .logo {
-    margin-top: 6px;
+    margin-top: 4px;
     margin-bottom: 16px;
     height: 44px;
     padding-left: 12px;
@@ -485,9 +485,9 @@
   .navItem {
     padding: 12px 12px;
     gap: 20px;
-    font-size: 18px;
-    line-height: 24px;
-    border-radius: 12px;
+    font-size: var(--ig-text-heading-size);
+    line-height: var(--ig-text-heading-line);
+    border-radius: var(--ig-radius-card);
   }
 
   .iconBox {
@@ -531,7 +531,7 @@
     margin-top: 8px;
     margin-bottom: 16px;
     height: clamp(44px, 3.6dvh, 56px);
-    padding-left: 15px;
+    padding-left: 16px;
   }
 
   .logoExpanded {
@@ -556,15 +556,15 @@
   }
 
   .navMainGroup {
-    gap: 10px;
+    gap: 8px;
   }
 
   .navItem {
     padding: clamp(10px, 1.3dvh, 15px) 15px;
     gap: 24px;
-    font-size: 21px;
-    line-height: 28px;
-    border-radius: 14px;
+    font-size: var(--ig-text-title-size);
+    line-height: var(--ig-text-title-line);
+    border-radius: var(--ig-radius-card);
   }
 
   .iconBox {

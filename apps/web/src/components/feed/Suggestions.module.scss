@@ -9,13 +9,13 @@
   top: 0;
   right: 0;
   width: 100%;
-  margin-right: 15px;
+  margin-right: 16px;
   padding-right: 50px;
   height: auto;
 
   @media (min-width: 1920px) {
     max-width: 460px;
-    padding-top: 22px;
+    padding-top: 20px;
     padding-right: 60px;
 
     .userAvatar {
@@ -25,18 +25,18 @@
 
     .username,
     .suggestionsTitle {
-      font-size: 15px;
+      font-size: var(--ig-text-body-size);
     }
 
     .fullName,
     .suggestionText,
     .switchButton,
     .seeAllButton {
-      font-size: 13px;
+      font-size: var(--ig-text-meta-size);
     }
 
     .suggestionsList {
-      gap: 18px;
+      gap: 16px;
     }
   }
 
@@ -48,23 +48,23 @@
     .userAvatar {
       width: 58px;
       height: 58px;
-      margin-right: 14px;
+      margin-right: 12px;
     }
 
     .username,
     .suggestionsTitle {
-      font-size: 18px;
+      font-size: var(--ig-text-heading-size);
     }
 
     .fullName,
     .suggestionText,
     .switchButton,
     .seeAllButton {
-      font-size: 15px;
+      font-size: var(--ig-text-body-size);
     }
 
     .suggestionsList {
-      gap: 22px;
+      gap: 20px;
     }
   }
 
@@ -109,7 +109,7 @@
 
 .username {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
   font-weight: 600;
   color: var(--ig-primary-text);
 }
@@ -117,7 +117,7 @@
 .fullName,
 .suggestionText {
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: var(--ig-text-meta-size);
   color: var(--ig-secondary-text);
 }
 
@@ -126,7 +126,7 @@
   border: none;
   cursor: pointer;
   color: var(--ig-borderless-button-text);
-  font-size: 12px;
+  font-size: var(--ig-text-meta-size);
   font-weight: 600;
   padding: 0;
   margin-left: 8px;
@@ -145,7 +145,7 @@
 }
 
 .suggestionsTitle {
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
   font-weight: 600;
   color: var(--ig-secondary-text);
   margin: 0; // Loại bỏ margin-bottom: 20px để căn thẳng hàng
@@ -156,7 +156,7 @@
   border: none;
   cursor: pointer;
   color: var(--ig-primary-text);
-  font-size: 12px;
+  font-size: var(--ig-text-meta-size);
   font-weight: 500;
   padding: 0;
   transition: all 0.2s ease;
@@ -171,7 +171,7 @@
 .suggestionsList {
   display: flex;
   flex-direction: column;
-  gap: 15px;
+  gap: 16px;
   transition: all 0.3s ease-in-out;
   overflow-y: auto;
   max-height: 55dvh; // Giới hạn chiều cao tối đa
@@ -187,7 +187,7 @@
 
   &::-webkit-scrollbar-thumb {
     background: var(--ig-scroll-thumb);
-    border-radius: 2px;
+    border-radius: var(--ig-radius-media);
   }
 
   &::-webkit-scrollbar-thumb:hover {
@@ -229,7 +229,7 @@
   border: none;
   cursor: pointer;
   color: var(--ig-borderless-button-text);
-  font-size: 12px;
+  font-size: var(--ig-text-meta-size);
   font-weight: 600;
   padding: 0;
   margin-left: auto;
@@ -282,10 +282,10 @@
   border: none;
   cursor: pointer;
   color: var(--ig-primary-text);
-  font-size: 12px;
+  font-size: var(--ig-text-meta-size);
   font-weight: 500;
   padding: 8px 16px;
-  border-radius: 4px;
+  border-radius: var(--ig-radius-button);
   transition: all 0.2s ease;
 
   &:hover {
@@ -312,7 +312,7 @@
 // Thêm style cho error text
 .errorText {
   color: #ed4956;
-  font-size: 11px;
+  font-size: var(--ig-text-micro-size);
   margin-top: 2px;
 }
 

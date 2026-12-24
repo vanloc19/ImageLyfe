@@ -207,7 +207,7 @@ export default function ViewStoryUi({
             }}
           >
             <Plus size={20} strokeWidth={2} />
-            <span className="text-[11px] font-medium">Mới</span>
+            <span className="text-ig-micro font-medium">Mới</span>
           </button>
         </div>
 

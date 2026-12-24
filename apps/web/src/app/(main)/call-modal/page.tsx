@@ -22,12 +22,12 @@ export default function CallModalPage() {
   if (ended) {
     return (
       <div className="fixed inset-0 flex flex-col items-center justify-center gap-4 bg-zinc-950 text-white p-6 text-center">
-        <p role="status" className="text-base text-zinc-200">
+        <p role="status" className="text-ig-heading text-zinc-200">
           Cuộc gọi đã kết thúc. Bạn có thể đóng tab này hoặc quay lại ứng dụng.
         </p>
         <Link
           href="/"
-          className="rounded-full bg-[#0095f6] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1877f2]"
+          className="rounded-full bg-[#0095f6] px-5 py-2.5 text-ig-body font-semibold text-white hover:bg-[#1877f2]"
         >
           Quay lại ImageLyfe
         </Link>

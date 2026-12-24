@@ -19,12 +19,12 @@ export default function MainErrorPage(props: {
         gap: "12px",
       }}
     >
-      <h2 style={{ fontSize: "20px", fontWeight: 600, margin: 0 }}>
+      <h2 style={{ fontSize: "var(--ig-text-title-size)", fontWeight: 600, margin: 0 }}>
         Đã xảy ra lỗi khi tải trang.
       </h2>
       <p
         style={{
-          fontSize: "14px",
+          fontSize: "var(--ig-text-body-size)",
           color: "var(--ig-secondary-text)",
           margin: 0,
         }}
@@ -41,7 +41,7 @@ export default function MainErrorPage(props: {
           border: "none",
           background: "var(--ig-primary-button)",
           color: "#ffffff",
-          fontSize: "14px",
+          fontSize: "var(--ig-text-body-size)",
           fontWeight: 600,
           cursor: "pointer",
         }}

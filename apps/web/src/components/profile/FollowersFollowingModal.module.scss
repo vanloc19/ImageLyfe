@@ -6,7 +6,7 @@
 
 .modalContent {
   background-color: var(--ig-elevated-background);
-  border-radius: 12px;
+  border-radius: var(--ig-radius-card);
   border: 1px solid var(--ig-elevated-separator);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
   overflow: hidden;
@@ -31,7 +31,7 @@
 .modalTitle {
   color: var(--ig-primary-text);
   font-weight: 600;
-  font-size: 16px;
+  font-size: var(--ig-text-heading-size);
 }
 
 .closeButton {
@@ -81,7 +81,7 @@
 
   &::-webkit-scrollbar-thumb {
     background-color: var(--ig-scroll-thumb);
-    border-radius: 3px;
+    border-radius: var(--ig-radius-media);
 
     &:hover {
       background-color: var(--ig-stroke);
@@ -134,7 +134,7 @@
 
 .noResultsText {
   color: var(--ig-secondary-text);
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
 }
 
 .errorText {
@@ -154,8 +154,8 @@
   }
 
   .removeButton {
-    font-size: 13px;
-    padding: 6px 12px;
+    font-size: var(--ig-text-meta-size);
+    padding: 4px 12px;
     min-width: 50px;
   }
 }

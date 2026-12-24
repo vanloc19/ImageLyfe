@@ -136,7 +136,7 @@ export default function MoreMenu({
               >
                 <ChevronLeft size={18} />
               </button>
-              <span className="text-sm font-semibold">Chuyển chế độ</span>
+              <span className="text-ig-body font-semibold">Chuyển chế độ</span>
             </div>
             <ActiveThemeIcon size={18} color="currentColor" />
           </div>
@@ -158,11 +158,11 @@ export default function MoreMenu({
                   <div className="flex items-center gap-3 min-w-0">
                     <OptionIcon size={18} color="currentColor" className="shrink-0" />
                     <div className="min-w-0">
-                      <div className="text-sm font-medium leading-tight">
+                      <div className="text-ig-body font-medium leading-ig-heading">
                         {option.label}
                       </div>
                       <div
-                        className="text-xs leading-tight mt-0.5"
+                        className="text-ig-meta leading-ig-heading mt-0.5"
                         style={{ color: "var(--ig-secondary-text)" }}
                       >
                         {option.description}
@@ -216,7 +216,7 @@ export default function MoreMenu({
                         item.icon
                       )}
                     </span>
-                    <span className="text-sm">{item.label}</span>
+                    <span className="text-ig-body">{item.label}</span>
                   </button>
                 ))}
               </div>
@@ -281,11 +281,11 @@ export default function MoreMenu({
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <Icon size={20} color="currentColor" />
-                  <span className="text-sm">{label}</span>
+                  <span className="text-ig-body">{label}</span>
                 </span>
                 {badge && (
                   <span
-                    className="text-xs px-2 py-0.5 rounded-full"
+                    className="text-ig-meta px-2 py-0.5 rounded-full"
                     style={{
                       backgroundColor: "var(--ig-secondary-background)",
                       color: "var(--ig-secondary-text)",
@@ -312,7 +312,7 @@ export default function MoreMenu({
             className="w-full text-left px-4 py-2.5 cursor-pointer hover:bg-[var(--ig-hover-overlay)] flex items-center gap-3 transition-colors"
             style={{ color: "var(--ig-menu-text)" }}
           >
-            <span className="text-sm">Threads</span>
+            <span className="text-ig-body">Threads</span>
           </button>
 
           <div
@@ -329,7 +329,7 @@ export default function MoreMenu({
             className="w-full text-left px-4 py-2.5 cursor-pointer hover:bg-[var(--ig-hover-overlay)] transition-colors"
             style={{ color: "var(--ig-menu-text)" }}
           >
-            <span className="text-sm">Chuyển tài khoản</span>
+            <span className="text-ig-body">Chuyển tài khoản</span>
           </button>
           <button
             type="button"
@@ -338,10 +338,10 @@ export default function MoreMenu({
             disabled={isLoggingOut}
             style={{ color: "var(--ig-menu-text)" }}
           >
-            <span className="text-sm">Đăng xuất</span>
+            <span className="text-ig-body">Đăng xuất</span>
           </button>
           {logoutError && (
-            <p role="alert" className="px-4 py-2 text-sm text-[#ed4956]">
+            <p role="alert" className="px-4 py-2 text-ig-body text-[#ed4956]">
               {logoutError}
             </p>
           )}

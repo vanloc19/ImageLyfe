@@ -3,7 +3,7 @@
   flex-direction: column;
   width: 280px;
   max-width: 100%;
-  border-radius: 16px;
+  border-radius: var(--ig-radius-card);
   overflow: hidden;
   background-color: #25292e;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -31,7 +31,7 @@
 .previewCardCompact {
   width: 236px;
   max-width: 100%;
-  border-radius: 14px;
+  border-radius: var(--ig-radius-card);
 }
 
 .previewCardOwn {
@@ -50,7 +50,7 @@
 
 .skeletonCard {
   height: 64px;
-  border-radius: 16px;
+  border-radius: var(--ig-radius-card);
   pointer-events: none;
   cursor: default;
 }
@@ -82,32 +82,32 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   min-width: 0;
 }
 
 .previewCardCompact .metaBody {
-  padding: 8px 10px;
+  padding: 8px 8px;
 }
 
 .domainRow {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
 }
 
 .faviconSmall {
   width: 14px;
   height: 14px;
-  border-radius: 3px;
+  border-radius: var(--ig-radius-button);
   object-fit: contain;
   flex-shrink: 0;
 }
 
 .domainText {
-  font-size: 11.5px;
-  line-height: 15px;
+  font-size: var(--ig-text-micro-size);
+  line-height: var(--ig-text-micro-line);
   font-weight: 500;
   color: #9ea6b0;
   overflow: hidden;
@@ -120,8 +120,8 @@
 }
 
 .titleText {
-  font-size: 13.5px;
-  line-height: 18px;
+  font-size: var(--ig-text-body-size);
+  line-height: var(--ig-text-body-line);
   font-weight: 600;
   color: var(--ig-primary-text);
   display: -webkit-box;
@@ -132,13 +132,13 @@
 }
 
 .previewCardCompact .titleText {
-  font-size: 12.5px;
-  line-height: 17px;
+  font-size: var(--ig-text-meta-size);
+  line-height: var(--ig-text-meta-line);
 }
 
 .descText {
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--ig-text-meta-size);
+  line-height: var(--ig-text-meta-line);
   color: #b4bcc6;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -152,27 +152,27 @@
 }
 
 .previewCardCompact .descText {
-  font-size: 11.5px;
-  line-height: 15px;
+  font-size: var(--ig-text-micro-size);
+  line-height: var(--ig-text-micro-line);
 }
 
 .logoRow {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 10px 12px;
+  gap: 12px;
+  padding: 8px 12px;
   min-width: 0;
 }
 
 .previewCardCompact .logoRow {
-  gap: 9px;
-  padding: 8px 10px;
+  gap: 8px;
+  padding: 8px 8px;
 }
 
 .logoBox {
   width: 48px;
   height: 48px;
-  border-radius: 10px;
+  border-radius: var(--ig-radius-button);
   background-color: #16191d;
   border: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
@@ -190,7 +190,7 @@
 .previewCardCompact .logoBox {
   width: 40px;
   height: 40px;
-  border-radius: 8px;
+  border-radius: var(--ig-radius-button);
 }
 
 .logoImg {
