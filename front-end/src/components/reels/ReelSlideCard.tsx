@@ -255,7 +255,12 @@ export const ReelSlideCard = memo(function ReelSlideCard({
   );
 
   return (
-    <div className={styles.reelStage} data-reel-id={reel._id}>
+    <div
+      className={`${styles.reelStage} ${
+        isActive ? styles.reelStageActive : ""
+      }`}
+      data-reel-id={reel._id}
+    >
       <div className={styles.desktopMetaCol}>
         {renderAuthorAndCaption("desktop")}
       </div>

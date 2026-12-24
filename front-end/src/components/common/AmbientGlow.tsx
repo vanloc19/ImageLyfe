@@ -132,7 +132,7 @@ function computeFrameBeatKick(
 /**
  * Process the live 24x32 video frame into a smooth, vibrant, dot-free cinema light map:
  * - Boosts true hues organically while softening washed-out white glare.
- * - On dark/black pixels, weaves in a moody obsidian-slate rhythmic aura driven by beatPulse.
+ * - Dark/black pixels stay transparent (no dark halo).
  */
 function updateSmoothLightBuffer(
   raw: Uint8ClampedArray,
@@ -141,15 +141,13 @@ function updateSmoothLightBuffer(
   blend: number,
   beatPulse: number,
   variant: "feed" | "reels" | "modal" | "story"
-): number {
+): void {
   const variantGain =
     variant === "story" || variant === "reels"
       ? 0.96
       : variant === "modal"
       ? 0.92
       : 0.86;
-  const pixels = raw.length / 4;
-  let lumTotal = 0;
 
   for (let i = 0; i < raw.length; i += 4) {
     const r = raw[i];
@@ -165,14 +163,13 @@ function updateSmoothLightBuffer(
     const chroma = max - min;
     const sat = max > 0.001 ? chroma / max : 0;
     const lum = 0.2126 * rf + 0.7152 * gf + 0.0722 * bf;
-    lumTotal += lum;
 
     // Preserve natural color hue with subtle cinema saturation lift
     const avg = (r + g + b) / 3;
     const satBoost = 1.34;
-    let cr = clamp(avg + (r - avg) * satBoost, 0, 255);
-    let cg = clamp(avg + (g - avg) * satBoost, 0, 255);
-    let cb = clamp(avg + (b - avg) * satBoost, 0, 255);
+    const cr = clamp(avg + (r - avg) * satBoost, 0, 255);
+    const cg = clamp(avg + (g - avg) * satBoost, 0, 255);
+    const cb = clamp(avg + (b - avg) * satBoost, 0, 255);
 
     // Gently tame bright flat white/gray glare so light stays warm and natural
     const washedScale =
@@ -182,19 +179,9 @@ function updateSmoothLightBuffer(
         ? 0.72
         : 1.0;
 
-    // Dark pixel obsidian-smoke beat response: lifts pure black scenes into moody 3D dark aura
-    const darkFactor = 1 - smoothstep(0.06, 0.26, lum);
-    const beatLift = 1 + beatPulse * (0.14 + darkFactor * 0.45);
+    const beatLift = 1 + beatPulse * 0.14;
 
-    const obsidianR = lerp(58, cr, 0.35);
-    const obsidianG = lerp(64, cg, 0.35);
-    const obsidianB = lerp(78, cb, 0.4);
-
-    cr = lerp(cr, obsidianR, darkFactor * 0.72);
-    cg = lerp(cg, obsidianG, darkFactor * 0.72);
-    cb = lerp(cb, obsidianB, darkFactor * 0.72);
-
-    // Per-pixel alpha: vivid chromatic edges glow richly; dark scenes pulse smoothly with beatPulse
+    // Per-pixel alpha: vivid chromatic edges glow richly; dark pixels stay fully transparent
     const colorAlpha = clamp(
       (0.32 + Math.pow(chroma, 0.9) * 0.56) *
         smoothstep(0.04, 0.22, lum) *
@@ -202,13 +189,8 @@ function updateSmoothLightBuffer(
       0,
       0.86
     );
-    const darkAlpha = clamp(
-      darkFactor * (0.24 + beatPulse * 0.42),
-      0,
-      0.66
-    );
     const targetAlpha = clamp(
-      Math.max(colorAlpha, darkAlpha) * variantGain * beatLift * 255,
+      colorAlpha * variantGain * beatLift * 255,
       0,
       230
     );
@@ -223,16 +205,12 @@ function updateSmoothLightBuffer(
     outData[i + 2] = Math.round(clamp(smoothBuf[i + 2], 0, 255));
     outData[i + 3] = Math.round(clamp(smoothBuf[i + 3], 0, 255));
   }
-
-  const sceneAvgLum = lumTotal / Math.max(1, pixels);
-  return 1 - smoothstep(0.07, 0.28, sceneAvgLum);
 }
 
 /**
  * Render continuous, organic, dot-free cinema ambience:
  * - Projects the smoothed live video frame seamlessly across the glow canvas
  * - Feathers all 4 edges cleanly to exact 0 alpha via ONE smooth elliptical mask (zero polka dots, zero box seams)
- * - Renders velvety obsidian 3D elevation shadow on dark/black videos pulsing with beatPulse
  */
 function applyFourSideFeatherMask(
   ctx: CanvasRenderingContext2D,
@@ -272,14 +250,12 @@ function applyFourSideFeatherMask(
 
 function renderContinuousAmbient(
   ctx: CanvasRenderingContext2D,
-  shadowCtx: CanvasRenderingContext2D | null,
   sourceCanvas: HTMLCanvasElement,
   w: number,
   h: number,
   variant: "feed" | "reels" | "modal" | "story",
   fracX: number,
   fracY: number,
-  sceneDarkness: number,
   beatPulse: number
 ) {
   ctx.clearRect(0, 0, w, h);
@@ -287,7 +263,7 @@ function renderContinuousAmbient(
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
 
-  const pulseExpand = 1 + beatPulse * (0.04 + sceneDarkness * 0.08);
+  const pulseExpand = 1 + beatPulse * 0.04;
   let drawW: number;
   let drawH: number;
 
@@ -314,30 +290,12 @@ function renderContinuousAmbient(
 
   // Separable 4-side soft-rectangle feather mask -> smooth glow on top, bottom, left, right & all 4 corners
   applyFourSideFeatherMask(ctx, w, h);
-
-  // Layer 1 (normal blend): Continuous 4-side velvety obsidian 3D shadow lift pulsing on dark/black videos
-  if (shadowCtx) {
-    shadowCtx.clearRect(0, 0, w, h);
-    if (sceneDarkness > 0.05) {
-      const shadowAlpha = clamp(
-        sceneDarkness * (0.58 + beatPulse * 0.36),
-        0,
-        0.92
-      );
-      const sw = w * clamp(fracX * 0.94 + 0.12 + beatPulse * 0.08, 0.72, 0.98);
-      const sh = h * clamp(0.88 + beatPulse * 0.08, 0.84, 0.98);
-      shadowCtx.globalCompositeOperation = "source-over";
-      shadowCtx.fillStyle = `rgba(0, 0, 0, ${shadowAlpha.toFixed(3)})`;
-      shadowCtx.fillRect((w - sw) / 2, (h - sh) / 2, sw, sh);
-      applyFourSideFeatherMask(shadowCtx, w, h);
-    }
-  }
 }
 
 /**
- * Continuous Cinematic Ambient Mode — strictly for VIDEO playback.
+ * Continuous Cinematic Ambient Mode — strictly for VIDEO/image playback.
  * Projects a temporally smoothed, color-balanced live video frame through an organic
- * feathered mask (zero discrete dots or seams), with obsidian 3D beat-pulse on dark videos.
+ * feathered mask (zero discrete dots or seams).
  */
 export default function AmbientGlow({
   src,
@@ -348,13 +306,11 @@ export default function AmbientGlow({
 }: AmbientGlowProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const shadowCanvasRef = useRef<HTMLCanvasElement>(null);
   const probeCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const sourceCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const smoothPixelsRef = useRef<Float32Array | null>(null);
   const prevFrameRef = useRef<Uint8ClampedArray | null>(null);
   const beatPulseRef = useRef(0);
-  const sceneDarknessRef = useRef(0);
   const hasDrawnOnceRef = useRef(false);
   const [hasLiveFrame, setHasLiveFrame] = useState(false);
   const [useCssImageFallback, setUseCssImageFallback] = useState(false);
@@ -366,7 +322,6 @@ export default function AmbientGlow({
     prevFrameRef.current = null;
     smoothPixelsRef.current = null;
     beatPulseRef.current = 0;
-    sceneDarknessRef.current = 0;
   }, [src, type]);
 
   // One-shot static cinema ambient glow for IMAGE posts (zero RAF loop; falls back to CSS blur if CORS blocks readback)
@@ -384,8 +339,6 @@ export default function AmbientGlow({
       setUseCssImageFallback(true);
       return;
     }
-    const shadowCtx =
-      shadowCanvasRef.current?.getContext("2d", { alpha: true }) || null;
 
     if (!probeCanvasRef.current) {
       const p = document.createElement("canvas");
@@ -422,7 +375,7 @@ export default function AmbientGlow({
         const smoothBuf = new Float32Array(data.length);
         for (let i = 0; i < data.length; i++) smoothBuf[i] = data[i];
 
-        const sceneDarkness = updateSmoothLightBuffer(
+        updateSmoothLightBuffer(
           data,
           smoothBuf,
           outImageData.data,
@@ -441,14 +394,12 @@ export default function AmbientGlow({
 
         renderContinuousAmbient(
           ctx,
-          shadowCtx,
           sourceCanvasRef.current!,
           canvas.width,
           canvas.height,
           variant,
           fracX,
           fracY,
-          sceneDarkness,
           0.08
         );
         hasDrawnOnceRef.current = true;
@@ -476,8 +427,6 @@ export default function AmbientGlow({
     if (!canvas) return;
     const ctx = canvas.getContext("2d", { alpha: true });
     if (!ctx) return;
-    const shadowCtx =
-      shadowCanvasRef.current?.getContext("2d", { alpha: true }) || null;
 
     if (!probeCanvasRef.current) {
       const p = document.createElement("canvas");
@@ -550,7 +499,7 @@ export default function AmbientGlow({
               ? 1
               : 0.18 + beatPulseRef.current * 0.22;
 
-          const sceneDarkness = updateSmoothLightBuffer(
+          updateSmoothLightBuffer(
             data,
             smoothPixelsRef.current,
             outImageData.data,
@@ -559,24 +508,16 @@ export default function AmbientGlow({
             variant
           );
 
-          sceneDarknessRef.current = lerp(
-            sceneDarknessRef.current,
-            sceneDarkness,
-            instant || !hasDrawnOnceRef.current ? 1 : 0.18
-          );
-
           sourceCtx.putImageData(outImageData, 0, 0);
 
           renderContinuousAmbient(
             ctx,
-            shadowCtx,
             sourceCanvasRef.current!,
             canvas.width,
             canvas.height,
             variant,
             fracX,
             fracY,
-            sceneDarknessRef.current,
             beatPulseRef.current
           );
           hasDrawnOnceRef.current = true;
@@ -645,22 +586,13 @@ export default function AmbientGlow({
           className={styles.fallbackImageGlow}
         />
       ) : (
-        <>
-          <canvas
-            ref={shadowCanvasRef}
-            width={160}
-            height={220}
-            className={styles.darkShadowCanvas}
-            style={{ opacity: hasLiveFrame ? 1 : 0 }}
-          />
-          <canvas
-            ref={canvasRef}
-            width={160}
-            height={220}
-            className={styles.glowCanvas}
-            style={{ opacity: hasLiveFrame ? 1 : 0 }}
-          />
-        </>
+        <canvas
+          ref={canvasRef}
+          width={160}
+          height={220}
+          className={styles.glowCanvas}
+          style={{ opacity: hasLiveFrame ? 1 : 0 }}
+        />
       )}
     </div>
   );
