@@ -1,0 +1,16 @@
+{
+  "name": "imagelyfe",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "services/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w apps/web & npm run server -w apps/gateway & wait",
+    "start": "npm run start -w apps/gateway",
+    "test": "npm run test -w apps/gateway",
+    "build": "npm run build -w apps/web"
+  }
+}

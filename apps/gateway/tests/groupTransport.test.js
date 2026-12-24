@@ -14,7 +14,7 @@ import { installGroupAuth, protectGroupSocket, emitGroupUsers } from '../server/
 import { handleGroupCalls, createGroupCall, getActiveGroupCall } from '../server/groupCall.service.js';
 
 const require = createRequire(import.meta.url);
-const clientPath = process.env.SOCKET_IO_CLIENT_PATH || '../../front-end/node_modules/socket.io-client';
+const clientPath = process.env.SOCKET_IO_CLIENT_PATH || '../../../apps/web/node_modules/socket.io-client';
 const { io: client } = require(clientPath);
 const id=n=>n.toString(16).padStart(24,'0');
 const users=Array.from({length:4},(_,n)=>({_id:id(n+1),username:`synthetic-${n}`}));

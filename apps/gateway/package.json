@@ -1,11 +1,12 @@
 {
-  "name": "back-end",
+  "name": "@imagelyfe/gateway",
   "version": "1.0.0",
   "main": "app.js",
   "type": "module",
   "scripts": {
     "start": "node app.js",
-    "server": "nodemon app.js"
+    "server": "nodemon app.js",
+    "test": "node --test tests/*.test.js"
   },
   "keywords": [],
   "author": "",
