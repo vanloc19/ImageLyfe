@@ -2,10 +2,10 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
 import { User, Message, GroupMessage, GroupConversation as Group } from '@imagelyfe/db';
-import { handleCall, requireDirectSession } from '../server/call.service.js';
-import * as direct from '../server/call.service.js';
-import { createGroupCall, joinGroupCall, leaveGroupCall, declineGroupCall, expireGroupCalls, beginPromotion, getActiveGroupCall } from '../server/groupCall.service.js';
-import { setGroupIO } from '../server/groupAuth.js';
+import { handleCall, requireDirectSession } from '@imagelyfe/chat';
+import * as direct from '@imagelyfe/chat';
+import { createGroupCall, joinGroupCall, leaveGroupCall, declineGroupCall, expireGroupCalls, beginPromotion, getActiveGroupCall } from '@imagelyfe/chat';
+import { setGroupIO } from '@imagelyfe/chat';
 
 const id = n => n.toString(16).padStart(24, '0');
 const users = [1, 2, 3].map(n => ({ _id: id(n), username: `synthetic-${n}`, profilePicture: '' }));

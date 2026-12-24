@@ -1,6 +1,6 @@
 import { Note, User, Message } from '@imagelyfe/db';
-import { getIO } from '../middlewares/socket.middleware.js';
-import { ensureVirtualMessengerSeeded } from '../helper/virtualMessengerSeed.js';
+import { getChatIO } from './chatIO.js';
+import { ensureVirtualMessengerSeeded } from './virtualMessengerSeed.js';
 
 const AUTHOR_FIELDS = 'username fullName profilePicture checkMark';
 const ALLOWED_AUDIENCES = new Set(['mutual', 'close_friends', 'everyone']);
@@ -105,7 +105,7 @@ export const upsertNote = async (req, res) => {
     const note = serializeNote(updated);
 
     try {
-      getIO().emit('note:updated', { note });
+      getChatIO().emit('note:updated', { note });
     } catch {
       // Socket may not be initialized in isolated test runs
     }
@@ -121,7 +121,7 @@ export const deleteNote = async (req, res) => {
   try {
     await Note.findOneAndDelete({ author: req.user._id });
     try {
-      getIO().emit('note:deleted', { authorId: String(req.user._id) });
+      getChatIO().emit('note:deleted', { authorId: String(req.user._id) });
     } catch {
       // Socket optional
     }

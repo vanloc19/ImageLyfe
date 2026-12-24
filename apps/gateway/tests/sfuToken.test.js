@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
-import { issueGroupCallSfuConfig, loadLiveKitProviders } from '../server/sfuToken.service.js';
+import { issueGroupCallSfuConfig, loadLiveKitProviders } from '@imagelyfe/chat';
 
 const id = (n) => n.toString(16).padStart(24, '0');
 

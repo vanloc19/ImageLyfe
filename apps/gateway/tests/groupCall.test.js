@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGroupCall, inviteToGroupCall, joinGroupCall, leaveGroupCall, declineGroupCall, signalGroupCall, updateGroupCall, expireGroupCalls, getActiveGroupCall, handleGroupCalls, beginPromotion } from '../server/groupCall.service.js';
+import { createGroupCall, inviteToGroupCall, joinGroupCall, leaveGroupCall, declineGroupCall, signalGroupCall, updateGroupCall, expireGroupCalls, getActiveGroupCall, handleGroupCalls, beginPromotion } from '@imagelyfe/chat';
 import { GroupConversation as Group, User, Message, GroupMessage } from '@imagelyfe/db';
 // Call history is exercised without opening a MongoDB connection.
 Message.create = GroupMessage.create = async data => ({ ...data, _id: 'synthetic-history', createdAt: new Date() });
 Group.updateOne = async () => ({});
-import { requireDirectSession, handleCall } from '../server/call.service.js';
-import { setGroupIO } from '../server/groupAuth.js';
+import { requireDirectSession, handleCall } from '@imagelyfe/chat';
+import { setGroupIO } from '@imagelyfe/chat';
 const id=n=>n.toString(16).padStart(24,'0');
 const users=Array.from({length:9},(_,n)=>({_id:id(n+1),username:`synthetic-${n}`}));
 let groupNumber=100;

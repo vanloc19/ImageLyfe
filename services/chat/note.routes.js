@@ -1,6 +1,6 @@
 import express from 'express';
 import { verifyToken } from '@imagelyfe/common';
-import { getNotes, upsertNote, deleteNote } from '../controllers/note.controller.js';
+import { getNotes, upsertNote, deleteNote } from './note.controller.js';
 
 const router = express.Router();
 

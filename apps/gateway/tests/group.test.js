@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GroupConversation as Group, GroupMessage as Message, User } from '@imagelyfe/db';
-import { createGroup, getGroup, addGroupMembers, sendGroupMessage, getGroupMessages, markGroupRead } from '../controllers/group.controller.js';
-import { authenticateGroupSocket, rejectReservedRoom, setGroupIO } from '../server/groupAuth.js';
-import * as groupController from '../controllers/group.controller.js';
+import { createGroup, getGroup, addGroupMembers, sendGroupMessage, getGroupMessages, markGroupRead } from '@imagelyfe/chat';
+import { authenticateGroupSocket, rejectReservedRoom, setGroupIO } from '@imagelyfe/chat';
+import * as groupController from '@imagelyfe/chat';
 import jwt from 'jsonwebtoken';
 
 const id = n => n.toString(16).padStart(24, '0');

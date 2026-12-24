@@ -2,9 +2,9 @@ import mongoose from 'mongoose';
 import { Message, GroupConversation as Group, GroupMessage, User, Story, ChatPreference } from '@imagelyfe/db';
 import { getVirtualStoryStatusMap, buildHasCheckMarkExpr, buildIsRealUserExpr, buildScoreExpr, isRealUserDoc } from '@imagelyfe/common';
 import { groupView } from './group.controller.js';
-import { validId } from '../server/groupAuth.js';
-import { getIO } from '../middlewares/socket.middleware.js';
-import { ensureVirtualMessengerSeeded } from '../helper/virtualMessengerSeed.js';
+import { validId } from './groupAuth.js';
+import { getChatIO } from './chatIO.js';
+import { ensureVirtualMessengerSeeded } from './virtualMessengerSeed.js';
 import { ensureEngagementScoresSynced } from "@imagelyfe/user";
 
 export async function getInbox(req, res) {
@@ -196,7 +196,7 @@ export async function getInbox(req, res) {
       for (const p of prefs) prefsMap.set(String(p.targetUserId), p);
     }
     let ioInstance = null;
-    try { ioInstance = getIO(); } catch { /* Presence is optional before socket startup. */ }
+    try { ioInstance = getChatIO(); } catch { /* Presence is optional before socket startup. */ }
     const isOnlineFor = (user) => {
       if (user.showActivityStatus === false) return false;
       if (ioInstance?.isUserVisiblyOnline) return ioInstance.isUserVisiblyOnline(String(user._id));

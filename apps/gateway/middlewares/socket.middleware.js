@@ -1,12 +1,14 @@
 import { Server as SocketIOServer } from 'socket.io';
-import { COMPOSER_TRANSPORT_LIMIT } from '../server/composer.service.js';
-import { handleMessages } from '../server/message.service.js';
-import { handleCall, deliverPendingDirectCall } from '../server/call.service.js';
+import {
+  COMPOSER_TRANSPORT_LIMIT,
+  deliverPendingDirectCall,
+  installChatAuth,
+  registerSocket as registerChatSocket,
+  setupChatSocket,
+} from '@imagelyfe/chat';
 import { registerSocket as registerSocialSocket } from '@imagelyfe/social';
 import { getAllowedOrigins } from '@imagelyfe/common';
-import { installGroupAuth, protectGroupSocket } from '../server/groupAuth.js';
 import { syncOnlineState } from '@imagelyfe/user';
-import { handleGroupCalls } from '../server/groupCall.service.js';
 
 let io;
 const onlineUsers = new Map();
@@ -39,11 +41,10 @@ export const initSocket = (server) => {
   io.visibleOnlineUsers = visibleOnlineUsers;
   io.isUserVisiblyOnline = (uid) => visibleOnlineUsers.has(String(uid));
   io.getVisibleOnlineIds = () => Array.from(visibleOnlineUsers);
-  installGroupAuth(io);
+  installChatAuth(io);
 
   io.on('connection', (socket) => {
-    protectGroupSocket(socket);
-    handleGroupCalls(socket, io);
+    setupChatSocket(socket, io);
 
     socket.on('requestOnlineSnapshot', () => {
       socket.emit('onlineUsersSnapshot', {
@@ -137,8 +138,7 @@ const userDoc = await syncOnlineState(uid, { isOnline: true, now });
     });
     registerSocialSocket(socket, io);
 
-    handleMessages(socket, io, onlineUsers);
-    handleCall(socket, io, onlineUsers);
+    registerChatSocket(socket, io, onlineUsers);
 
     socket.on('disconnect', () => {
       for (const [userId, socketSet] of onlineUsers.entries()) {

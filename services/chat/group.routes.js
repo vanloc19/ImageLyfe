@@ -22,7 +22,7 @@ import {
   inviteGroupCall,
   getGroupCallSfuToken,
   promoteDirectCall,
-} from '../controllers/group.controller.js';
+} from './group.controller.js';
 
 const router = express.Router();
 router.use(verifyToken);

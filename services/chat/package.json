@@ -1,0 +1,19 @@
+{
+  "name": "@imagelyfe/chat",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.js"
+  },
+  "dependencies": {
+    "@imagelyfe/common": "*",
+    "@imagelyfe/db": "*",
+    "@imagelyfe/media": "*",
+    "@imagelyfe/user": "*",
+    "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.14.1",
+    "twilio": "5.6.1"
+  }
+}

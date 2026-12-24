@@ -1,5 +1,4 @@
-// Note half of the virtual messenger seed.
-// ponytail: temporarily in gateway until step 6f moves it into services/chat as ensureVirtualMessengerSeeded.
+// Virtual messenger seed: User half comes from @imagelyfe/user, Note half is owned by the chat service.
 import mongoose from 'mongoose';
 import { User, Note } from '@imagelyfe/db';
 import { seedVirtualUsers, collectVirtualCreators } from '@imagelyfe/user';

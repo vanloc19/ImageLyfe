@@ -14,6 +14,7 @@
   "description": "",
   "dependencies": {
     "@imagelyfe/auth": "*",
+    "@imagelyfe/chat": "*",
     "@imagelyfe/common": "*",
     "@imagelyfe/db": "*",
     "@imagelyfe/media": "*",

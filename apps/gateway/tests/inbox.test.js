@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Message, GroupConversation as Group, User, GroupMessage } from '@imagelyfe/db';
-import { getInbox } from '../controllers/inbox.controller.js';
-import { getMessagesWithPagination } from '../controllers/messenger.controller.js';
+import { getInbox } from '@imagelyfe/chat';
+import { getMessagesWithPagination } from '@imagelyfe/chat';
 const id=n=>n.toString(16).padStart(24,'0');
 const invoke=async(query={})=>{const res={code:200,status(code){this.code=code;return this;},json(body){this.body=body;return this;}};await getMessagesWithPagination({user:{_id:id(1)},params:{userId:id(2)},query},res);return res;};
 test('direct history defaults to fifty, has stable owned cursor, and GET never marks read',async()=>{

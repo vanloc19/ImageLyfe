@@ -1,4 +1,4 @@
-import { getInbox } from '../controllers/inbox.controller.js';
+import { getInbox } from './inbox.controller.js';
 import express from 'express';
 import {
   sendMessage,
@@ -17,7 +17,7 @@ import {
   clearDirectConversation,
   recallDirectMessage,
   deleteDirectMessageForMe,
-} from '../controllers/messenger.controller.js';
+} from './messenger.controller.js';
 import { verifyToken } from '@imagelyfe/common';
 import { upload } from '@imagelyfe/media';
 import groupRoutes from './group.routes.js';

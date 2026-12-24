@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import mongoose from 'mongoose';
 import { GroupConversation as Group, GroupMessage as Message, User } from '@imagelyfe/db';
 import { uploadImage, uploadVideo, uploadAudio } from '@imagelyfe/media';
-import { validId, groupError, requireGroupMember, memberView, emitGroupUsers } from '../server/groupAuth.js';
+import { validId, groupError, requireGroupMember, memberView, emitGroupUsers } from './groupAuth.js';
 
 const memberFields = 'username fullName profilePicture';
 const messagePopulate = [{ path: 'sender', select: memberFields }, { path: 'replyTo', select: 'text sender', populate: { path: 'sender', select: memberFields } }];
@@ -312,32 +312,32 @@ export const markGroupRead = handler(async (req, res) => {
 });
 export const startGroupCall = handler(async (req, res) => {
   const group = await requireGroupMember(req.params.groupId, req.user._id);
-  const { createGroupCall } = await import('../server/groupCall.service.js');
+  const { createGroupCall } = await import('./groupCall.service.js');
   res.json({ call: createGroupCall({ group, user: req.user, type: req.body?.type, inviteeIds: memberIds(req.body?.inviteeIds) }) });
 });
 export const activeGroupCall = handler(async (req, res) => {
   await requireGroupMember(req.params.groupId, req.user._id);
-  const { getActiveGroupCall } = await import('../server/groupCall.service.js');
+  const { getActiveGroupCall } = await import('./groupCall.service.js');
   res.json({ call: getActiveGroupCall(req.params.groupId) });
 });
 export const inviteGroupCall = handler(async (req, res) => {
   const group = await requireGroupMember(req.params.groupId, req.user._id);
-  const { inviteToGroupCall } = await import('../server/groupCall.service.js');
+  const { inviteToGroupCall } = await import('./groupCall.service.js');
   res.json({ call: inviteToGroupCall({ callId: req.params.callId, group, user: req.user, memberIds: memberIds(req.body?.memberIds) }) });
 });
 export const getGroupCallSfuToken = handler(async (req, res) => {
   await requireGroupMember(req.params.groupId, req.user._id);
-  const { getActiveGroupCall } = await import('../server/groupCall.service.js');
+  const { getActiveGroupCall } = await import('./groupCall.service.js');
   const active = getActiveGroupCall(req.params.groupId);
   if (!active || active.callId !== String(req.params.callId || '')) {
     throw groupError(404, 'Cuộc gọi không tồn tại hoặc đã kết thúc');
   }
-  const { issueGroupCallSfuConfig } = await import('../server/sfuToken.service.js');
+  const { issueGroupCallSfuConfig } = await import('./sfuToken.service.js');
   res.json(issueGroupCallSfuConfig({ groupId: req.params.groupId, callId: active.callId, user: req.user }));
 });
 export const promoteDirectCall = handler(async (req, res) => {
-  const { requireDirectSession } = await import('../server/call.service.js');
-  const { createGroupCall, beginPromotion, assertCallAvailable } = await import('../server/groupCall.service.js');
+  const { requireDirectSession } = await import('./call.service.js');
+  const { createGroupCall, beginPromotion, assertCallAvailable } = await import('./groupCall.service.js');
   const direct = requireDirectSession(req.body?.directCallId, String(req.user._id));
   const name = groupName(req.body?.name);
   const ids = [...new Set([...direct.users, ...memberIds(req.body?.memberIds)])];

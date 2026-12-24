@@ -7,9 +7,9 @@ import cookieParser from 'cookie-parser';
 import jwt from 'jsonwebtoken';
 import { Server } from 'socket.io';
 import { GroupConversation as Group, GroupMessage as Message, User } from '@imagelyfe/db';
-import groupRoutes from '../routes/group.routes.js';
-import { installGroupAuth, protectGroupSocket, emitGroupUsers } from '../server/groupAuth.js';
-import { handleGroupCalls, createGroupCall, getActiveGroupCall } from '../server/groupCall.service.js';
+import { groupRoutes } from '@imagelyfe/chat';
+import { installGroupAuth, protectGroupSocket, emitGroupUsers } from '@imagelyfe/chat';
+import { handleGroupCalls, createGroupCall, getActiveGroupCall } from '@imagelyfe/chat';
 
 const require = createRequire(import.meta.url);
 const clientPath = process.env.SOCKET_IO_CLIENT_PATH || '../../../apps/web/node_modules/socket.io-client';

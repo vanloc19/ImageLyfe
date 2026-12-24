@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
 import { User, Message, GroupConversation as Group, GroupMessage } from '@imagelyfe/db';
-import { handleMessages } from '../server/message.service.js';
-import { validateComposer, COMPOSER_MEDIA_LIMIT, COMPOSER_TRANSPORT_LIMIT } from '../server/composer.service.js';
-import { sendGroupMessage } from '../controllers/group.controller.js';
+import { handleMessages } from '@imagelyfe/chat';
+import { validateComposer, COMPOSER_MEDIA_LIMIT, COMPOSER_TRANSPORT_LIMIT } from '@imagelyfe/chat';
+import { sendGroupMessage } from '@imagelyfe/chat';
 import fs from 'node:fs/promises';
 
 for (const n of [1,2,3]) { const sfx=n===1?'':`_${n}`;

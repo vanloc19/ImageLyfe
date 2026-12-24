@@ -1,11 +1,11 @@
 import mongoose from 'mongoose';
-import { validId } from '../server/groupAuth.js';
+import { validId } from './groupAuth.js';
 import { Message, GroupConversation as Group, User, ChatPreference, ChatReport, Story } from '@imagelyfe/db';
 import { getVirtualStoryStatusMap, buildHasCheckMarkExpr, buildIsRealUserExpr, buildScoreExpr, compareRankedUsers, isRealUserDoc } from '@imagelyfe/common';
 import { groupView } from './group.controller.js';
-import { getIO } from '../middlewares/socket.middleware.js';
+import { getChatIO } from './chatIO.js';
 import { uploadImage, uploadVideo, deleteMedia } from '@imagelyfe/media';
-import { ensureVirtualMessengerSeeded } from '../helper/virtualMessengerSeed.js';
+import { ensureVirtualMessengerSeeded } from './virtualMessengerSeed.js';
 import { ensureEngagementScoresSynced, resolveVirtualMessageReceiverId, setUserLastOnline } from '@imagelyfe/user';
 
 const isUserVisiblyOnline = (user, ioInstance) => {
@@ -150,7 +150,7 @@ export const sendMessage = async (req, res) => {
 
     // Broadcast realtime ONCE so Story replies/reactions & REST messages appear instantly in Messenger without duplicate client emits
     try {
-      const io = getIO();
+      const io = getChatIO();
       if (io) {
         const socketPayload = {
           _id: populatedMessage._id,
@@ -269,7 +269,7 @@ export const getMessages = async (req, res) => {
         { isRead: true }
       );
 
-      const io = getIO();
+      const io = getChatIO();
       if (io) {
         io.to(userId2).emit('messagesRead', {
           messageIds: unreadMessageIds,
@@ -421,7 +421,7 @@ export const getUnreadCount = async (req, res) => {
 export const checkUserStatus = async (req, res) => {
   try {
     const { identifier } = req.params;
-    const io = getIO();
+    const io = getChatIO();
     const onlineUsers = io.onlineUsers || new Map();
 
     let user;
@@ -473,7 +473,7 @@ export const getUserMessages = async (req, res) => {
       ensureEngagementScoresSynced().catch(() => {}),
     ]);
     const userId = req.user._id.toString();
-    const io = getIO();
+    const io = getChatIO();
     const virtualStoryMap = getVirtualStoryStatusMap(userId);
 
     const users = await User.find({})
@@ -555,7 +555,7 @@ export const getUserMessages = async (req, res) => {
 export const getRecentChats = async (req, res) => {
   try {
     const userId = req.user._id;
-    const io = getIO();
+    const io = getChatIO();
     const onlineUsers = io.onlineUsers || new Map();
 
     // Lấy tin nhắn mới nhất cho mỗi cuộc trò chuyện
@@ -710,7 +710,7 @@ export const markMessagesAsRead = async (req, res) => {
       { isRead: true }
     );
 
-    const io = getIO();
+    const io = getChatIO();
 
     // Lấy thông tin user để gửi về
     const receiver = await User.findById(receiverId)
@@ -832,7 +832,7 @@ export const searchMessenger = async (req, res) => {
 
     let ioInstance = null;
     try {
-      ioInstance = getIO();
+      ioInstance = getChatIO();
     } catch {
       // Presence optional
     }
@@ -1104,7 +1104,7 @@ export const recallDirectMessage = async (req, res) => {
     await msg.save();
 
     try {
-      const io = getIO();
+      const io = getChatIO();
       const payload = {
         messageId: String(msg._id),
         senderId: String(msg.senderId),
