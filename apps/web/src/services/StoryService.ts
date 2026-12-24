@@ -1,5 +1,5 @@
 import type { StoryMusicTrack } from "@/types/Story";
-import { apiFetch, getApiBaseUrl } from "@/utils/authSession";
+import { apiFetch, getApiBaseUrl, getUploadApiBaseUrl } from "@/utils/authSession";
 import { invalidateSWR } from "@/utils/fastCache";
 
 const getBaseUrl = () => `${getApiBaseUrl()}/story`;
@@ -18,7 +18,7 @@ export const getStoryMusicList = async (): Promise<StoryMusicTrack[]> => {
 };
 
 export const createStoryApi = async (formData: FormData) => {
-  const response = await apiFetch(`${getBaseUrl()}/createStory`, {
+  const response = await apiFetch(`${getUploadApiBaseUrl()}/story/createStory`, {
     method: "POST",
     body: formData,
   });

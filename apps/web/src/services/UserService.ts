@@ -15,6 +15,7 @@ import {
   clearAuthSession,
   getApiBaseUrl,
   getSessionUserId,
+  getUploadApiBaseUrl,
 } from "@/utils/authSession";
 
 export interface DeleteUserResponse {
@@ -98,7 +99,7 @@ export const uploadAvatar = async (
   const formData = new FormData();
   formData.append("file", file);
 
-  const response = await apiFetch(`${getBaseUrl()}/uploadAvatar`, {
+  const response = await apiFetch(`${getUploadApiBaseUrl()}/user/uploadAvatar`, {
     method: "POST",
     body: formData,
   });

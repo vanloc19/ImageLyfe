@@ -51,13 +51,8 @@ export default function LoginGoogle({ mode = "signin" }: LoginGoogleProps) {
     if (redirecting || typeof window === "undefined") return;
     setRedirecting(true);
 
-    const apiBase = (process.env.NEXT_PUBLIC_API_URL || "")
-      .trim()
-      .replace(/\/+$/, "");
     const frontendOrigin = encodeURIComponent(window.location.origin);
-    const targetUrl = apiBase
-      ? `${apiBase}/api/auth/google/start?frontendOrigin=${frontendOrigin}`
-      : `/api/v1/auth/google/start?frontendOrigin=${frontendOrigin}`;
+    const targetUrl = `/api/auth/google/start?frontendOrigin=${frontendOrigin}`;
     // Flush one frame so the opaque splash paints before top-level navigation begins.
     window.requestAnimationFrame(() => {
       window.location.assign(targetUrl);

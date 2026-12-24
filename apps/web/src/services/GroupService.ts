@@ -1,5 +1,5 @@
 import type { CallRecord } from '@/types/User';
-import { apiFetch, getApiBaseUrl } from '@/utils/authSession';
+import { apiFetch, getApiBaseUrl, getUploadApiBaseUrl } from '@/utils/authSession';
 
 export type GroupMember = { _id: string; username: string; fullName?: string; profilePicture?: string; isOnline?: boolean; lastActive?: string | number | null; lastOnline?: string | number | null };
 export type GroupMessage = {
@@ -35,9 +35,9 @@ export type GroupCallSfuConfig = {
   providers: GroupCallSfuProvider[];
   fallbackMode: 'mesh';
 };
-const getBase = () => `${getApiBaseUrl()}/messenger/groups`;
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await apiFetch(`${getBase()}${path}`, {
+  const base = options.body instanceof FormData ? getUploadApiBaseUrl() : getApiBaseUrl();
+  const response = await apiFetch(`${base}/messenger/groups${path}`, {
     ...options,
     headers: { ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...options.headers },
   });
