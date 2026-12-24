@@ -26,18 +26,67 @@ services:
         sync: false
       - key: JWT_SECRET
         sync: false
-      - key: CLOUDINARY_CLOUD_NAME
+      - key: IMAGEKIT_URL_ENDPOINT_1
+        value: https://ik.imagekit.io/imagelyfe
+      - key: IMAGEKIT_PUBLIC_KEY_1
         sync: false
-      - key: CLOUDINARY_API_KEY
+      - key: IMAGEKIT_PRIVATE_KEY_1
         sync: false
-      - key: CLOUDINARY_API_SECRET
+      - key: IMAGEKIT_URL_ENDPOINT_2
+        value: https://ik.imagekit.io/imagelyfe2
+      - key: IMAGEKIT_PUBLIC_KEY_2
         sync: false
-      - key: CLOUDINARY_MUSIC_NAME
+      - key: IMAGEKIT_PRIVATE_KEY_2
         sync: false
-      - key: CLOUDINARY_MUSIC_KEY
+      - key: IMAGEKIT_URL_ENDPOINT_3
+        value: https://ik.imagekit.io/imagelyfe3
+      - key: IMAGEKIT_PUBLIC_KEY_3
         sync: false
-      - key: CLOUDINARY_MUSIC_SECRET
+      - key: IMAGEKIT_PRIVATE_KEY_3
         sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_ENDPOINT
+        sync: false
+      - key: R2_BUCKET
+        value: imagelyfe-media
+      - key: R2_PUBLIC_URL
+        sync: false
+      - key: R2_ACCESS_KEY_ID_2
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY_2
+        sync: false
+      - key: R2_ENDPOINT_2
+        sync: false
+      - key: R2_BUCKET_2
+        sync: false
+      - key: R2_PUBLIC_URL_2
+        sync: false
+      - key: R2_ACCESS_KEY_ID_3
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY_3
+        sync: false
+      - key: R2_ENDPOINT_3
+        sync: false
+      - key: R2_BUCKET_3
+        sync: false
+      - key: R2_PUBLIC_URL_3
+        sync: false
+      # Keep Cloudinary env only for backfill + legacy deletes until backfill is verified, then remove:
+      # - key: CLOUDINARY_CLOUD_NAME
+      #   sync: false
+      # - key: CLOUDINARY_API_KEY
+      #   sync: false
+      # - key: CLOUDINARY_API_SECRET
+      #   sync: false
+      # - key: CLOUDINARY_MUSIC_NAME
+      #   sync: false
+      # - key: CLOUDINARY_MUSIC_KEY
+      #   sync: false
+      # - key: CLOUDINARY_MUSIC_SECRET
+      #   sync: false
       - key: GOOGLE_APP_ID
         sync: false
       - key: GOOGLE_APP_SECRET
