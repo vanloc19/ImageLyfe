@@ -5,7 +5,7 @@
 //   after a short grace window so the active video keeps 100% startup bandwidth, giving 0ms swipe playback.
 
 import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
-import { isIOSWebKit } from "@/utils/iosVideoPool";
+import { isIOSWebKit, isVideoCorsHost } from "@/utils/iosVideoPool";
 
 const MEDIA_CACHE_NAME = "ig-media-prefetch-v1";
 const MAX_PREFETCHED_URL_SET = 180;
@@ -358,6 +358,9 @@ export function prefetchVideoChunk(
   const compatible = getCompatibleVideoUrl(rawUrl);
   if (!compatible) return null;
 
+  // CORS-mode fetch() cannot read non-CORS hosts (R2 pub-*.r2.dev); let the <video> stream directly.
+  if (!isVideoCorsHost(compatible)) return compatible;
+
   const priority = options.priority ?? "normal";
   const group = options.group ?? "video";
 
@@ -393,6 +396,7 @@ export function prefetchAudioChunk(
   const trimmed = url.trim();
   if (!trimmed) return null;
   if (isIOSWebKit()) return trimmed;
+  if (!isVideoCorsHost(trimmed)) return trimmed;
   enqueueMediaFetch(trimmed, AUDIO_PREFETCH_BYTES, "normal", group, false);
   return trimmed;
 }

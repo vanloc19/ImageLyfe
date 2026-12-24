@@ -77,7 +77,9 @@ const ExploreTile = memo(
     const isVideo = first?.type === "video" || post.type === "video";
     const isMulti = mediaItems.length > 1;
     const rawMediaUrl = first?.url || post.fileUrl || "";
-    const posterUrl = isVideo ? getVideoPosterUrl(rawMediaUrl) || "" : getOptimizedImageUrl(rawMediaUrl, undefined, "thumb");
+    const posterUrl = isVideo
+      ? getVideoPosterUrl(rawMediaUrl, first?.posterUrl || post.posterUrl) || ""
+      : getOptimizedImageUrl(rawMediaUrl, undefined, "thumb");
     const thumbUrl = isVideo ? posterUrl || rawMediaUrl : rawMediaUrl;
 
     return (

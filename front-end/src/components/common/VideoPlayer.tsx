@@ -1067,7 +1067,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           src={shouldAttachLocalSrc ? compatibleSrc : undefined}
           crossOrigin={
             shouldAttachLocalSrc &&
-            shouldUseVideoCrossOrigin() &&
+            shouldUseVideoCrossOrigin(compatibleSrc) &&
             compatibleSrc.startsWith("http")
               ? "anonymous"
               : undefined

@@ -107,10 +107,9 @@ export const VIRTUAL_USERS = PERSONA_SPECS.map((spec, idx) => {
     const seq = virtualWomenSeq++;
     if (seq < STORY_FEATURED_WOMEN_COUNT && seq < REAL_VIRTUAL_VIDEOS.length) {
       primaryRealVideoIndex = seq;
-      profilePicture = buildFaceAvatarFromVideoUrl(
-        REAL_VIRTUAL_VIDEOS[primaryRealVideoIndex].url,
-        2
-      );
+      profilePicture =
+        REAL_VIRTUAL_VIDEOS[primaryRealVideoIndex].avatarUrl ||
+        buildFaceAvatarFromVideoUrl(REAL_VIRTUAL_VIDEOS[primaryRealVideoIndex].url, 2);
       if (STORY_VIDEO_START_INDEX + seq < REAL_VIRTUAL_VIDEOS.length) {
         storyRealVideoIndex = STORY_VIDEO_START_INDEX + seq;
       }
@@ -300,10 +299,9 @@ export const EXTENDED_USERS = Array.from({ length: EXTENDED_USER_COUNT }, (_, id
       const seq = extendedWomenSeq++;
       if (seq < REAL_VIRTUAL_VIDEOS.length) {
         primaryRealVideoIndex = seq;
-        profilePicture = buildFaceAvatarFromVideoUrl(
-          REAL_VIRTUAL_VIDEOS[primaryRealVideoIndex].url,
-          2
-        );
+        profilePicture =
+          REAL_VIRTUAL_VIDEOS[primaryRealVideoIndex].avatarUrl ||
+          buildFaceAvatarFromVideoUrl(REAL_VIRTUAL_VIDEOS[primaryRealVideoIndex].url, 2);
       }
       if (STORY_VIDEO_START_INDEX + seq < REAL_VIRTUAL_VIDEOS.length) {
         storyRealVideoIndex = STORY_VIDEO_START_INDEX + seq;
@@ -313,10 +311,9 @@ export const EXTENDED_USERS = Array.from({ length: EXTENDED_USER_COUNT }, (_, id
       }
     } else if (extraReelCursor < REAL_VIRTUAL_VIDEOS.length) {
       primaryRealVideoIndex = extraReelCursor++;
-      profilePicture = buildFaceAvatarFromVideoUrl(
-        REAL_VIRTUAL_VIDEOS[primaryRealVideoIndex].url,
-        2
-      );
+      profilePicture =
+        REAL_VIRTUAL_VIDEOS[primaryRealVideoIndex].avatarUrl ||
+        buildFaceAvatarFromVideoUrl(REAL_VIRTUAL_VIDEOS[primaryRealVideoIndex].url, 2);
     }
   }
 
@@ -581,7 +578,8 @@ function buildVirtualUserPosts(user) {
           caption: rv.caption,
           desc: "",
           fileUrl: rv.url,
-          media: [{ url: rv.url, type: "video" }],
+          posterUrl: rv.posterUrl || "",
+          media: [{ url: rv.url, type: "video", posterUrl: rv.posterUrl || "" }],
           type: "video",
           topic: rv.topic || "lifestyle",
           author: buildAuthorBlock(user),
