@@ -172,7 +172,11 @@ export default function MessageList({
           const isMissedIncoming =
             !isCurrentUser &&
             ["missed", "cancelled", "declined"].includes(msg.call.status);
-          const Icon = isMissedIncoming
+          const isCancelledOutgoing =
+            isCurrentUser &&
+            ["cancelled", "declined"].includes(msg.call.status);
+          const isRedCall = isMissedIncoming || isCancelledOutgoing;
+          const Icon = isRedCall
             ? msg.call.type === "video"
               ? CallVideoMissedIcon
               : CallMissedIcon
@@ -204,14 +208,16 @@ export default function MessageList({
                 disabled={!onCallBack}
                 className={`${styles.callRecord} ${
                   isMissedIncoming ? styles.missedCallCard : ""
-                } ${onCallBack ? styles.callRecordClickable : ""}`}
+                } ${isCancelledOutgoing ? styles.cancelledCallCard : ""} ${
+                  onCallBack ? styles.callRecordClickable : ""
+                }`}
                 title={`${new Date(msg.createdAt).toLocaleString("vi-VN")} — Nhấn để gọi lại`}
               >
-                <span className={isMissedIncoming ? styles.missedCallIcon : ""}>
+                <span className={isRedCall ? styles.missedCallIcon : ""}>
                   <Icon />
                 </span>
-                <div className="text-left min-w-0 flex-1">
-                  <p className={isMissedIncoming ? styles.missedCallTitle : ""}>
+                <div className="text-left min-w-0 flex-none">
+                  <p className={isRedCall ? styles.missedCallTitle : ""}>
                     {titleText}
                   </p>
                   <small>{subtitleText}</small>
@@ -349,7 +355,7 @@ export default function MessageList({
 
               <div className={`min-w-0 max-w-full ${styles.action}`}>
                 {showSenderName && (
-                  <small className="block text-xs text-[var(--ig-secondary-text)] mb-1 ml-2">
+                  <small className="block text-[12px] text-[var(--ig-secondary-text)] mb-1 ml-2">
                     {sender?.username}
                   </small>
                 )}
@@ -504,7 +510,7 @@ export default function MessageList({
                     >
                       {!msg.isRecalled && msg.storyReply && (
                         <p
-                          className={`text-[12px] text-[var(--ig-secondary-text)] font-medium px-1 ${
+                          className={`text-[13px] text-[var(--ig-secondary-text)] font-medium px-1 ${
                             isCurrentUser ? "text-right" : "text-left"
                           }`}
                         >
@@ -708,7 +714,7 @@ export default function MessageList({
                               }}
                             >
                               <p
-                                className={`${styles.text} ${isCurrentUser ? "text-white" : "text-[var(--ig-primary-text)]"} ${preview ? "text-[15px]" : "text-base"} leading-[22px]`}
+                                className={`${styles.text} ${isCurrentUser ? "text-white" : "text-[var(--ig-primary-text)]"} ${preview ? "text-[15px]" : "text-[17px]"} leading-[23px]`}
                               >
                                 <MentionText
                                   text={msg.message}
