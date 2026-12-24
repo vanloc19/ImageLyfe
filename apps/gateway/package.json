@@ -13,6 +13,7 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@imagelyfe/auth": "*",
     "@imagelyfe/common": "*",
     "@imagelyfe/db": "*",
     "@imagelyfe/media": "*",

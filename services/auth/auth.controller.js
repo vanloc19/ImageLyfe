@@ -3,7 +3,6 @@ import jwt from 'jsonwebtoken';
 import { User, RefreshToken } from '@imagelyfe/db';
 import { getAllowedOrigins, getBuffedFollowersForUsername } from '@imagelyfe/common';
 import { OAuth2Client } from 'google-auth-library';
-import { getIO } from '../middlewares/socket.middleware.js';
 import {
   ACCESS_TOKEN_TTL_SECONDS,
   REFRESH_TOKEN_TTL_MS,
@@ -12,7 +11,7 @@ import {
   generateOpaqueToken,
   hashToken,
   signAccessToken,
-} from '../utils/cryptoToken.js';
+} from './cryptoToken.js';
 import {
   recordUserClientContext,
   touchLastActive,
@@ -22,6 +21,19 @@ import {
   setUserPasswordResetCode,
   resetUserPassword,
 } from '@imagelyfe/user';
+
+let socketIO = null;
+
+export function setAuthIO(io) {
+  socketIO = io;
+}
+
+function getAuthIO() {
+  if (!socketIO) {
+    throw new Error('Socket.io chưa được khởi tạo!');
+  }
+  return socketIO;
+}
 
 const REFRESH_COOKIE_NAME = 'ig_rt';
 const REFRESH_VAULT_COOKIE_NAME = 'ig_rt_vault';
@@ -280,7 +292,7 @@ export const login = async (req, res) => {
 
     await touchLastActive(user);
 
-    const io = getIO();
+    const io = getAuthIO();
     if (io && io.onlineUsers) {
       const userSockets = io.onlineUsers.get(user._id.toString()) || new Set();
       io.onlineUsers.set(user._id.toString(), userSockets);
@@ -584,7 +596,7 @@ export const logout = async (req, res) => {
     if (userId) {
       await setUserLastActive(userId);
 
-      const io = getIO();
+      const io = getAuthIO();
       if (io && io.onlineUsers) {
         io.onlineUsers.delete(userId.toString());
 

@@ -15,10 +15,17 @@ import {
   removeSavedAccount,
   requestPasswordReset,
   resetPasswordWithCode,
-} from '../controllers/auth.controller.js';
+} from './auth.controller.js';
+import { setAuthIO } from './auth.controller.js';
 import { verifyToken, createRateLimiter } from '@imagelyfe/common';
 
-const router = express.Router();
+export function createRouter({ io } = {}) {
+  if (!io) {
+    throw new Error('Auth service requires an injected io instance');
+  }
+  setAuthIO(io);
+
+  const router = express.Router();
 
 const loginLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
@@ -53,4 +60,5 @@ router.get('/google/callback', googleAuthCallback);
 router.post('/forgot-password', loginLimiter, requestPasswordReset);
 router.post('/reset-password', loginLimiter, resetPasswordWithCode);
 
-export default router;
+  return router;
+}

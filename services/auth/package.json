@@ -1,0 +1,17 @@
+{
+  "name": "@imagelyfe/auth",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.js"
+  },
+  "dependencies": {
+    "@imagelyfe/common": "*",
+    "@imagelyfe/db": "*",
+    "@imagelyfe/user": "*",
+    "express": "^5.1.0",
+    "google-auth-library": "^9.15.1",
+    "jsonwebtoken": "^9.0.2"
+  }
+}
