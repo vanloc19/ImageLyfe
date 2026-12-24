@@ -81,7 +81,7 @@
 
 .postTile {
   position: relative;
-  aspect-ratio: 3 / 4;
+  aspect-ratio: var(--ig-media-aspect-grid);
   overflow: hidden;
   border-radius: 0;
   background: var(--ig-secondary-background);
@@ -108,7 +108,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 28px;
+  gap: 24px;
   opacity: 0;
   pointer-events: none;
   transition: opacity 140ms ease;
@@ -117,11 +117,11 @@
 .tileStat {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   color: #ffffff;
-  font-size: 16px;
+  font-size: var(--ig-text-heading-size);
   font-weight: 700;
-  line-height: 20px;
+  line-height: var(--ig-text-heading-line);
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
 

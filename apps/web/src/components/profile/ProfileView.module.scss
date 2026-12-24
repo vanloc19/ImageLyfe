@@ -50,16 +50,16 @@
 
 .avatar,
 .hasStories {
-  flex: 0 0 164px;
-  width: 164px;
-  height: 164px;
+  flex: 0 0 var(--ig-avatar-profile);
+  width: var(--ig-avatar-profile);
+  height: var(--ig-avatar-profile);
   position: relative;
   border-radius: 50%;
 
   @media (min-width: 1920px) {
-    flex: 0 0 188px;
-    width: 188px;
-    height: 188px;
+    flex: 0 0 var(--ig-avatar-profile-ring);
+    width: var(--ig-avatar-profile-ring);
+    height: var(--ig-avatar-profile-ring);
   }
 
   @media (min-width: 2400px) {
@@ -71,6 +71,12 @@
 
 .avatar {
   cursor: pointer;
+}
+
+.hasStories {
+  flex: 0 0 var(--ig-avatar-profile-ring);
+  width: var(--ig-avatar-profile-ring);
+  height: var(--ig-avatar-profile-ring);
 }
 
 .avatarImage {
@@ -85,7 +91,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  aspect-ratio: 1 / 1;
+  aspect-ratio: var(--ig-media-aspect-square);
 }
 
 .fullName {
@@ -99,20 +105,20 @@
 .handlePill {
   display: inline-flex;
   align-items: center;
-  padding: 4px 10px;
-  border-radius: 999px;
+  padding: 4px 8px;
+  border-radius: var(--ig-radius-pill);
   background: var(--ig-secondary-background);
   color: var(--ig-primary-text);
-  font-size: 14px;
-  line-height: 18px;
+  font-size: var(--ig-text-body-size);
+  line-height: var(--ig-text-body-line);
   font-weight: 500;
   width: fit-content;
 }
 
 .mobileBioText {
-  margin: 6px 0 0;
-  font-size: 14.5px;
-  line-height: 20px;
+  margin: 4px 0 0;
+  font-size: var(--ig-text-body-size);
+  line-height: var(--ig-text-body-line);
   color: var(--ig-primary-text);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -121,8 +127,8 @@
 .mobileWebsiteLink {
   display: inline-block;
   margin-top: 4px;
-  font-size: 14.5px;
-  line-height: 20px;
+  font-size: var(--ig-text-body-size);
+  line-height: var(--ig-text-body-line);
   font-weight: 500;
   color: var(--ig-link-text);
   text-decoration: none;
@@ -156,8 +162,8 @@
   }
 
   .header {
-    padding: 10px 16px 8px;
-    gap: 18px;
+    padding: 8px 16px 8px;
+    gap: 16px;
     align-items: center;
     margin: 0 auto;
     min-height: 94px;
@@ -187,19 +193,19 @@
   }
 
   .handlePill {
-    padding: 5px 12px;
-    font-size: 15.5px;
-    line-height: 20px;
+    padding: 4px 12px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
   }
 
   .mobileBioText {
-    font-size: 15.5px;
-    line-height: 22px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
   }
 
   .mobileWebsiteLink {
-    font-size: 15.5px;
-    line-height: 22px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
   }
 
   .mobileBioSection {

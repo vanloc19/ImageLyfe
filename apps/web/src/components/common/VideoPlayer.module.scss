@@ -3,7 +3,7 @@
   width: 100%;
   height: 100%;
   background-color: var(--ig-primary-background, #0c1014);
-  border-radius: 8px;
+  border-radius: var(--ig-radius-media);
   overflow: hidden;
   user-select: none;
 }
@@ -21,7 +21,7 @@
   height: 100%;
   object-fit: cover;
   display: block;
-  border-radius: 8px;
+  border-radius: var(--ig-radius-media);
   cursor: pointer;
 }
 
@@ -64,7 +64,7 @@
   left: 50%;
   transform: translate(-50%, -50%);
   color: #fff;
-  font-size: 1.25rem;
+  font-size: var(--ig-text-title-size);
   font-style: italic;
   text-align: center;
   width: 90%;
@@ -88,7 +88,8 @@
 .errorOverlay {
   background: rgba(0, 0, 0, 0.7);
   color: var(--ig-secondary-text);
-  font-size: 0.875rem;
+  font-size: var(--ig-text-body-size);
+ line-height: var(--ig-text-body-line);
 }
 
 .spinner {
@@ -135,11 +136,11 @@
 
 .centerIcon {
   color: #fff;
-  font-size: 2rem;
+  font-size: var(--ig-icon-size);
 }
 
 .centerIconCompact {
-  font-size: 1.25rem;
+  font-size: var(--ig-icon-size-sm);
 }
 
 .bottomRightActions {
@@ -149,7 +150,7 @@
   z-index: 5;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .volumeControlInline {
@@ -172,18 +173,18 @@
 .muteActionRow {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .unmuteHintPill {
   height: 28px;
-  padding: 0 10px;
-  border-radius: 9999px;
+  padding: 0 8px;
+  border-radius: var(--ig-radius-pill);
   background: rgba(24, 24, 24, 0.8);
   backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: #ffffff;
-  font-size: 11.5px;
+  font-size: var(--ig-text-micro-size);
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
@@ -204,17 +205,17 @@
 }
 
 .volumeSliderPill {
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   width: 28px;
   height: 92px;
-  border-radius: 9999px;
+  border-radius: var(--ig-radius-pill);
   background: rgba(38, 38, 38, 0.86);
   backdrop-filter: blur(10px);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 10px 0;
+  padding: 8px 0;
   cursor: pointer;
   touch-action: none;
   animation: volumePillIn 130ms ease-out;
@@ -235,7 +236,7 @@
   position: relative;
   width: 4px;
   height: 100%;
-  border-radius: 9999px;
+  border-radius: var(--ig-radius-pill);
   background: rgba(255, 255, 255, 0.32);
 }
 
@@ -244,7 +245,7 @@
   left: 0;
   bottom: 0;
   width: 100%;
-  border-radius: 9999px;
+  border-radius: var(--ig-radius-pill);
   background: #ffffff;
 }
 
@@ -253,7 +254,7 @@
   left: 50%;
   width: 12px;
   height: 12px;
-  border-radius: 9999px;
+  border-radius: var(--ig-radius-pill);
   background: #ffffff;
   transform: translate(-50%, 50%);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
@@ -263,7 +264,7 @@
 .muteButton {
   width: 28px;
   height: 28px;
-  border-radius: 9999px;
+  border-radius: var(--ig-radius-pill);
   background: rgba(38, 38, 38, 0.78);
   backdrop-filter: blur(8px);
   border: 0;
@@ -287,7 +288,7 @@
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 20px 50px 14px 12px;
   background: linear-gradient(to top, rgba(0, 0, 0, 0.7), transparent);
   box-sizing: border-box;
@@ -296,7 +297,8 @@
 
 .time {
   color: rgba(255, 255, 255, 0.9);
-  font-size: 0.75rem;
+  font-size: var(--ig-text-meta-size);
+  line-height: var(--ig-text-meta-line);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -306,7 +308,7 @@
   flex: 1;
   height: 4px;
   background: rgba(255, 255, 255, 0.28);
-  border-radius: 999px;
+  border-radius: var(--ig-radius-pill);
   display: flex;
   align-items: center;
 }
@@ -314,7 +316,7 @@
 .progressFill {
   height: 100%;
   background: #fff;
-  border-radius: 999px;
+  border-radius: var(--ig-radius-pill);
   pointer-events: none;
 }
 

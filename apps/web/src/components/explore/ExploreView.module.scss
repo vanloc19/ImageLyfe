@@ -19,8 +19,8 @@
     z-index: 12;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 10px 12px 10px;
+    gap: 8px;
+    padding: 8px 12px 8px;
     background-color: var(--ig-primary-background, #0c1014);
   }
 }
@@ -33,7 +33,7 @@
   align-items: center;
   gap: 8px;
   padding: 0 12px;
-  border-radius: 12px;
+  border-radius: var(--ig-radius-input);
   background-color: var(--ig-secondary-background);
   color: var(--ig-primary-text, #f5f5f5);
 
@@ -44,8 +44,8 @@
     outline: none;
     background: transparent;
     color: var(--ig-primary-text, #f5f5f5);
-    font-size: 15px;
-    line-height: 20px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
 
     &::placeholder {
       color: var(--ig-secondary-text, #a8a8a8);
@@ -58,7 +58,7 @@
   border: 0;
   background: transparent;
   color: var(--ig-primary-text, #f5f5f5);
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
   font-weight: 500;
   padding: 4px 2px;
   cursor: pointer;
@@ -81,8 +81,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 6px;
-  border-radius: 10px;
+  padding: 8px 4px;
+  border-radius: var(--ig-radius-button);
   cursor: pointer;
 
   &:active {
@@ -107,7 +107,7 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+  gap: var(--ig-grid-gap);
 
   @media (max-width: 1024px) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -115,13 +115,13 @@
 
   @media (max-width: 640px) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 2px;
+    gap: var(--ig-grid-gap-mobile);
   }
 }
 
 .tile {
   position: relative;
-  aspect-ratio: 4 / 5;
+  aspect-ratio: var(--ig-media-aspect-grid);
   overflow: hidden;
   background-color: #15191e;
   cursor: pointer;
@@ -173,12 +173,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 22px;
+  gap: 20px;
   opacity: 0;
   transition: opacity 150ms ease;
   color: #ffffff;
   font-weight: 600;
-  font-size: 15px;
+  font-size: var(--ig-text-body-size);
 
   @media (max-width: 640px) {
     display: none;
@@ -188,11 +188,11 @@
 .statItem {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .skeletonTile {
-  aspect-ratio: 4 / 5;
+  aspect-ratio: var(--ig-media-aspect-grid);
   background-color: #161a20;
 
   :global(html[data-theme="light"]) & {

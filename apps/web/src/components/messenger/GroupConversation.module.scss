@@ -48,7 +48,7 @@
 .load {
   display: block;
   margin: 0 auto 16px;
-  font-size: 13px;
+  font-size: var(--ig-text-meta-size);
   color: var(--ig-secondary-text);
   background: none;
   border: 0;
@@ -57,14 +57,14 @@
 .error {
   color: var(--ig-error-or-destructive);
   padding: 8px 16px;
-  font-size: 13px;
+  font-size: var(--ig-text-meta-size);
 
   button {
     text-decoration: underline;
     background: none;
     border: 0;
     color: inherit;
-    margin-left: 6px;
+    margin-left: 4px;
   }
 }
 
@@ -74,20 +74,20 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 28px 16px 36px;
+  padding: 24px 16px 32px;
 
   h3 {
-    margin: 14px 0 4px;
-    font-size: 20px;
-    line-height: 25px;
+    margin: 12px 0 4px;
+    font-size: var(--ig-text-title-size);
+    line-height: var(--ig-text-title-line);
     font-weight: 700;
     color: var(--ig-primary-text);
   }
 
   p {
     margin: 0;
-    font-size: 14px;
-    line-height: 18px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
     color: var(--ig-secondary-text);
   }
 }
@@ -97,15 +97,15 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  margin-top: 18px;
+  margin-top: 16px;
 
   button {
     padding: 8px 16px;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--ig-radius-button);
     background: var(--ig-secondary-button-background);
     color: var(--ig-primary-text);
-    font-size: 14px;
+    font-size: var(--ig-text-body-size);
     font-weight: 600;
     transition: background-color 140ms ease;
 
@@ -233,8 +233,8 @@
 
   h2 {
     margin: 0;
-    font-size: 20px;
-    line-height: 24px;
+    font-size: var(--ig-text-title-size);
+    line-height: var(--ig-text-title-line);
     font-weight: 700;
     color: var(--ig-primary-text);
   }
@@ -269,7 +269,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 20px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--ig-separator);
   cursor: pointer;
 }
@@ -278,7 +278,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
   color: var(--ig-primary-text);
 }
 
@@ -287,7 +287,7 @@
   width: 44px;
   height: 24px;
   flex-shrink: 0;
-  border-radius: 999px;
+  border-radius: var(--ig-radius-pill);
   border: 1.5px solid #363636;
   background: #1b1f23;
   cursor: pointer;
@@ -297,7 +297,7 @@
 
   :global(html[data-theme="light"]) & {
     border-color: var(--ig-elevated-separator);
-    background: #dbdbdb;
+    background: var(--ig-separator);
   }
 
   &::after {
@@ -330,29 +330,29 @@
 }
 
 .readonlyGroupName {
-  margin: 0 0 6px;
-  font-size: 15px;
+  margin: 0 0 4px;
+  font-size: var(--ig-text-body-size);
   font-weight: 600;
   color: var(--ig-primary-text);
 }
 
 .creatorHint {
   margin: 0;
-  font-size: 12px;
-  line-height: 17px;
+  font-size: var(--ig-text-meta-size);
+  line-height: var(--ig-text-meta-line);
   color: var(--ig-secondary-text);
 }
 
 .kickBtn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px 10px;
-  border-radius: 8px;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: var(--ig-radius-button);
   border: 1px solid rgba(237, 73, 86, 0.35);
   background: rgba(237, 73, 86, 0.12);
   color: #ff6b78;
-  font-size: 12px;
+  font-size: var(--ig-text-meta-size);
   font-weight: 600;
   cursor: pointer;
   flex-shrink: 0;
@@ -371,11 +371,11 @@
 
 .leaveBtn {
   width: 100%;
-  padding: 14px 20px;
+  padding: 12px 20px;
   border: 0;
   background: transparent;
   color: #ed4956;
-  font-size: 15px;
+  font-size: var(--ig-text-body-size);
   font-weight: 500;
   text-align: left;
   cursor: pointer;
@@ -391,7 +391,7 @@
   max-width: calc(100vw - 32px);
   background: var(--ig-elevated-background);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
+  border-radius: var(--ig-radius-card);
   padding: 20px;
   color: var(--ig-primary-text);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
@@ -402,15 +402,15 @@
   }
 
   h3 {
-    margin: 0 0 10px;
-    font-size: 17px;
+    margin: 0 0 8px;
+    font-size: var(--ig-text-heading-size);
     font-weight: 700;
   }
 
   p {
-    margin: 0 0 18px;
-    font-size: 14px;
-    line-height: 20px;
+    margin: 0 0 16px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
     color: #c7cdd4;
 
     :global(html[data-theme="light"]) & {
@@ -426,12 +426,12 @@
 }
 
 .cancelBtn {
-  padding: 9px 16px;
-  border-radius: 10px;
+  padding: 8px 16px;
+  border-radius: var(--ig-radius-button);
   border: 0;
   background: #30343a;
   color: var(--ig-primary-text);
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
   font-weight: 600;
   cursor: pointer;
 
@@ -449,12 +449,12 @@
 }
 
 .dangerBtn {
-  padding: 9px 16px;
-  border-radius: 10px;
+  padding: 8px 16px;
+  border-radius: var(--ig-radius-button);
   border: 0;
   background: #ed4956;
   color: #ffffff;
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
   font-weight: 600;
   cursor: pointer;
 
@@ -464,7 +464,7 @@
 }
 
 .detailsSection {
-  padding: 18px 20px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--ig-separator);
 }
 
@@ -476,8 +476,8 @@
 
   h3 {
     margin: 0;
-    font-size: 16px;
-    line-height: 20px;
+    font-size: var(--ig-text-heading-size);
+    line-height: var(--ig-text-heading-line);
     font-weight: 600;
     color: var(--ig-primary-text);
   }
@@ -486,8 +486,8 @@
 .addPeopleLink {
   border: 0;
   background: transparent;
-  padding: 4px 6px;
-  font-size: 14px;
+  padding: 4px 4px;
+  font-size: var(--ig-text-body-size);
   font-weight: 600;
   color: var(--ig-borderless-button-text);
   cursor: pointer;
@@ -507,11 +507,11 @@
     min-width: 0;
     height: 38px;
     padding: 0 12px;
-    border-radius: 10px;
+    border-radius: var(--ig-radius-button);
     border: 1px solid var(--ig-tablist-border);
     background: var(--ig-secondary-background);
     color: var(--ig-input-text-primary);
-    font-size: 14px;
+    font-size: var(--ig-text-body-size);
     outline: none;
 
     &:focus {
@@ -521,12 +521,12 @@
 
   button {
     height: 38px;
-    padding: 0 14px;
+    padding: 0 12px;
     border: 0;
-    border-radius: 10px;
+    border-radius: var(--ig-radius-button);
     background: var(--ig-primary-button);
     color: #ffffff;
-    font-size: 14px;
+    font-size: var(--ig-text-body-size);
     font-weight: 600;
     cursor: pointer;
     flex-shrink: 0;
@@ -568,8 +568,8 @@
   flex-direction: column;
 
   strong {
-    font-size: 14px;
-    line-height: 18px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
     font-weight: 600;
     color: var(--ig-primary-text);
     overflow: hidden;
@@ -578,8 +578,8 @@
   }
 
   span {
-    font-size: 13px;
-    line-height: 18px;
+    font-size: var(--ig-text-meta-size);
+    line-height: var(--ig-text-meta-line);
     color: var(--ig-secondary-text);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -613,7 +613,7 @@
   flex-direction: column;
   background: var(--ig-elevated-background);
   color: var(--ig-primary-text);
-  border-radius: 24px;
+  border-radius: var(--ig-radius-card);
   border: 1px solid rgba(255, 255, 255, 0.06);
   overflow: hidden;
   box-shadow: 0 24px 68px rgba(0, 0, 0, 0.65);
@@ -646,8 +646,8 @@
 
   h2 {
     margin: 0;
-    font-size: 16px;
-    line-height: 20px;
+    font-size: var(--ig-text-heading-size);
+    line-height: var(--ig-text-heading-line);
     font-weight: 700;
     color: var(--ig-primary-text);
     text-align: center;
@@ -682,13 +682,13 @@
   min-height: 46px;
   max-height: 112px;
   overflow-y: auto;
-  padding: 9px 20px;
+  padding: 8px 20px;
   border-bottom: 1px solid var(--ig-elevated-separator);
   flex-shrink: 0;
 
   > span {
-    font-size: 15px;
-    line-height: 28px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
     font-weight: 600;
     color: var(--ig-primary-text);
     flex-shrink: 0;
@@ -701,7 +701,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 
   input {
     flex: 1;
@@ -711,8 +711,8 @@
     outline: none;
     background: transparent;
     color: var(--ig-primary-text);
-    font-size: 14px;
-    line-height: 18px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
     padding: 0 4px;
 
     &::placeholder {
@@ -724,13 +724,13 @@
 .recipientChip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   height: 28px;
-  padding: 0 10px;
-  border-radius: 12px;
+  padding: 0 8px;
+  border-radius: var(--ig-radius-button);
   background: rgba(74, 93, 249, 0.22);
   color: var(--ig-borderless-button-text);
-  font-size: 13px;
+  font-size: var(--ig-text-meta-size);
   font-weight: 600;
   max-width: 180px;
   animation: chipPopIn 150ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -761,13 +761,13 @@
   align-items: center;
   gap: 12px;
   min-height: 44px;
-  padding: 6px 20px;
+  padding: 4px 20px;
   border-bottom: 1px solid var(--ig-elevated-separator);
   flex-shrink: 0;
   animation: rowSlideDown 160ms cubic-bezier(0.16, 1, 0.3, 1);
 
   > span {
-    font-size: 14px;
+    font-size: var(--ig-text-body-size);
     font-weight: 600;
     color: var(--ig-secondary-text);
     flex-shrink: 0;
@@ -781,7 +781,7 @@
     outline: none;
     background: transparent;
     color: var(--ig-primary-text);
-    font-size: 14px;
+    font-size: var(--ig-text-body-size);
 
     &::placeholder {
       color: var(--ig-tertiary-text);
@@ -790,9 +790,9 @@
 }
 
 .pickerSectionLabel {
-  padding: 12px 20px 6px;
-  font-size: 14px;
-  line-height: 18px;
+  padding: 12px 20px 4px;
+  font-size: var(--ig-text-body-size);
+  line-height: var(--ig-text-body-line);
   font-weight: 600;
   color: var(--ig-primary-text);
 }
@@ -809,7 +809,7 @@
 .personRow {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   width: 100%;
   padding: 8px 20px;
   border: 0;
@@ -845,8 +845,8 @@
   flex-direction: column;
 
   strong {
-    font-size: 14px;
-    line-height: 18px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
     font-weight: 400;
     color: var(--ig-primary-text);
     overflow: hidden;
@@ -855,8 +855,8 @@
   }
 
   span {
-    font-size: 14px;
-    line-height: 18px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
     color: var(--ig-secondary-text);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -888,7 +888,7 @@
 
 .pickerEmpty {
   padding: 24px 20px;
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
   color: var(--ig-secondary-text);
   text-align: center;
 }
@@ -903,10 +903,10 @@
   width: 100%;
   height: 44px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--ig-radius-card);
   background: var(--ig-primary-button);
   color: #ffffff;
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
   font-weight: 600;
   cursor: pointer;
   transition:

@@ -7,7 +7,7 @@
   justify-content: center;
   flex: 1;
   min-height: 0;
-  padding: 36px 24px;
+  padding: 32px 24px;
 }
 .uploadIcon {
   color: #737373;
@@ -15,7 +15,7 @@
 }
 .selectTitle {
   color: white;
-  font-size: 16px;
+  font-size: var(--ig-text-heading-size);
   margin-bottom: 8px;
   text-align: center;
 
@@ -25,7 +25,7 @@
 }
 .selectSubtitle {
   color: #a3a3a3;
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
   margin-bottom: 32px;
   text-align: center;
 
@@ -34,7 +34,7 @@
   }
 }
 .selectButton {
-  border-radius: 8px;
+  border-radius: var(--ig-radius-button);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -44,7 +44,7 @@
   transition: all 0.3s;
   border: none;
   cursor: pointer;
-  font-size: 16px;
+  font-size: var(--ig-text-heading-size);
 }
 
 .fileInput {
@@ -53,20 +53,20 @@
 
 @media (max-width: 768px) {
   .selectContent {
-    gap: 18px;
+    gap: 16px;
     padding: 24px 24px calc(24px + env(safe-area-inset-bottom, 0px));
   }
 
   .selectContent > svg {
     width: 156px;
     height: 144px;
-    margin-bottom: 6px;
+    margin-bottom: 4px;
     color: var(--ig-primary-text);
   }
 
   .selectContent .selectTitle {
-    font-size: 22px;
-    line-height: 28px;
+    font-size: var(--ig-text-title-size);
+    line-height: var(--ig-text-title-line);
     margin-bottom: 2px;
   }
 
@@ -75,7 +75,7 @@
     max-width: 300px;
     min-height: 48px;
     padding: 12px 20px;
-    border-radius: 10px;
-    font-size: 16px;
+    border-radius: var(--ig-radius-button);
+    font-size: var(--ig-text-heading-size);
   }
 }

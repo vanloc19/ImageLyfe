@@ -22,8 +22,8 @@
   background: #242526;
   color: #e4e6eb;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 16px;
-  padding: 14px 16px 16px;
+  border-radius: var(--ig-radius-card);
+  padding: 12px 16px 16px;
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.58), 0 2px 10px rgba(0, 0, 0, 0.35);
   animation: slideIn 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -37,13 +37,13 @@
 
 .eyebrow {
   margin: 0;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--ig-text-meta-size);
+  line-height: var(--ig-text-meta-line);
   font-weight: 600;
   color: #b0b3b8;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .liveDot {
@@ -108,8 +108,8 @@
 
   h2 {
     margin: 0;
-    font-size: 15px;
-    line-height: 20px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
     font-weight: 700;
     color: #ffffff;
     overflow: hidden;
@@ -120,43 +120,43 @@
 
 .subtitle {
   margin: 0;
-  font-size: 13px;
-  line-height: 17px;
+  font-size: var(--ig-text-meta-size);
+  line-height: var(--ig-text-meta-line);
   color: #b0b3b8;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .error {
-  margin: 10px 0 0;
-  padding: 6px 10px;
-  border-radius: 8px;
+  margin: 8px 0 0;
+  padding: 4px 8px;
+  border-radius: var(--ig-radius-button);
   background: rgba(237, 73, 86, 0.16);
   color: #ff9aa3;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--ig-text-meta-size);
+  line-height: var(--ig-text-meta-line);
 }
 
 .actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-top: 14px;
+  gap: 8px;
+  margin-top: 12px;
 }
 
 .btn {
   height: 38px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--ig-radius-pill);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  font-size: 13.5px;
+  gap: 8px;
+  font-size: var(--ig-text-body-size);
   font-weight: 600;
   color: #ffffff;
   cursor: pointer;

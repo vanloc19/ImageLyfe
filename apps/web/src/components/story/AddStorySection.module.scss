@@ -10,11 +10,11 @@
 
   @media (min-width: 2400px) {
     max-width: 1200px;
-    margin-bottom: 36px;
+    margin-bottom: 32px;
   }
 
   @media (min-width: 2400px) {
-    gap: 34px;
+    gap: 32px;
   }
 
   @media (max-width: 768px) {
@@ -25,12 +25,12 @@
 
 .container {
   width: 100%;
-  padding: 6px 2px 10px;
+  padding: 4px 2px 8px;
   overflow-x: auto;
   display: flex;
   flex-direction: row;
   align-items: flex-start;
-  gap: 28px;
+  gap: 24px;
   scroll-behavior: smooth;
   scrollbar-width: none;
 
@@ -39,12 +39,12 @@
   }
 
   @media (min-width: 2400px) {
-    gap: 34px;
+    gap: 32px;
   }
 
   @media (max-width: 768px) {
     padding: 4px 16px 8px;
-    gap: 14px;
+    gap: 12px;
   }
 }
 
@@ -70,7 +70,7 @@
   }
 
   @media (min-width: 2400px) {
-    gap: 34px;
+    gap: 32px;
   }
 
   @media (max-width: 768px) {
@@ -100,7 +100,7 @@
 
   @media (min-width: 1920px) {
     width: 110px;
-    gap: 10px;
+    gap: 8px;
   }
 
   @media (min-width: 2400px) {
@@ -109,12 +109,12 @@
   }
 
   @media (min-width: 2400px) {
-    gap: 34px;
+    gap: 32px;
   }
 
   @media (max-width: 768px) {
     width: 68px;
-    gap: 6px;
+    gap: 4px;
   }
 }
 
@@ -147,7 +147,7 @@
   }
 
   @media (min-width: 2400px) {
-    gap: 34px;
+    gap: 32px;
   }
 
   @media (max-width: 768px) {
@@ -161,7 +161,7 @@
   border-color: rgba(255, 255, 255, 0.24);
 
   :global(html[data-theme="light"]) & {
-    border-color: #dbdbdb;
+    border-color: var(--ig-separator);
   }
 }
 
@@ -194,7 +194,7 @@
   stroke-width: 1.65;
 
   @media (min-width: 2400px) {
-    gap: 34px;
+    gap: 32px;
   }
 
   @media (max-width: 768px) {
@@ -205,8 +205,8 @@
 
 .label {
   width: 100%;
-  font-size: 13px;
-  line-height: 17px;
+  font-size: var(--ig-text-meta-size);
+  line-height: var(--ig-text-meta-line);
   font-weight: 500;
   color: var(--ig-primary-text);
   text-align: center;
@@ -215,22 +215,22 @@
   white-space: nowrap;
 
   @media (min-width: 1920px) {
-    font-size: 14.5px;
-    line-height: 19px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
   }
 
   @media (min-width: 2400px) {
-    font-size: 16.5px;
-    line-height: 21px;
+    font-size: var(--ig-text-heading-size);
+    line-height: var(--ig-text-heading-line);
   }
 
   @media (min-width: 2400px) {
-    gap: 34px;
+    gap: 32px;
   }
 
   @media (max-width: 768px) {
-    font-size: 12px;
-    line-height: 15px;
+    font-size: var(--ig-text-meta-size);
+    line-height: var(--ig-text-meta-line);
     font-weight: 400;
   }
 }

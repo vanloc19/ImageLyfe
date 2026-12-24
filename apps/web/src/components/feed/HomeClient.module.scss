@@ -3,7 +3,7 @@
   margin-right: 420px;
   overflow-x: hidden !important;
   overflow-y: hidden !important;
-  margin-bottom: 30px;
+  margin-bottom: 32px;
   // margin-left: 240px;
 
   @media (min-width: 1920px) {
@@ -44,7 +44,7 @@
   background-color: var(--ig-primary-background, #0c1014);
   z-index: 9;
   height: 50px;
-  padding: 0 14px;
+  padding: 0 12px;
   display: none;
   width: 100%;
   transition: transform 0.28s ease;
