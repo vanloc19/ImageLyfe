@@ -31,23 +31,27 @@ function limits(kind) {
   };
 }
 
-function env(name, n) {
-  return (n === 1 ? process.env[name] : process.env[`${name}_${n}`]) || '';
+// ImageKit pools are always suffixed (_1.._3); R2 pool 1 is unsuffixed (R2_ACCESS_KEY_ID...), 2-3 suffixed.
+function env(name, n, provider) {
+  if (provider === 'imagekit') {
+    return process.env[`${name}_${n}`] || (n === 1 ? process.env[name] : '') || '';
+  }
+  return (n === 1 ? process.env[name] || process.env[`${name}_1`] : process.env[`${name}_${n}`]) || '';
 }
 
 export function getPools() {
   const imagekit = [];
   const r2 = [];
   for (let n = 1; n <= 3; n += 1) {
-    const endpoint = env('IMAGEKIT_URL_ENDPOINT', n).replace(/\/+$/, '');
-    const publicKey = env('IMAGEKIT_PUBLIC_KEY', n);
-    const privateKey = env('IMAGEKIT_PRIVATE_KEY', n);
+    const endpoint = env('IMAGEKIT_URL_ENDPOINT', n, 'imagekit').replace(/\/+$/, '');
+    const publicKey = env('IMAGEKIT_PUBLIC_KEY', n, 'imagekit');
+    const privateKey = env('IMAGEKIT_PRIVATE_KEY', n, 'imagekit');
     if (endpoint && privateKey) imagekit.push({ provider: 'imagekit', n, endpoint, publicKey, privateKey });
-    const accountId = env('R2_ACCESS_KEY_ID', n);
-    const secret = env('R2_SECRET_ACCESS_KEY', n);
-    const r2Endpoint = env('R2_ENDPOINT', n).replace(/\/+$/, '');
-    const bucket = env('R2_BUCKET', n);
-    const publicUrl = env('R2_PUBLIC_URL', n).replace(/\/+$/, '');
+    const accountId = env('R2_ACCESS_KEY_ID', n, 'r2');
+    const secret = env('R2_SECRET_ACCESS_KEY', n, 'r2');
+    const r2Endpoint = env('R2_ENDPOINT', n, 'r2').replace(/\/+$/, '');
+    const bucket = env('R2_BUCKET', n, 'r2');
+    const publicUrl = env('R2_PUBLIC_URL', n, 'r2').replace(/\/+$/, '');
     if (accountId && secret && r2Endpoint && bucket) {
       r2.push({ provider: 'r2', n, accountId, secret, endpoint: r2Endpoint, bucket, publicUrl });
     }
@@ -145,8 +149,29 @@ export function isPoolFull(pool, s, incomingBytes = 0) {
   return null;
 }
 
+const failedPools = new Map(); // poolKey -> { reason, at } ; broken credentials are skipped until they change
+
+function poolsFor(kind) {
+  const all = getPools()[kind];
+  const usable = all.filter((pool) => {
+    const bad = failedPools.get(poolKey(pool));
+    if (!bad) return true;
+    if (bad.credentialSig !== credentialSig(pool)) { failedPools.delete(poolKey(pool)); return true; }
+    return false;
+  });
+  if (usable.length === 0 && all.length > 0) {
+    // All pools previously failed auth — return all so the caller surfaces the real error
+    return all;
+  }
+  return usable;
+}
+
+function credentialSig(pool) {
+  return crypto.createHash('sha256').update(`${pool.endpoint || ''}:${pool.bucket || ''}:${pool.accountId || ''}:${pool.privateKey || ''}:${pool.secret || ''}`).digest('hex');
+}
+
 async function pickPool(kind, size) {
-  const pools = getPools()[kind];
+  const pools = poolsFor(kind);
   if (pools.length === 0) {
     const err = new Error(`Chưa cấu hình kho ${kind === 'imagekit' ? 'ImageKit' : 'R2'} nào trong biến môi trường`);
     err.code = 'MEDIA_NOT_CONFIGURED';
@@ -214,14 +239,17 @@ function encodeKeyPath(key) {
   return key.split('/').map((seg) => encodeURIComponent(seg)).join('/');
 }
 
-function signR2(pool, { method, key, bodyHash }) {
+function signR2(pool, { method, key, bodyHash, extraHeaders = {} }) {
   const now = new Date();
   const amzDate = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const dateStamp = amzDate.slice(0, 8);
   const host = new URL(pool.endpoint).host;
   const canonicalUri = `/${pool.bucket}/${encodeKeyPath(key)}`;
-  const canonicalHeaders = `host:${host}\nx-amz-content-sha256:${bodyHash}\nx-amz-date:${amzDate}\n`;
-  const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
+  const allHeaders = { host, 'x-amz-content-sha256': bodyHash, 'x-amz-date': amzDate, ...extraHeaders };
+  const headerNames = Object.keys(allHeaders).map((h) => h.toLowerCase()).sort();
+  const lower = Object.fromEntries(Object.entries(allHeaders).map(([k, v]) => [k.toLowerCase(), v]));
+  const canonicalHeaders = headerNames.map((h) => `${h}:${String(lower[h]).trim()}\n`).join('');
+  const signedHeaders = headerNames.join(';');
   const canonicalRequest = `${method}\n${canonicalUri}\n\n${canonicalHeaders}\n${signedHeaders}\n${bodyHash}`;
   const scope = `${dateStamp}/auto/s3/aws4_request`;
   const stringToSign = `AWS4-HMAC-SHA256\n${amzDate}\n${scope}\n${sha256Hex(canonicalRequest)}`;
@@ -232,14 +260,28 @@ function signR2(pool, { method, key, bodyHash }) {
     headers: {
       'x-amz-date': amzDate,
       'x-amz-content-sha256': bodyHash,
+      ...extraHeaders,
       Authorization: `AWS4-HMAC-SHA256 Credential=${pool.accountId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
     },
   };
 }
 
+// Public delivery base for an R2 object:
+// - R2_PUBLIC_URL[_N] / custom domain if configured (public bucket)
+// - otherwise the API media proxy (works for private buckets via signed backend streaming)
 export function r2PublicUrl(pool, key) {
-  const base = pool.publicUrl || `${pool.endpoint}/${pool.bucket}`;
-  return `${base}/${encodeKeyPath(key)}`;
+  if (pool.publicUrl) return `${pool.publicUrl}/${encodeKeyPath(key)}`;
+  return `/api/media/r2/${pool.n}/${encodeKeyPath(key)}`;
+}
+
+// Signed GET for streaming a private R2 object through the API (supports Range requests).
+export async function fetchR2Object({ poolNumber, key, range }) {
+  const pool = getPools().r2.find((p) => p.n === Number(poolNumber));
+  if (!pool) return null;
+  const extraHeaders = range ? { range } : {};
+  const { url, headers } = signR2(pool, { method: 'GET', key, bodyHash: sha256Hex(''), extraHeaders });
+  const res = await fetch(url, { method: 'GET', headers });
+  return res;
 }
 
 async function putR2(pool, buffer, key, contentType) {
@@ -268,15 +310,27 @@ async function deleteR2(pool, key) {
 
 async function uploadToR2(filePath, folder, resourceType) {
   const buffer = fs.readFileSync(filePath);
-  const pool = await pickPool('r2', buffer.length);
   const cleanFolder = String(folder || resourceType).replace(/^\/+|\/+$/g, '').replace(/[^a-zA-Z0-9/_-]/g, '_');
-  const key = `${cleanFolder}/${uniqueName(filePath)}`;
-  let ok = false;
-  try {
-    await putR2(pool, buffer, key, mimeFor(filePath));
-    ok = true;
-  } finally {
-    settleUpload(pool, buffer.length, ok);
+  let pool;
+  let key;
+  for (let attempt = 0; ; attempt += 1) {
+    pool = await pickPool('r2', buffer.length);
+    key = `${cleanFolder}/${uniqueName(filePath)}`;
+    let ok = false;
+    try {
+      await putR2(pool, buffer, key, mimeFor(filePath));
+      ok = true;
+      break;
+    } catch (err) {
+      if (isAuthFailure(err) && attempt < 2) {
+        failedPools.set(poolKey(pool), { reason: err.message, at: Date.now(), credentialSig: credentialSig(pool) });
+        console.warn(`[mediaUpload] kho ${poolKey(pool)} từ chối xác thực (${err.message.slice(0, 60)}), bỏ qua và thử kho kế tiếp`);
+        continue;
+      }
+      throw err;
+    } finally {
+      settleUpload(pool, buffer.length, ok);
+    }
   }
   const storageKey = `r2:${pool.n}:${key}`;
   return {
@@ -291,43 +345,57 @@ async function uploadToR2(filePath, folder, resourceType) {
 }
 
 // ---- ImageKit ----
+export async function imagekitUploadOnce(buffer, mime, cleanFolder, fileName) {
+  for (let attempt = 0; ; attempt += 1) {
+    const pool = await pickPool('imagekit', buffer.length);
+    const form = new FormData();
+    form.append('file', new Blob([buffer], { type: mime }), fileName);
+    form.append('fileName', fileName);
+    form.append('folder', cleanFolder);
+    form.append('useUniqueFileName', 'true');
+    let ok = false;
+    try {
+      const res = await fetch(`https://${IMAGEKIT_HOST}/api/v1/files/upload`, {
+        method: 'POST',
+        headers: { Authorization: basicAuth(pool.privateKey) },
+        body: form,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.url || !data.fileId) {
+        const error = new Error(`ImageKit upload ${res.status}: ${data.message || 'no url/fileId'}`);
+        error.status = res.status;
+        throw error;
+      }
+      ok = true;
+      settleUpload(pool, buffer.length, true);
+      const storageKey = `ik:${pool.n}:${data.fileId}`;
+      return {
+        secure_url: data.url,
+        url: data.url,
+        publicId: storageKey,
+        provider: 'imagekit',
+        storageKey,
+        fileId: data.fileId,
+        width: data.width,
+        height: data.height,
+        resource_type: 'image',
+      };
+    } catch (err) {
+      settleUpload(pool, buffer.length, ok);
+      if (isAuthFailure(err) && attempt < 2) {
+        failedPools.set(poolKey(pool), { reason: err.message, at: Date.now(), credentialSig: credentialSig(pool) });
+        console.warn(`[mediaUpload] kho ${poolKey(pool)} từ chối xác thực (${err.message.slice(0, 60)}), bỏ qua và thử kho kế tiếp`);
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
 async function uploadToImagekit(filePath, folder) {
   const buffer = fs.readFileSync(filePath);
-  const pool = await pickPool('imagekit', buffer.length);
   const cleanFolder = `/${String(folder || 'images').replace(/^\/+|\/+$/g, '').replace(/[^a-zA-Z0-9/_-]/g, '_')}`;
-  const fileName = uniqueName(filePath);
-  const form = new FormData();
-  form.append('file', new Blob([buffer], { type: mimeFor(filePath) }), fileName);
-  form.append('fileName', fileName);
-  form.append('folder', cleanFolder);
-  form.append('useUniqueFileName', 'true');
-  let ok = false;
-  try {
-    const res = await fetch(`https://${IMAGEKIT_HOST}/api/v1/files/upload`, {
-      method: 'POST',
-      headers: { Authorization: basicAuth(pool.privateKey) },
-      body: form,
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.url || !data.fileId) {
-      throw new Error(`ImageKit upload ${res.status}: ${data.message || 'no url/fileId'}`);
-    }
-    ok = true;
-    const storageKey = `ik:${pool.n}:${data.fileId}`;
-    return {
-      secure_url: data.url,
-      url: data.url,
-      publicId: storageKey,
-      provider: 'imagekit',
-      storageKey,
-      fileId: data.fileId,
-      width: data.width,
-      height: data.height,
-      resource_type: 'image',
-    };
-  } finally {
-    settleUpload(pool, buffer.length, ok);
-  }
+  return imagekitUploadOnce(buffer, mimeFor(filePath), cleanFolder, uniqueName(filePath));
 }
 
 async function uploadDataUrlToImagekit(dataUrl, folder) {
@@ -339,39 +407,12 @@ async function uploadDataUrlToImagekit(dataUrl, folder) {
 
 async function uploadImageBufferToImagekit(buffer, mime, folder) {
   const ext = mime === 'image/png' ? '.png' : mime === 'image/webp' ? '.webp' : mime === 'image/gif' ? '.gif' : '.jpg';
-  const pool = await pickPool('imagekit', buffer.length);
   const cleanFolder = `/${String(folder || 'images').replace(/^\/+|\/+$/g, '').replace(/[^a-zA-Z0-9/_-]/g, '_')}`;
-  const fileName = uniqueName(`cover${ext}`);
-  const form = new FormData();
-  form.append('file', new Blob([buffer], { type: mime }), fileName);
-  form.append('fileName', fileName);
-  form.append('folder', cleanFolder);
-  form.append('useUniqueFileName', 'true');
-  let ok = false;
-  try {
-    const res = await fetch(`https://${IMAGEKIT_HOST}/api/v1/files/upload`, {
-      method: 'POST',
-      headers: { Authorization: basicAuth(pool.privateKey) },
-      body: form,
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.url || !data.fileId) {
-      throw new Error(`ImageKit upload ${res.status}: ${data.message || 'no url/fileId'}`);
-    }
-    ok = true;
-    const storageKey = `ik:${pool.n}:${data.fileId}`;
-    return {
-      secure_url: data.url,
-      url: data.url,
-      publicId: storageKey,
-      provider: 'imagekit',
-      storageKey,
-      fileId: data.fileId,
-      resource_type: 'image',
-    };
-  } finally {
-    settleUpload(pool, buffer.length, ok);
-  }
+  return imagekitUploadOnce(buffer, mime, cleanFolder, uniqueName(`cover${ext}`));
+}
+
+function isAuthFailure(err) {
+  return err && (err.status === 401 || err.status === 403 || /\b(401|403)\b|Unauthorized|Forbidden|InvalidAccessKeyId|SignatureDoesNotMatch/i.test(String(err.message || '')));
 }
 
 // ---- public API (same names as cloudinaryUpload.js) ----

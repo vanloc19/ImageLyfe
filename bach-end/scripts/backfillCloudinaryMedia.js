@@ -42,6 +42,13 @@ let migrated = 0;
 let failed = 0;
 let skipped = 0;
 
+// Cloudinary can transcode on download — used when a source codec (e.g. HEVC) cannot be decoded by local ffmpeg.
+function cloudinaryH264Url(url) {
+  const m = /^(https?:\/\/res\.cloudinary\.com\/[^/]+\/video\/upload\/)(.+)$/i.exec(url);
+  if (!m || m[2].startsWith('f_mp4')) return null;
+  return `${m[1]}f_mp4,vc_h264,ac_aac,q_auto/${m[2]}`;
+}
+
 const MODELS = {
   posts: Post,
   stories: Story,
@@ -74,8 +81,8 @@ export function cloudinaryOriginalUrl(url) {
   return { url: `${prefix}${segments.slice(start).join('/')}`, resourceType };
 }
 
-async function download(url, destBase) {
-  const info = cloudinaryOriginalUrl(url);
+async function download(url, destBase, { keepTransforms = false } = {}) {
+  const info = keepTransforms ? { url, resourceType: 'video' } : cloudinaryOriginalUrl(url);
   if (!info) throw new Error(`not a Cloudinary URL: ${url}`);
   const res = await fetch(info.url);
   if (!res.ok) throw new Error(`download ${res.status} ${info.url}`);
@@ -97,10 +104,28 @@ async function probeVideo(filePath) {
   }
 }
 
+let h264EncoderCache = null;
+async function pickH264Encoder() {
+  if (h264EncoderCache) return h264EncoderCache;
+  try {
+    const { stdout } = await execFileP('ffmpeg', ['-hide_banner', '-encoders']);
+    h264EncoderCache = /libx264/.test(stdout) ? 'libx264' : /libopenh264/.test(stdout) ? 'libopenh264' : 'h264';
+  } catch {
+    h264EncoderCache = 'libx264';
+  }
+  return h264EncoderCache;
+}
+
 async function transcodeToH264(filePath, outPath) {
   // <=720p H.264/AAC MP4 with faststart so iOS can play the legacy HEVC/other-codec files
   const vf = "scale='min(1280,iw)':'min(720,ih)':force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2";
-  await execFileP('ffmpeg', ['-y', '-i', filePath, '-vf', vf, '-c:v', 'libx264', '-preset', 'fast', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', outPath]);
+  const enc = await pickH264Encoder();
+  const codecArgs = enc === 'libx264'
+    ? ['-c:v', 'libx264', '-preset', 'fast', '-crf', '23']
+    : enc === 'libopenh264'
+      ? ['-c:v', 'libopenh264', '-b:v', '2500k', '-maxrate', '3000k', '-bufsize', '6000k']
+      : ['-c:v', enc, '-b:v', '2500k'];
+  await execFileP('ffmpeg', ['-y', '-i', filePath, '-vf', vf, ...codecArgs, '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', outPath]);
   return outPath;
 }
 
@@ -126,7 +151,23 @@ async function uploadDownloaded(url, kind, collection, base) {
   }
   let toUpload = dl.filePath;
   if (codec.codec !== 'h264' || codec.width > 1280 || codec.height > 720) {
-    toUpload = await transcodeToH264(dl.filePath, `${base}-h264.mp4`);
+    try {
+      toUpload = await transcodeToH264(dl.filePath, `${base}-h264.mp4`);
+    } catch (transcodeErr) {
+      // Local ffmpeg may lack the source decoder (e.g. HEVC); let Cloudinary deliver H.264 instead.
+      const h264Url = cloudinaryH264Url(url);
+      if (!h264Url) throw transcodeErr;
+      const h264Dl = await download(h264Url, `${base}-cdnh264`, { keepTransforms: true });
+      const h264Codec = await probeVideo(h264Dl.filePath);
+      if (!h264Codec || h264Codec.codec !== 'h264') throw transcodeErr;
+      toUpload = h264Dl.filePath;
+      console.log(`[backfill] local transcode unavailable (${transcodeErr.message.split('\n')[0].slice(0, 80)}), used Cloudinary H.264 delivery`);
+      const posterOut = await extractPoster(toUpload, `${base}-poster.jpg`, 0.5);
+      return uploadVideo(toUpload, `migrated/${collection}`, {
+        posterBuffer: posterOut ? fs.readFileSync(posterOut) : undefined,
+        posterMime: 'image/jpeg',
+      });
+    }
   }
   const posterPath = await extractPoster(toUpload, `${base}-poster.jpg`, 0.5);
   return uploadVideo(toUpload, `migrated/${collection}`, {

@@ -8,6 +8,7 @@ export const REFRESH_TOKEN_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 // Strict hostname allowlist for the encrypted media proxy (prevents SSRF)
 const ALLOWED_MEDIA_HOSTS = new Set([
   "res.cloudinary.com",
+  "ik.imagekit.io",
   "images.unsplash.com",
   "images.pexels.com",
   "i.pinimg.com",
@@ -66,7 +67,18 @@ export function isAllowlistedMediaUrl(rawUrl) {
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
       return false;
     }
-    return ALLOWED_MEDIA_HOSTS.has(parsed.hostname.toLowerCase());
+    const host = parsed.hostname.toLowerCase();
+    if (ALLOWED_MEDIA_HOSTS.has(host)) return true;
+    // Cloudflare R2 public buckets: *.r2.dev and optional custom media hosts (R2_PUBLIC_URL / R2_PUBLIC_URL_N)
+    if (host.endsWith(".r2.dev")) return true;
+    for (const name of ["R2_PUBLIC_URL", "R2_PUBLIC_URL_2", "R2_PUBLIC_URL_3"]) {
+      const base = (process.env[name] || "").trim();
+      if (!base) continue;
+      try {
+        if (new URL(base).hostname.toLowerCase() === host) return true;
+      } catch { /* ignore invalid env */ }
+    }
+    return false;
   } catch {
     return false;
   }

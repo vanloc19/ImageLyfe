@@ -1,7 +1,7 @@
 import express from 'express';
 import fs from 'node:fs/promises';
 import { verifyToken } from '../middlewares/auth.middleware.js';
-import upload from '../helper/cloudinary.js';
+import upload from '../helper/upload.js';
 import {
   listGroups,
   createGroup,

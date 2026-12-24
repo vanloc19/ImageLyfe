@@ -147,3 +147,18 @@ test('isPoolFull respects storage, bandwidth, classA and pending reservations', 
   assert.equal(isPoolFull(r2, { ...base, classA: 950_000 }, 1), 'classA');
   assert.equal(isPoolFull(r2, { ...base, pendingBytes: 9.5 * 1024 ** 3 }, 1), 'storage');
 });
+
+test('R2 objects use the API media proxy when R2_PUBLIC_URL is not configured (private bucket)', async () => {
+  setEnv();
+  __resetMediaUploadForTests();
+  delete process.env.R2_PUBLIC_URL;
+  const mock = mockFetch([[(u) => u.includes('r2.cloudflarestorage.com'), () => new Response('', { status: 200 })]]);
+  try {
+    const v = await uploadVideo(tempFile('p.mp4', Buffer.alloc(10)), 'reels');
+    assert.equal(v.secure_url, `/api/media/r2/1/${v.storageKey.split(':').slice(2).join(':')}`);
+    const put = mock.calls[0];
+    assert.match(put.headers.Authorization, /^AWS4-HMAC-SHA256/);
+  } finally {
+    mock.restore();
+  }
+});

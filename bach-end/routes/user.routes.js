@@ -19,7 +19,7 @@ import {
   searchUsers,
 } from '../controllers/user.controller.js';
 import { verifyToken, optionalVerifyToken } from '../middlewares/auth.middleware.js';
-import upload from '../helper/cloudinary.js';
+import upload from '../helper/upload.js';
 
 const router = express.Router();
 
