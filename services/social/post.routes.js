@@ -16,7 +16,7 @@ import {
   getSavedPosts,
   getTaggedPosts,
   updatePostTags,
-} from "../controllers/post.controller.js";
+} from "./post.controller.js";
 import { verifyToken, optionalVerifyToken } from '@imagelyfe/common';
 import { upload } from '@imagelyfe/media';
 

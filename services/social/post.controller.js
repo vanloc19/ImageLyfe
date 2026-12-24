@@ -8,12 +8,12 @@ import {
   createCommentForReel,
   createReplyForComment,
   getCommentsListForItem,
-} from "../server/comment.service.js";
+} from "./comment.service.js";
 import {
   createNotification,
   removeLikeNotification,
 } from "@imagelyfe/notification";
-import { getIO } from "../middlewares/socket.middleware.js";
+import { getSocialIO } from "./socialIO.js";
 import { awardEngagementPoints, attachPostToUser, detachPostFromUser, toggleUserSavedPost } from "@imagelyfe/user";
 
 // Đăng bài viết (1 hoặc nhiều ảnh/video - tối đa 10 mục)
@@ -223,7 +223,7 @@ export const createPost = async (req, res) => {
 
     // Broadcast new post in real time so active viewers see it immediately without refreshing
     try {
-      const io = getIO();
+      const io = getSocialIO();
       if (io) {
         if (currentUser.isPrivate) {
           const recipients = new Set([

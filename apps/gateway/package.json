@@ -18,6 +18,7 @@
     "@imagelyfe/db": "*",
     "@imagelyfe/media": "*",
     "@imagelyfe/notification": "*",
+    "@imagelyfe/social": "*",
     "@imagelyfe/user": "*",
     "apicache": "^1.6.3",
     "bcrypt": "^5.1.1",

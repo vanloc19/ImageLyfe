@@ -1,5 +1,5 @@
 import express from 'express';
-import { getArchivedStories, getStoriesByUser, createStory, getMusicStory, markStoryViewed } from '../controllers/story.controller.js';
+import { getArchivedStories, getStoriesByUser, createStory, getMusicStory, markStoryViewed } from './story.controller.js';
 import { verifyToken, optionalVerifyToken } from '@imagelyfe/common';
 import { upload } from '@imagelyfe/media';
 

@@ -1,8 +1,8 @@
 import { Story, User, ArchivedStorie, StoryMusic } from '@imagelyfe/db';
 import { getVirtualStoriesByUser, isVirtualStoryId, markVirtualStoryViewed, getVirtualUserByIdentifier, invalidateStoryCaches } from '@imagelyfe/common';
 import { uploadImage, uploadVideo, uploadAudio } from '@imagelyfe/media';
-import { viewStory } from '../server/story.service.js';
-import { getIO } from '../middlewares/socket.middleware.js';
+import { viewStory } from './story.service.js';
+import { getSocialIO } from './socialIO.js';
 
 // Lấy kho lưu trữ stories đã hết hạn
 export const getArchivedStories = async (req, res) => {
@@ -362,7 +362,7 @@ export const markStoryViewed = async (req, res) => {
     if (!viewers) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy story' });
     }
-    const io = getIO();
+    const io = getSocialIO();
     if (io) {
       io.emit('story:viewed', { storyId, viewers });
     }

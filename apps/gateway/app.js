@@ -6,7 +6,7 @@ import { applyMiddlewares, compression, helmet, cache, mediaMaskMiddleware } fro
 import { createRoutes } from './routes/index.routes.js';
 import { initSocket } from './middlewares/socket.middleware.js';
 import cron from 'node-cron';
-import { archiveExpiredStories } from './helper/ScanStory.js';
+import { archiveExpiredStories } from '@imagelyfe/social';
 
 const app = express();
 app.disable('x-powered-by');

@@ -6,7 +6,7 @@ import {
   createHighlight,
   updateHighlight,
   deleteHighlight,
-} from '../controllers/highlight.controller.js';
+} from './highlight.controller.js';
 
 const router = express.Router();
 

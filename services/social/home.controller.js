@@ -1,7 +1,22 @@
 import { Post, Comment, User, Story, VirtualInteraction } from '@imagelyfe/db';
 import { getVirtualHomeStories, isRealUserDoc, formatGeoPlace, haversineDistanceKm, VIRTUAL_HOME_FEED, getPostBaseLikes, getSeedCommentSummaryForPost, getCache, setCache, parseFeedSeed, seededShuffle } from '@imagelyfe/common';
-import { archiveExpiredStories } from "../helper/ScanStory.js";
-import { ensureVirtualMessengerSeeded } from "../helper/virtualMessengerSeed.js";
+import { archiveExpiredStories } from "./ScanStory.js";
+
+let virtualMessengerSeeder = null;
+
+export function setVirtualMessengerSeeder(fn) {
+  if (typeof fn !== "function") {
+    throw new Error("Social service requires an injected ensureVirtualMessengerSeeded function");
+  }
+  virtualMessengerSeeder = fn;
+}
+
+function getVirtualMessengerSeeder() {
+  if (!virtualMessengerSeeder) {
+    throw new Error("Social service requires an injected ensureVirtualMessengerSeeded function");
+  }
+  return virtualMessengerSeeder;
+}
 import { ensureEngagementScoresSynced, recordUserClientContext } from "@imagelyfe/user";
 
 async function getCachedVanlocUser() {
@@ -461,7 +476,7 @@ export const getPostHome = async (req, res) => {
 export const suggestUsers = async (req, res) => {
   try {
     await Promise.all([
-      ensureVirtualMessengerSeeded().catch(() => {}),
+      getVirtualMessengerSeeder()().catch(() => {}),
       ensureEngagementScoresSynced().catch(() => {}),
     ]);
     const myId = req.user.id;

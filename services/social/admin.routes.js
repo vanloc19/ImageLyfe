@@ -1,6 +1,6 @@
 import express from 'express';
 import multer from 'multer';
-import { uploadMusic } from '../controllers/admin.controller.js';
+import { uploadMusic } from './admin.controller.js';
 
 const router = express.Router();
 

@@ -1,6 +1,6 @@
 import { Comment, Post, VirtualInteraction } from '@imagelyfe/db';
 import { buildPostMatchQuery, getSeedCommentsSliceForPost, getSeedCommentSummaryForPost, getVirtualPostById, isVirtualCommentId, isVirtualPostId, ENGAGEMENT_POINTS } from '@imagelyfe/common';
-import { getIO } from "../middlewares/socket.middleware.js";
+import { getSocialIO } from "./socialIO.js";
 import { createNotification } from "@imagelyfe/notification";
 import { awardEngagementPoints } from "@imagelyfe/user";
 
@@ -36,7 +36,7 @@ const populateCommentData = async (comment) => {
 // Helper function để emit socket event
 const emitSocketEvent = async (savedComment, itemId, itemType) => {
   try {
-    const io = getIO();
+    const io = getSocialIO();
     if (!io) return;
 
     const populatedComment = await populateCommentData(savedComment);
@@ -459,7 +459,7 @@ export const emitCommentsListForItem = async (
   skip = 0
 ) => {
   try {
-    const io = getIO();
+    const io = getSocialIO();
     if (!io) return;
     const { comments, metrics } = await getCommentsListForItem(
       itemId,
