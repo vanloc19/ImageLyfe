@@ -16,19 +16,15 @@ test('ambient glow no longer draws a dark shadow canvas or obsidian aura', () =>
   assert.match(ambientGlow, /className=\{styles\.glowCanvas\}/);
 });
 
-test('mobile story slides and card have soft reveal animations', () => {
-  assert.match(storyScss, /@keyframes storySlideReveal/);
-  assert.match(storyScss, /@keyframes storyMobileCardIn/);
-  assert.match(storyScss, /storySlideReveal 240ms/);
-  assert.match(storyScss, /storyMobileCardIn 260ms/);
-  assert.equal((storyViewer.match(/styles\.storySlideReveal/g) || []).length, 2);
-  assert.match(storyScss, /prefers-reduced-motion[\s\S]*\.storySlideReveal/);
+// PR #10 mobile animations caused Reels scroll jank and Story slide flashes; keep them out.
+test('mobile reels active-stage animation stays reverted', () => {
+  assert.doesNotMatch(slideCard, /reelStageActive/);
+  assert.doesNotMatch(reelsScss, /reelStageActive|reelMobileContentIn/);
 });
 
-test('mobile reels active stage has soft content transition and reduced-motion off', () => {
-  assert.match(slideCard, /isActive \? styles\.reelStageActive : ""/);
-  assert.match(reelsScss, /@keyframes reelMobileContentIn/);
-  assert.match(reelsScss, /\.reelStageActive/);
-  assert.match(reelsScss, /reelMobileContentIn 240ms/);
-  assert.match(reelsScss, /prefers-reduced-motion[\s\S]*\.reelStageActive/);
+test('mobile story reveal animation stays reverted and native transition rules restored', () => {
+  assert.doesNotMatch(storyScss, /storySlideReveal|storyMobileCardIn/);
+  assert.doesNotMatch(storyViewer, /storySlideReveal/);
+  assert.match(storyScss, /@media \(max-width: 768px\) \{\s*background: #0c1014;\s*opacity: 1;\s*transition: none;/);
+  assert.match(storyScss, /@media \(max-width: 768px\) \{\s*border-radius: 0;\s*animation: none;/);
 });
