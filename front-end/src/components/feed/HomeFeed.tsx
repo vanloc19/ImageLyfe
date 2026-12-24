@@ -297,7 +297,7 @@ const PostItem = memo(
 
           {/* Username & time */}
           <div className="flex flex-1 flex-col text-[var(--ig-primary-text)] min-w-0">
-            <div className="flex items-center gap-2 font-semibold text-[14px] leading-[18px] text-[var(--ig-primary-text)]">
+            <div className={`flex items-center gap-2 font-semibold text-[14px] leading-[18px] text-[var(--ig-primary-text)] ${styles.headerUsername}`}>
               <span
                 className="hover:underline cursor-pointer flex items-center gap-1.5"
                 onPointerEnter={() =>
@@ -330,7 +330,7 @@ const PostItem = memo(
               </span>
             </div>
 
-            <span className="text-[12px] leading-[15px] text-[var(--ig-secondary-text)] flex items-center">
+            <span className={`text-[12px] leading-[15px] text-[var(--ig-secondary-text)] flex items-center ${styles.headerTime}`}>
               {fromNow(post.createdAt)}
             </span>
           </div>
@@ -338,7 +338,7 @@ const PostItem = memo(
           <button
             type="button"
             onClick={(e) => onOpenPostSettings(post, e)}
-            className="p-1 text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-overlay)] rounded-full transition-colors"
+            className={`p-1 text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-overlay)] rounded-full transition-colors ${styles.dotsButton}`}
             aria-label="Tùy chọn bài viết"
           >
             <BiDotsHorizontalRounded size={24} />
@@ -506,7 +506,7 @@ const PostItem = memo(
           {format(post.totalLikes)} lượt thích
         </div>
 
-        <div className="relative z-[1] px-3 pb-2 text-[var(--ig-primary-text)]">
+        <div className={`relative z-[1] px-3 pb-2 text-[var(--ig-primary-text)] ${styles.captionRow}`}>
           <span
             onClick={(e) => {
               e.stopPropagation();
@@ -537,7 +537,7 @@ const PostItem = memo(
         </div>
         <button
           type="button"
-          className={`px-3 pt-1 pb-2 text-sm text-[var(--ig-secondary-text)] cursor-pointer hover:underline ${styles.commentInput}`}
+          className={`px-3 pt-1 pb-2 text-sm text-[var(--ig-secondary-text)] cursor-pointer hover:underline ${styles.commentInput} ${styles.commentsLink}`}
           onClick={(e) => onOpenComments(post, e)}
         >
           {post.totalComments > 0

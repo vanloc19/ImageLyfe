@@ -719,12 +719,7 @@ export default function CropStep({
               )}
 
               {/* Crisp ImageLyfe3x3 rule-of-thirds grid — shared 100% by both image and video */}
-              <div
-                className={`${styles.cropGrid} ${
-                  isInteracting ? styles.cropGridVisible : ""
-                }`}
-                aria-hidden="true"
-              >
+              <div className={styles.cropGrid} aria-hidden="true">
                 <span className={styles.gridV1} />
                 <span className={styles.gridV2} />
                 <span className={styles.gridH1} />

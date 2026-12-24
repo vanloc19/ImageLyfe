@@ -179,9 +179,9 @@
   background: var(--ig-secondary-background);
   border: 1px solid rgba(255, 255, 255, 0.04);
   color: var(--ig-primary-text);
-  font-size: 11px;
-  line-height: 14.5px;
-  font-weight: 400;
+  font-size: 12.5px;
+  line-height: 16px;
+  font-weight: 500;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -286,9 +286,9 @@
 
 .trayLabel {
   margin-top: 6px;
-  width: 88px;
-  font-size: 12px;
-  line-height: 16px;
+  width: 92px;
+  font-size: 13px;
+  line-height: 17px;
   color: var(--ig-secondary-text);
   white-space: nowrap;
   overflow: hidden;

@@ -147,7 +147,7 @@
     max-width: 100vw;
     overflow-x: clip;
     box-sizing: border-box;
-    padding: 0 0 calc(68px + var(--pwa-bottom-inset, 0px));
+    padding: 0 0 calc(72px + var(--pwa-bottom-inset, 0px));
   }
 
   .content {
@@ -160,22 +160,22 @@
     gap: 18px;
     align-items: center;
     margin: 0 auto;
-    min-height: 88px;
+    min-height: 94px;
   }
 
   .avatar,
   .hasStories {
-    flex: 0 0 78px;
-    width: 78px;
-    height: 78px;
+    flex: 0 0 86px;
+    width: 86px;
+    height: 86px;
   }
 
   .avatarPlusBadge {
     position: absolute;
     right: -2px;
     bottom: -2px;
-    width: 24px;
-    height: 24px;
+    width: 26px;
+    height: 26px;
     border-radius: 50%;
     border: 2.5px solid var(--ig-primary-background);
     background: var(--ig-primary-text);
@@ -184,6 +184,22 @@
     place-items: center;
     padding: 0;
     cursor: pointer;
+  }
+
+  .handlePill {
+    padding: 5px 12px;
+    font-size: 15.5px;
+    line-height: 20px;
+  }
+
+  .mobileBioText {
+    font-size: 15.5px;
+    line-height: 22px;
+  }
+
+  .mobileWebsiteLink {
+    font-size: 15.5px;
+    line-height: 22px;
   }
 
   .mobileBioSection {

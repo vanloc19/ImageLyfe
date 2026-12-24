@@ -16,7 +16,7 @@ export function ConversationEmptyState(props: ConversationEmptyStateProps) {
         <p className="text-[var(--ig-primary-text)] font-medium">
           Không tìm thấy kết quả
         </p>
-        <p className="text-[var(--ig-secondary-text)] text-sm mt-1">
+        <p className="text-[var(--ig-secondary-text)] text-[15px] mt-1">
           Thử tìm kiếm với từ khóa khác hoặc kiểm tra danh sách bạn bè.
         </p>
       </div>
@@ -31,7 +31,7 @@ export function ConversationEmptyState(props: ConversationEmptyStateProps) {
       <p className="text-[var(--ig-primary-text)] font-medium">
         Không có cuộc trò chuyện nào
       </p>
-      <p className="text-[var(--ig-secondary-text)] text-sm mt-1">
+      <p className="text-[var(--ig-secondary-text)] text-[15px] mt-1">
         Bắt đầu cuộc trò chuyện mới với bạn bè hoặc tìm kiếm người dùng.
       </p>
     </div>

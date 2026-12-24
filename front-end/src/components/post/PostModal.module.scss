@@ -1081,6 +1081,26 @@
   }
 }
 
+/* Mobile: larger action icons + counts (feed & post modal) */
+@media (max-width: 768px) {
+  .interactionBar {
+    .actionButton svg {
+      width: 29px;
+      height: 29px;
+    }
+
+    .count {
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 18px;
+    }
+  }
+
+  .leftButtons {
+    gap: 18px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .modalOverlay,
   .modalContent {

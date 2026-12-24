@@ -60,6 +60,44 @@
   }
 }
 
+/* Mobile feed text/icon scale: closer to the Instagram app's readable sizes */
+@media (max-width: 768px) {
+  .headerUsername {
+    font-size: 15px;
+    line-height: 19px;
+
+    svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+
+  .headerTime {
+    font-size: 13px;
+    line-height: 17px;
+  }
+
+  .dotsButton svg {
+    width: 27px;
+    height: 27px;
+  }
+
+  .captionRow {
+    font-size: 15px;
+    line-height: 20px;
+
+    svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+
+  .commentsLink {
+    font-size: 14.5px;
+    line-height: 19px;
+  }
+}
+
 .mediaContainerResponsiveBg {
   background-color: transparent;
   overflow: visible;

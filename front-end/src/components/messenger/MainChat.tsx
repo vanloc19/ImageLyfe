@@ -486,7 +486,7 @@ export default function MainChat({
                       />
                     </svg>
                   )}
-                  {isSelfChat && <span className="text-xs font-normal text-[#708dff] shrink-0">(Bạn)</span>}
+                  {isSelfChat && <span className="text-[13px] font-normal text-[#708dff] shrink-0">(Bạn)</span>}
         </>}
         metadata={
           isMobile ? (
@@ -599,7 +599,7 @@ export default function MainChat({
               </p>
               {!isSelfChat && (
                 <>
-                  <p className="text-[var(--ig-secondary-text)] text-sm mt-1">{selectedUser.username}</p>
+                  <p className="text-[var(--ig-secondary-text)] text-[15px] mt-1">{selectedUser.username}</p>
                   <Link className={styles.profileLink} href={`/${encodeURIComponent(selectedUser.username)}`}>Xem trang cá nhân</Link>
                 </>
               )}
@@ -620,7 +620,7 @@ export default function MainChat({
 
       {selectedUser && (preferences.isBlockedByMe || preferences.hasBlockedMe ? (
         <div className="px-4 py-4 border-t border-[var(--ig-separator)] bg-[var(--ig-primary-background)] text-center flex flex-col items-center gap-2">
-          <p className="text-sm text-[var(--ig-secondary-text)]">
+          <p className="text-[15px] text-[var(--ig-secondary-text)]">
             {preferences.isBlockedByMe
               ? `Bạn đã chặn ${selectedUser.fullName?.trim() || selectedUser.username}. Bạn không thể gửi hoặc nhận tin nhắn từ tài khoản này.`
               : "Bạn không thể nhắn tin cho tài khoản này."}

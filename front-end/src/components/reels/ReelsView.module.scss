@@ -619,7 +619,7 @@
   /* Keep scroller and slides fixed at 100dvh forever so scroll-snap offsetTop NEVER shifts during swipe;
      only shrink/expand .reelStage inside each slide to match mobile SiderBar visibility seamlessly. */
   .reelsPage {
-    --reel-h: calc(100dvh - 52px - var(--pwa-bottom-inset, 0px));
+    --reel-h: calc(100dvh - 56px - var(--pwa-bottom-inset, 0px));
     position: fixed;
     inset: 0;
     width: 100%;

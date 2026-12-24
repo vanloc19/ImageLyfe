@@ -9,7 +9,7 @@
   background-color: var(--ig-primary-background, #0c1014);
 
   @media (max-width: 768px) {
-    padding: 0 0 calc(52px + var(--pwa-bottom-inset, 0px)) 0;
+    padding: 0 0 calc(56px + var(--pwa-bottom-inset, 0px)) 0;
     display: block;
   }
 }
