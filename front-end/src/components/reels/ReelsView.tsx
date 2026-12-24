@@ -78,6 +78,9 @@ export default function ReelsView({
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  // True while the scroller is moving so outgoing Reels stop audio immediately
+  // instead of waiting for the debounced activeIndex commit.
+  const [isScrolling, setIsScrolling] = useState(false);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth <= 768 : false,
   );
@@ -618,6 +621,26 @@ export default function ReelsView({
 
     let settleTimer: number | null = null;
     let pendingObserverIdx: number | null = null;
+    const beginScroll = () => {
+      setIsScrolling(true);
+    };
+    const endScroll = () => {
+      setIsScrolling(false);
+    };
+    const scheduleSettle = () => {
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(() => {
+        settleTimer = null;
+        const nextIdx = pendingObserverIdx;
+        pendingObserverIdx = null;
+        if (nextIdx !== null) {
+          commitActiveSlide(nextIdx);
+        } else {
+          syncFromScroll();
+        }
+        endScroll();
+      }, 85);
+    };
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -639,17 +662,8 @@ export default function ReelsView({
     });
 
     const onScroll = () => {
-      if (settleTimer !== null) window.clearTimeout(settleTimer);
-      settleTimer = window.setTimeout(() => {
-        settleTimer = null;
-        const nextIdx = pendingObserverIdx;
-        pendingObserverIdx = null;
-        if (nextIdx !== null) {
-          commitActiveSlide(nextIdx);
-        } else {
-          syncFromScroll();
-        }
-      }, 85);
+      beginScroll();
+      scheduleSettle();
     };
     const onScrollEnd = () => {
       if (settleTimer !== null) {
@@ -658,6 +672,20 @@ export default function ReelsView({
       }
       pendingObserverIdx = null;
       syncFromScroll();
+      endScroll();
+    };
+    const onTouchMove = () => {
+      beginScroll();
+      scheduleSettle();
+    };
+    const onWheel = () => {
+      beginScroll();
+      scheduleSettle();
+    };
+    const onTouchEnd = () => {
+      // Momentum scrolling that follows will keep rescheduling through onScroll;
+      // a gesture that ends without scrolling settles here instead of staying stuck.
+      scheduleSettle();
     };
     const clearPendingRestore = () => {
       restoringScrollIndexRef.current = null;
@@ -666,7 +694,11 @@ export default function ReelsView({
     root.addEventListener("scroll", onScroll, { passive: true });
     root.addEventListener("scrollend", onScrollEnd, { passive: true });
     root.addEventListener("wheel", clearPendingRestore, { passive: true });
+    root.addEventListener("wheel", onWheel, { passive: true });
     root.addEventListener("touchmove", clearPendingRestore, { passive: true });
+    root.addEventListener("touchmove", onTouchMove, { passive: true });
+    root.addEventListener("touchend", onTouchEnd, { passive: true });
+    root.addEventListener("touchcancel", onTouchEnd, { passive: true });
 
     syncFromScroll();
 
@@ -676,7 +708,11 @@ export default function ReelsView({
       root.removeEventListener("scroll", onScroll);
       root.removeEventListener("scrollend", onScrollEnd);
       root.removeEventListener("wheel", clearPendingRestore);
+      root.removeEventListener("wheel", onWheel);
       root.removeEventListener("touchmove", clearPendingRestore);
+      root.removeEventListener("touchmove", onTouchMove);
+      root.removeEventListener("touchend", onTouchEnd);
+      root.removeEventListener("touchcancel", onTouchEnd);
     };
   }, [reelsIdsKey, reels.length, loading]);
 
@@ -1075,6 +1111,7 @@ export default function ReelsView({
                   // Next Reel is pre-warmed directly in the standby iosVideoPool slot (0ms handoff, no duplicate download)
                   preloadVideo={idx === activeIndex}
                   pausedByOverlay={mobileCommentOpen}
+                  isScrolling={isScrolling}
                   isMobile={isMobile}
                   isOwnPost={isOwnPost}
                   isSaved={savedIds.has(reel._id)}
