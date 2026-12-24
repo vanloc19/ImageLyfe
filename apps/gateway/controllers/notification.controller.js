@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import Notification from '../models/notification.model.js';
+import { Notification } from '@imagelyfe/db';
 
 function encodeCursor(doc) {
   return Buffer.from(

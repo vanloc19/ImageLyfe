@@ -1,17 +1,8 @@
-import Story from '../models/story.model.js';
-import User from '../models/user.model.js';
-import ArchivedStorie from '../models/archivedStory.model.js';
-import StoryMusic from '../models/storyMusic.model.js';
+import { Story, User, ArchivedStorie, StoryMusic } from '@imagelyfe/db';
+import { getVirtualStoriesByUser, isVirtualStoryId, markVirtualStoryViewed, getVirtualUserByIdentifier, invalidateStoryCaches } from '@imagelyfe/common';
 import { uploadImage, uploadVideo, uploadAudio } from '../utils/mediaUpload.js';
 import { viewStory } from '../server/story.service.js';
 import { getIO } from '../middlewares/socket.middleware.js';
-import {
-  getVirtualStoriesByUser,
-  isVirtualStoryId,
-  markVirtualStoryViewed,
-} from '../helper/virtualStories.js';
-import { getVirtualUserByIdentifier } from '../helper/realisticEngagement.js';
-import { invalidateStoryCaches } from '../utils/responseCache.js';
 
 // Lấy kho lưu trữ stories đã hết hạn
 export const getArchivedStories = async (req, res) => {

@@ -1,20 +1,8 @@
-import Comment from "../models/comment.model.js";
-import Post from "../models/post.model.js";
-import VirtualInteraction from "../models/virtualInteraction.model.js";
+import { Comment, Post, VirtualInteraction } from '@imagelyfe/db';
+import { buildPostMatchQuery, getSeedCommentsSliceForPost, getSeedCommentSummaryForPost, getVirtualPostById, isVirtualCommentId, isVirtualPostId, ENGAGEMENT_POINTS } from '@imagelyfe/common';
 import { getIO } from "../middlewares/socket.middleware.js";
-import {
-  buildPostMatchQuery,
-  getSeedCommentsSliceForPost,
-  getSeedCommentSummaryForPost,
-  getVirtualPostById,
-  isVirtualCommentId,
-  isVirtualPostId,
-} from "../helper/realisticEngagement.js";
 import { createNotification } from "./notification.service.js";
-import {
-  ENGAGEMENT_POINTS,
-  awardEngagementPoints,
-} from "../helper/userRanking.js";
+import { awardEngagementPoints } from "../helper/userRanking.js";
 
 const normalizeAuthor = (author) => {
   if (!author) return { _id: "", username: "nguoidung", checkMark: false };

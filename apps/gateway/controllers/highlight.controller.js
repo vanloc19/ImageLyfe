@@ -1,10 +1,8 @@
 import mongoose from 'mongoose';
 import fs from 'fs';
-import Highlight from '../models/highlight.model.js';
-import User from '../models/user.model.js';
+import { Highlight, User } from '@imagelyfe/db';
+import { getVirtualUserByIdentifier, getVirtualHighlightsForUser } from '@imagelyfe/common';
 import { uploadImage, uploadVideo } from '../utils/mediaUpload.js';
-import { getVirtualUserByIdentifier } from '../helper/realisticEngagement.js';
-import { getVirtualHighlightsForUser } from '../helper/virtualHighlights.js';
 
 function sanitizeTitle(raw) {
   if (typeof raw !== 'string') return '';

@@ -13,6 +13,8 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@imagelyfe/common": "*",
+    "@imagelyfe/db": "*",
     "apicache": "^1.6.3",
     "bcrypt": "^5.1.1",
     "compression": "^1.8.0",

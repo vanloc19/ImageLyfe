@@ -1,6 +1,4 @@
-import Story from '../models/story.model.js';
-import ArchivedStorie from '../models/archivedStory.model.js';
-import User from '../models/user.model.js';
+import { Story, ArchivedStorie, User } from '@imagelyfe/db';
 
 // Archive story after expiration (scheduled job) - đã cập nhật để xử lý audio
 export const archiveExpiredStories = async () => {

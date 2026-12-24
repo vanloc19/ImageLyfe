@@ -1,7 +1,6 @@
 import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import Message from '../models/messenger.model.js';
-import User from '../models/user.model.js';
+import { Message, User } from '@imagelyfe/db';
 import { authenticateGroupSocket, validId, groupError } from './groupAuth.js';
 import { uploadImage, uploadVideo, uploadAudio } from '../utils/mediaUpload.js';
 

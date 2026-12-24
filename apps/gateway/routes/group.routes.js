@@ -1,6 +1,6 @@
 import express from 'express';
 import fs from 'node:fs/promises';
-import { verifyToken } from '../middlewares/auth.middleware.js';
+import { verifyToken } from '@imagelyfe/common';
 import upload from '../helper/upload.js';
 import {
   listGroups,

@@ -1,4 +1,4 @@
-import Story from '../models/story.model.js';
+import { Story } from '@imagelyfe/db';
 
 // Cập nhật view cho story, chỉ cho phép mỗi user 1 lần
 // Thêm tham số onlineUsers

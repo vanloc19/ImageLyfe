@@ -1,6 +1,4 @@
-import Note from '../models/note.model.js';
-import User from '../models/user.model.js';
-import Message from '../models/messenger.model.js';
+import { Note, User, Message } from '@imagelyfe/db';
 import { getIO } from '../middlewares/socket.middleware.js';
 import { ensureVirtualMessengerSeeded } from '../helper/virtualMessengerSeed.js';
 

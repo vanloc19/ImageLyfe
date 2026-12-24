@@ -1,24 +1,12 @@
 import mongoose from 'mongoose';
 import { validId } from '../server/groupAuth.js';
-import Message from '../models/messenger.model.js';
-import Group from '../models/groupConversation.model.js';
-import User from '../models/user.model.js';
-import ChatPreference from '../models/chatPreference.model.js';
-import ChatReport from '../models/chatReport.model.js';
+import { Message, GroupConversation as Group, User, ChatPreference, ChatReport, Story } from '@imagelyfe/db';
+import { getVirtualUserByIdentifier, getVirtualStoryStatusMap, buildHasCheckMarkExpr, buildIsRealUserExpr, buildScoreExpr, compareRankedUsers, isRealUserDoc } from '@imagelyfe/common';
 import { groupView } from './group.controller.js';
 import { getIO } from '../middlewares/socket.middleware.js';
 import { uploadImage, uploadVideo, deleteMedia } from '../utils/mediaUpload.js';
-import { getVirtualUserByIdentifier } from '../helper/realisticEngagement.js';
 import { ensureVirtualMessengerSeeded } from '../helper/virtualMessengerSeed.js';
-import { getVirtualStoryStatusMap } from '../helper/virtualStories.js';
-import {
-  buildHasCheckMarkExpr,
-  buildIsRealUserExpr,
-  buildScoreExpr,
-  compareRankedUsers,
-  ensureEngagementScoresSynced,
-  isRealUserDoc,
-} from '../helper/userRanking.js';
+import { ensureEngagementScoresSynced } from "../helper/userRanking.js";
 
 async function resolveMessageReceiverId(rawReceiverId) {
   if (!rawReceiverId) return null;
@@ -523,7 +511,6 @@ export const getUserMessages = async (req, res) => {
     ]);
     const userId = req.user._id.toString();
     const io = getIO();
-    const Story = (await import('../models/story.model.js')).default;
     const virtualStoryMap = getVirtualStoryStatusMap(userId);
 
     const users = await User.find({})
@@ -653,7 +640,6 @@ export const getRecentChats = async (req, res) => {
     const userMap = new Map(partnerUsers.map((u) => [u._id.toString(), u]));
     const viewerIdStr = userId.toString();
     const virtualStoryMap = getVirtualStoryStatusMap(viewerIdStr);
-    const Story = (await import('../models/story.model.js')).default;
     const vanlocPartner = partnerUsers.find((u) => u.username === 'vanloc19_6');
     const activePartnerStories = partnerIds.length > 0
       ? await Story.find({

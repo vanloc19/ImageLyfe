@@ -1,16 +1,12 @@
 import './config/env.config.js';
 import express from 'express';
 import http from 'http';
-import applyMiddlewares from './middlewares/cors.middleware.js';
-import connectDB from './config/db.config.js';
+import { connectDB } from '@imagelyfe/db';
+import { applyMiddlewares, compression, helmet, cache, mediaMaskMiddleware } from '@imagelyfe/common';
 import routes from './routes/index.routes.js';
 import { initSocket } from './middlewares/socket.middleware.js';
 import cron from 'node-cron';
 import { archiveExpiredStories } from './helper/ScanStory.js';
-import compression from './middlewares/compression.middleware.js';
-import helmet from './middlewares/helmet.middleware.js';
-import cache from './middlewares/cache.middleware.js';
-import { mediaMaskMiddleware } from './middlewares/mediaMask.middleware.js';
 
 const app = express();
 app.disable('x-powered-by');

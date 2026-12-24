@@ -1,6 +1,6 @@
 import express from 'express';
 import { getPostHome, suggestUsers, getStoryHome } from '../controllers/home.controller.js';
-import { verifyToken } from '../middlewares/auth.middleware.js';
+import { verifyToken } from '@imagelyfe/common';
 
 const router = express.Router();
 

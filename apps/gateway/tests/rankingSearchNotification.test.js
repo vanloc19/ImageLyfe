@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import User from '../models/user.model.js';
-import Notification from '../models/notification.model.js';
-import { compareRankedUsers, isRealUserDoc, isVirtualUserDoc } from '../helper/userRanking.js';
+import { User, Notification } from '@imagelyfe/db';
+import { compareRankedUsers, isRealUserDoc, isVirtualUserDoc } from '@imagelyfe/common';
 import { searchUsers } from '../controllers/user.controller.js';
 import { getNotifications } from '../controllers/notification.controller.js';
 

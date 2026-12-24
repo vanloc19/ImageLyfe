@@ -1,5 +1,5 @@
 import jwt from 'jsonwebtoken';
-import User from '../models/user.model.js';
+import { User } from "@imagelyfe/db";
 
 function extractAccessToken(req) {
   const authHeader = req.headers.authorization;

@@ -7,7 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import mongoose from 'mongoose';
-import MediaUsage from '../models/mediaUsage.model.js';
+import { MediaUsage } from '@imagelyfe/db';
 
 const GB = 1024 ** 3;
 const IMAGEKIT_HOST = 'upload.imagekit.io';

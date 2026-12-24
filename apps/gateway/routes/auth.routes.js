@@ -16,8 +16,7 @@ import {
   requestPasswordReset,
   resetPasswordWithCode,
 } from '../controllers/auth.controller.js';
-import { verifyToken } from '../middlewares/auth.middleware.js';
-import { createRateLimiter } from '../middlewares/rateLimit.middleware.js';
+import { verifyToken, createRateLimiter } from '@imagelyfe/common';
 
 const router = express.Router();
 

@@ -1,8 +1,6 @@
 import fs from 'node:fs/promises';
 import mongoose from 'mongoose';
-import Group from '../models/groupConversation.model.js';
-import Message from '../models/groupMessage.model.js';
-import User from '../models/user.model.js';
+import { GroupConversation as Group, GroupMessage as Message, User } from '@imagelyfe/db';
 import { uploadImage, uploadVideo, uploadAudio } from '../utils/mediaUpload.js';
 import { validId, groupError, requireGroupMember, memberView, emitGroupUsers } from '../server/groupAuth.js';
 

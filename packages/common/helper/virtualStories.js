@@ -1,4 +1,4 @@
-import StoryMusic from "../models/storyMusic.model.js";
+import { StoryMusic } from "@imagelyfe/db";
 import { REAL_VIRTUAL_VIDEOS } from "./realVirtualVideos.js";
 import {
   VIRTUAL_USERS,

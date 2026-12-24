@@ -1,0 +1,13 @@
+{
+  "name": "@imagelyfe/db",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.js"
+  },
+  "dependencies": {
+    "bcrypt": "^5.1.1",
+    "mongoose": "^8.14.1"
+  }
+}

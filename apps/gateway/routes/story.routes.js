@@ -1,6 +1,6 @@
 import express from 'express';
 import { getArchivedStories, getStoriesByUser, createStory, getMusicStory, markStoryViewed } from '../controllers/story.controller.js';
-import { verifyToken, optionalVerifyToken } from '../middlewares/auth.middleware.js';
+import { verifyToken, optionalVerifyToken } from '@imagelyfe/common';
 import upload from '../helper/upload.js';
 
 const router = express.Router();

@@ -1,39 +1,12 @@
-import User from "../models/user.model.js";
-import Post from "../models/post.model.js";
-import Comment from "../models/comment.model.js";
-import VirtualInteraction from "../models/virtualInteraction.model.js";
-import IssueReport from "../models/issueReport.model.js";
-import Story from "../models/story.model.js";
+import { User, Post, Comment, VirtualInteraction, IssueReport, Story } from '@imagelyfe/db';
+import { VIRTUAL_USERS, EXTENDED_USERS, getVirtualUserByIdentifier, getVirtualPostById, getVirtualPostsByUsername, getBuffedFollowersForUsername, getVirtualStoryStatusMap, getCache, setCache, invalidateUserCaches, invalidateFeedCaches, formatGeoPlace, buildHasCheckMarkExpr, buildIsRealUserExpr, buildScoreExpr } from '@imagelyfe/common';
 import { uploadImage, deleteMedia } from "../utils/mediaUpload.js";
 import mongoose from "mongoose";
-import {
-  VIRTUAL_USERS,
-  EXTENDED_USERS,
-  getVirtualUserByIdentifier,
-  getVirtualPostById,
-  getVirtualPostsByUsername,
-  getBuffedFollowersForUsername,
-} from "../helper/realisticEngagement.js";
-import { getVirtualStoryStatusMap } from "../helper/virtualStories.js";
 import { ensureVirtualUserDoc } from "../helper/virtualMessengerSeed.js";
 import { createNotification } from "../server/notification.service.js";
-import {
-  getCache,
-  setCache,
-  invalidateUserCaches,
-  invalidateFeedCaches,
-} from "../utils/responseCache.js";
-import {
-  formatGeoPlace,
-  recordUserClientContext,
-} from "../utils/clientContext.js";
+import { recordUserClientContext } from "../utils/clientContext.js";
 import { ensureVirtualMessengerSeeded } from "../helper/virtualMessengerSeed.js";
-import {
-  buildHasCheckMarkExpr,
-  buildIsRealUserExpr,
-  buildScoreExpr,
-  ensureEngagementScoresSynced,
-} from "../helper/userRanking.js";
+import { ensureEngagementScoresSynced } from "../helper/userRanking.js";
 
 function buildVirtualFollowSample(virtualMeta, listType, realUsers = [], maxItems = 60) {
   if (!virtualMeta?.username || (VIRTUAL_USERS.length === 0 && EXTENDED_USERS.length === 0)) {

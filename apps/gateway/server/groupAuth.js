@@ -1,6 +1,5 @@
 import jwt from 'jsonwebtoken';
-import User from '../models/user.model.js';
-import Group from '../models/groupConversation.model.js';
+import { User, GroupConversation as Group } from '@imagelyfe/db';
 
 export const groupError = (status, message) => Object.assign(new Error(message), { status });
 export function validId(value) {

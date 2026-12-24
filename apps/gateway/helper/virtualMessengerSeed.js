@@ -1,8 +1,6 @@
 import mongoose from 'mongoose';
-import User from '../models/user.model.js';
-import Note from '../models/note.model.js';
-import { VIRTUAL_USERS, getVirtualUserByIdentifier } from './realisticEngagement.js';
-import { VIRTUAL_STORY_CREATORS } from './virtualStories.js';
+import { User, Note } from '@imagelyfe/db';
+import { VIRTUAL_USERS, getVirtualUserByIdentifier, VIRTUAL_STORY_CREATORS } from '@imagelyfe/common';
 
 const PERMANENT_NOTE_EXPIRES_AT = new Date('2099-12-31T23:59:59.000Z');
 const PERMANENT_NOTE_COUNT = 42;

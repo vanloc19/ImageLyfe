@@ -1,13 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { REAL_VIRTUAL_VIDEOS, buildFaceAvatarFromVideoUrl } from '../helper/realVirtualVideos.js';
-import {
-  VIRTUAL_USERS,
-  VIRTUAL_HOME_FEED,
-  VIRTUAL_REELS_FEED,
-} from '../helper/realisticEngagement.js';
-import { getVirtualHighlightsForUser } from '../helper/virtualHighlights.js';
+import { REAL_VIRTUAL_VIDEOS, buildFaceAvatarFromVideoUrl, VIRTUAL_USERS, VIRTUAL_HOME_FEED, VIRTUAL_REELS_FEED, getVirtualHighlightsForUser } from '@imagelyfe/common';
 
 const IMAGEKIT = 'https://ik.imagekit.io/';
 const r2ImageRe = /\.r2\.dev\/[^"']+\.(jpe?g|png|webp|gif)/i;
@@ -68,7 +62,7 @@ test('virtual highlights and stories expose posterUrl for R2 videos', () => {
   assert.ok(albumWithVideo.coverUrl?.startsWith(IMAGEKIT));
 
   const storiesSrc = fs.readFileSync(
-    new URL('../helper/virtualStories.js', import.meta.url),
+    new URL('../../../packages/common/helper/virtualStories.js', import.meta.url),
     'utf8'
   );
   assert.match(storiesSrc, /mediaType: "video",\s*\n\s*posterUrl: vid\.posterUrl \|\| null/);

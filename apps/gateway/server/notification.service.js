@@ -1,4 +1,4 @@
-import Notification from '../models/notification.model.js';
+import { Notification } from '@imagelyfe/db';
 import { getIO } from '../middlewares/socket.middleware.js';
 
 async function emitPopulatedNotification(notification, user) {

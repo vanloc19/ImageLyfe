@@ -1,4 +1,4 @@
-import User from '../models/user.model.js';
+import { User } from '@imagelyfe/db';
 import { randomUUID } from 'node:crypto';
 import { authenticateGroupSocket, emitGroupUsers, groupError, validId } from './groupAuth.js';
 import { recordCallHistory } from './callHistory.service.js';

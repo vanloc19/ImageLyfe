@@ -1,10 +1,7 @@
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
-import Post from "../models/post.model.js";
-import User from "../models/user.model.js";
-import Comment from "../models/comment.model.js";
-import StoryMusic from "../models/storyMusic.model.js";
-import VirtualInteraction from "../models/virtualInteraction.model.js";
+import { Post, User, Comment, StoryMusic, VirtualInteraction } from '@imagelyfe/db';
+import { VIRTUAL_HOME_FEED, VIRTUAL_REELS_FEED, buildPostMatchQuery, findSeedCommentBaseLikes, getPostBaseLikes, getSeedCommentSummaryForPost, getVirtualPostById, getVirtualPostsByUsername, getVirtualUserByIdentifier, isVanlocPost, isVirtualCommentId, isVirtualPostId, getCache, setCache, invalidateFeedCaches, invalidateUserCaches, parseFeedSeed, seededShuffle, ENGAGEMENT_POINTS } from '@imagelyfe/common';
 import { uploadImage, uploadVideo, deleteMedia } from "../utils/mediaUpload.js";
 import {
   createCommentForPost,
@@ -13,36 +10,11 @@ import {
   getCommentsListForItem,
 } from "../server/comment.service.js";
 import {
-  VIRTUAL_HOME_FEED,
-  VIRTUAL_REELS_FEED,
-  buildPostMatchQuery,
-  findSeedCommentBaseLikes,
-  getPostBaseLikes,
-  getSeedCommentSummaryForPost,
-  getVirtualPostById,
-  getVirtualPostsByUsername,
-  getVirtualUserByIdentifier,
-  isVanlocPost,
-  isVirtualCommentId,
-  isVirtualPostId,
-} from "../helper/realisticEngagement.js";
-import {
   createNotification,
   removeLikeNotification,
 } from "../server/notification.service.js";
 import { getIO } from "../middlewares/socket.middleware.js";
-import {
-  getCache,
-  setCache,
-  invalidateFeedCaches,
-  invalidateUserCaches,
-  parseFeedSeed,
-  seededShuffle,
-} from "../utils/responseCache.js";
-import {
-  ENGAGEMENT_POINTS,
-  awardEngagementPoints,
-} from "../helper/userRanking.js";
+import { awardEngagementPoints } from "../helper/userRanking.js";
 
 // Đăng bài viết (1 hoặc nhiều ảnh/video - tối đa 10 mục)
 export const createPost = async (req, res) => {

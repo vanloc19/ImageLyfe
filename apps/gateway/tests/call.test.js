@@ -1,10 +1,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
-import User from '../models/user.model.js';
-import Message from '../models/messenger.model.js';
-import GroupMessage from '../models/groupMessage.model.js';
-import Group from '../models/groupConversation.model.js';
+import { User, Message, GroupMessage, GroupConversation as Group } from '@imagelyfe/db';
 import { handleCall, requireDirectSession } from '../server/call.service.js';
 import * as direct from '../server/call.service.js';
 import { createGroupCall, joinGroupCall, leaveGroupCall, declineGroupCall, expireGroupCalls, beginPromotion, getActiveGroupCall } from '../server/groupCall.service.js';

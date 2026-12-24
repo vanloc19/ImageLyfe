@@ -13,15 +13,7 @@ import os from 'os';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import mongoose from 'mongoose';
-import Post from '../models/post.model.js';
-import Story from '../models/story.model.js';
-import ArchivedStorie from '../models/archivedStory.model.js';
-import Message from '../models/messenger.model.js';
-import GroupMessage from '../models/groupMessage.model.js';
-import User from '../models/user.model.js';
-import Highlight from '../models/highlight.model.js';
-import StoryMusic from '../models/storyMusic.model.js';
-import MediaMigrationBackup from '../models/mediaMigrationBackup.model.js';
+import { Post, Story, ArchivedStorie, Message, GroupMessage, User, Highlight, StoryMusic, MediaMigrationBackup } from '@imagelyfe/db';
 import { uploadImage, uploadVideo, uploadAudio, deleteMedia, getPools } from '../utils/mediaUpload.js';
 
 const execFileP = promisify(execFile);
@@ -380,7 +372,7 @@ async function runStoryMusic() {
 }
 
 async function runVirtual() {
-  const file = path.resolve('helper/realVirtualVideos.js');
+  const file = path.resolve('packages/common/helper/realVirtualVideos.js');
   let src = fs.readFileSync(file, 'utf8');
   const urls = [...new Set(src.match(/https:\/\/res\.cloudinary\.com[^"']+/g) || [])];
   console.log(`[backfill] virtual: ${urls.length} URLs in ${file}`);
@@ -421,7 +413,7 @@ async function verifyRemaining() {
     const n = await MODELS[name].countDocuments(filter);
     if (n) { remaining += n; console.log(`  ${name}: ${n} docs still on Cloudinary`); }
   }
-  const virt = (fs.readFileSync(path.resolve('helper/realVirtualVideos.js'), 'utf8').match(/res\.cloudinary\.com/g) || []).length;
+  const virt = (fs.readFileSync(path.resolve('packages/common/helper/realVirtualVideos.js'), 'utf8').match(/res\.cloudinary\.com/g) || []).length;
   if (virt) { remaining += virt; console.log(`  realVirtualVideos.js: ${virt} URLs`); }
   const backups = await MediaMigrationBackup.countDocuments();
   console.log(`[backfill] verify: ${remaining ? `STILL ${remaining} Cloudinary references` : 'no Cloudinary references found'}; backups=${backups}`);

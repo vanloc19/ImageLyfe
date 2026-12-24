@@ -1,4 +1,4 @@
-import StoryMusic from '../models/storyMusic.model.js';
+import { StoryMusic } from '@imagelyfe/db';
 import { uploadAudio } from '../utils/mediaUpload.js';
 
 // Upload music (upload file lên Cloudinary music)

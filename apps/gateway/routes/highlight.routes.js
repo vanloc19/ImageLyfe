@@ -1,5 +1,5 @@
 import express from 'express';
-import { verifyToken, optionalVerifyToken } from '../middlewares/auth.middleware.js';
+import { verifyToken, optionalVerifyToken } from '@imagelyfe/common';
 import upload from '../helper/upload.js';
 import {
   getUserHighlights,

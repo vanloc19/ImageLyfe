@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import Message from '../models/messenger.model.js';
-import Group from '../models/groupConversation.model.js';
-import User from '../models/user.model.js';
+import { Message, GroupConversation as Group, User, GroupMessage } from '@imagelyfe/db';
 import { getInbox } from '../controllers/inbox.controller.js';
 import { getMessagesWithPagination } from '../controllers/messenger.controller.js';
 const id=n=>n.toString(16).padStart(24,'0');
@@ -24,7 +22,6 @@ test('mixed inbox pages twenty before hydration and validates global cursor',asy
  Message.aggregate=async stages=>{pipeline=stages;return Array.from({length:21},(_,n)=>({_id:id(n+2),kind:n%2?'group':'direct',hasHistory:1,isReal:1,hasCheckMark:0,score:0,key:`${n%2?'group':'direct'}:${id(n+2)}`,activityAt:stamp,lastMessage:{_id:id(100+n),senderId:id(1),createdAt:stamp,message:'synthetic'}}));};
  User.find=()=>({select(){return this;},lean:async()=>Array.from({length:22},(_,n)=>({_id:id(n+1),username:'synthetic'}))});
  Group.findOne=f=>{hydrated++;assert.equal(String(f.members),id(1));return {populate:async()=>({_id:f._id,name:'Group',creator:id(1),members:[{_id:id(1)}],updatedAt:stamp})};};
- const GroupMessage=(await import('../models/groupMessage.model.js')).default;
  GroupMessage.findOne=()=>({sort(){return this;},populate:async()=>null});GroupMessage.countDocuments=async()=>0;
  const call=async query=>{const res={code:200,status(n){this.code=n;return this;},json(body){this.body=body;return this;}};await getInbox({user:{_id:id(1)},query},res);return res;};
  const first=await call({});assert.equal(first.code,200);assert.equal(first.body.items.length,20);assert.equal(first.body.hasMore,true);assert.equal(hydrated,10);assert.equal(pipeline.at(-1).$limit,21);assert.ok(pipeline.find(s=>s.$unionWith));

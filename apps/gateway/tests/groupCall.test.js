@@ -1,10 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGroupCall, inviteToGroupCall, joinGroupCall, leaveGroupCall, declineGroupCall, signalGroupCall, updateGroupCall, expireGroupCalls, getActiveGroupCall, handleGroupCalls, beginPromotion } from '../server/groupCall.service.js';
-import Group from '../models/groupConversation.model.js';
-import User from '../models/user.model.js';
-import Message from '../models/messenger.model.js';
-import GroupMessage from '../models/groupMessage.model.js';
+import { GroupConversation as Group, User, Message, GroupMessage } from '@imagelyfe/db';
 // Call history is exercised without opening a MongoDB connection.
 Message.create = GroupMessage.create = async data => ({ ...data, _id: 'synthetic-history', createdAt: new Date() });
 Group.updateOne = async () => ({});

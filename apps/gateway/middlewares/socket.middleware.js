@@ -4,10 +4,10 @@ import { handleMessages } from '../server/message.service.js';
 import { handleCall, deliverPendingDirectCall } from '../server/call.service.js';
 import { createCommentForPost, createCommentForReel, emitCommentsListForItem } from '../server/comment.service.js';
 import { viewStory } from '../server/story.service.js';
-import User from '../models/user.model.js';
+import { User } from '@imagelyfe/db';
+import { getAllowedOrigins } from '@imagelyfe/common';
 import { installGroupAuth, protectGroupSocket } from '../server/groupAuth.js';
 import { handleGroupCalls } from '../server/groupCall.service.js';
-import { getAllowedOrigins } from './cors.middleware.js';
 
 let io;
 const onlineUsers = new Map();

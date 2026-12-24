@@ -1,22 +1,11 @@
 import mongoose from 'mongoose';
-import Message from '../models/messenger.model.js';
-import Group from '../models/groupConversation.model.js';
-import GroupMessage from '../models/groupMessage.model.js';
-import User from '../models/user.model.js';
-import Story from '../models/story.model.js';
-import ChatPreference from '../models/chatPreference.model.js';
+import { Message, GroupConversation as Group, GroupMessage, User, Story, ChatPreference } from '@imagelyfe/db';
+import { getVirtualStoryStatusMap, buildHasCheckMarkExpr, buildIsRealUserExpr, buildScoreExpr, isRealUserDoc } from '@imagelyfe/common';
 import { groupView } from './group.controller.js';
 import { validId } from '../server/groupAuth.js';
 import { getIO } from '../middlewares/socket.middleware.js';
 import { ensureVirtualMessengerSeeded } from '../helper/virtualMessengerSeed.js';
-import { getVirtualStoryStatusMap } from '../helper/virtualStories.js';
-import {
-  buildHasCheckMarkExpr,
-  buildIsRealUserExpr,
-  buildScoreExpr,
-  ensureEngagementScoresSynced,
-  isRealUserDoc,
-} from '../helper/userRanking.js';
+import { ensureEngagementScoresSynced } from "../helper/userRanking.js";
 
 export async function getInbox(req, res) {
   try {
