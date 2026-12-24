@@ -1,0 +1,15 @@
+{
+  "name": "@imagelyfe/notification",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.js"
+  },
+  "dependencies": {
+    "@imagelyfe/common": "*",
+    "@imagelyfe/db": "*",
+    "express": "^5.1.0",
+    "mongoose": "^8.14.1"
+  }
+}

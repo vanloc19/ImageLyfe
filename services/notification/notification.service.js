@@ -1,8 +1,20 @@
 import { Notification } from '@imagelyfe/db';
-import { getIO } from '../middlewares/socket.middleware.js';
+
+let socketIO = null;
+
+export function setNotificationIO(io) {
+  socketIO = io;
+}
+
+function getNotificationIO() {
+  if (!socketIO) {
+    throw new Error('Socket.io chưa được khởi tạo!');
+  }
+  return socketIO;
+}
 
 async function emitPopulatedNotification(notification, user) {
-  const io = getIO && getIO();
+  const io = getNotificationIO();
   if (!io || !notification) return;
   await notification.populate([
     { path: 'fromUser', select: 'username fullName profilePicture checkMark' },

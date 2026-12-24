@@ -3,7 +3,7 @@ import { VIRTUAL_USERS, EXTENDED_USERS, getVirtualUserByIdentifier, getVirtualPo
 import { uploadImage, deleteMedia } from '@imagelyfe/media';
 import mongoose from "mongoose";
 import { ensureVirtualUserDoc } from "../helper/virtualMessengerSeed.js";
-import { createNotification } from "../server/notification.service.js";
+import { createNotification } from "@imagelyfe/notification";
 import { recordUserClientContext } from "../utils/clientContext.js";
 import { ensureVirtualMessengerSeeded } from "../helper/virtualMessengerSeed.js";
 import { ensureEngagementScoresSynced } from "../helper/userRanking.js";

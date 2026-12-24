@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { User, Notification } from '@imagelyfe/db';
 import { compareRankedUsers, isRealUserDoc, isVirtualUserDoc } from '@imagelyfe/common';
 import { searchUsers } from '../controllers/user.controller.js';
-import { getNotifications } from '../controllers/notification.controller.js';
+import { getNotifications } from '@imagelyfe/notification';
 
 const id = (n) => n.toString(16).padStart(24, '0');
 

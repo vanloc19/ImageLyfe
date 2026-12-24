@@ -3,7 +3,7 @@ import express from 'express';
 import http from 'http';
 import { connectDB } from '@imagelyfe/db';
 import { applyMiddlewares, compression, helmet, cache, mediaMaskMiddleware } from '@imagelyfe/common';
-import routes from './routes/index.routes.js';
+import { createRoutes } from './routes/index.routes.js';
 import { initSocket } from './middlewares/socket.middleware.js';
 import cron from 'node-cron';
 import { archiveExpiredStories } from './helper/ScanStory.js';
@@ -24,7 +24,7 @@ if (trustProxyRaw === 'true') {
 }
 
 // Khởi tạo Socket.IO
-initSocket(server);
+const io = initSocket(server);
 
 // Kết nối database
 connectDB();
@@ -59,7 +59,7 @@ app.use((req, res, next) => {
 });
 
 // Áp dụng routes
-app.use(routes);
+app.use(createRoutes({ io }));
 
 // Global error fallback — never expose stack traces or internal server fingerprints
 app.use((err, _req, res, _next) => {

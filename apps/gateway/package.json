@@ -16,6 +16,7 @@
     "@imagelyfe/common": "*",
     "@imagelyfe/db": "*",
     "@imagelyfe/media": "*",
+    "@imagelyfe/notification": "*",
     "apicache": "^1.6.3",
     "bcrypt": "^5.1.1",
     "compression": "^1.8.0",

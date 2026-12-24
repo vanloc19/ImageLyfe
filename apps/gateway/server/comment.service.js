@@ -1,7 +1,7 @@
 import { Comment, Post, VirtualInteraction } from '@imagelyfe/db';
 import { buildPostMatchQuery, getSeedCommentsSliceForPost, getSeedCommentSummaryForPost, getVirtualPostById, isVirtualCommentId, isVirtualPostId, ENGAGEMENT_POINTS } from '@imagelyfe/common';
 import { getIO } from "../middlewares/socket.middleware.js";
-import { createNotification } from "./notification.service.js";
+import { createNotification } from "@imagelyfe/notification";
 import { awardEngagementPoints } from "../helper/userRanking.js";
 
 const normalizeAuthor = (author) => {

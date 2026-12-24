@@ -12,7 +12,7 @@ import {
 import {
   createNotification,
   removeLikeNotification,
-} from "../server/notification.service.js";
+} from "@imagelyfe/notification";
 import { getIO } from "../middlewares/socket.middleware.js";
 import { awardEngagementPoints } from "../helper/userRanking.js";
 
