@@ -5,14 +5,14 @@ import { createRequire } from 'node:module';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import jwt from 'jsonwebtoken';
-import { Server } from 'socket.io';
 import { GroupConversation as Group, GroupMessage as Message, User } from '@imagelyfe/db';
 import { groupRoutes } from '@imagelyfe/chat';
 import { installGroupAuth, protectGroupSocket, emitGroupUsers } from '@imagelyfe/chat';
 import { handleGroupCalls, createGroupCall, getActiveGroupCall } from '@imagelyfe/chat';
 
 const require = createRequire(import.meta.url);
-const clientPath = process.env.SOCKET_IO_CLIENT_PATH || '../../../apps/web/node_modules/socket.io-client';
+const { Server } = createRequire(new URL('../apps/gateway/package.json', import.meta.url))('socket.io');
+const clientPath = process.env.SOCKET_IO_CLIENT_PATH || '../apps/web/node_modules/socket.io-client';
 const { io: client } = require(clientPath);
 const id=n=>n.toString(16).padStart(24,'0');
 const users=Array.from({length:4},(_,n)=>({_id:id(n+1),username:`synthetic-${n}`}));

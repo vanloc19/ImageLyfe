@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-const reelsView = fs.readFileSync(new URL('../../../apps/web/src/components/reels/ReelsView.tsx', import.meta.url), 'utf8');
-const slideCard = fs.readFileSync(new URL('../../../apps/web/src/components/reels/ReelSlideCard.tsx', import.meta.url), 'utf8');
+const reelsView = fs.readFileSync(new URL('../apps/web/src/components/reels/ReelsView.tsx', import.meta.url), 'utf8');
+const slideCard = fs.readFileSync(new URL('../apps/web/src/components/reels/ReelSlideCard.tsx', import.meta.url), 'utf8');
 
 test('reels scroll activity pauses playback before the debounced activeIndex commit', () => {
   assert.match(reelsView, /const \[isScrolling, setIsScrolling\] = useState\(false\)/);

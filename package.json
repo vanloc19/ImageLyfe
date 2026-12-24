@@ -2,6 +2,7 @@
   "name": "imagelyfe",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "workspaces": [
     "apps/*",
     "services/*",
@@ -10,7 +11,7 @@
   "scripts": {
     "dev": "npm run dev -w apps/web & npm run server -w apps/gateway & wait",
     "start": "npm run start -w apps/gateway",
-    "test": "npm run test -w apps/gateway",
+    "test": "node --test tests/*.test.js",
     "check": "node scripts/check-architecture.mjs",
     "build": "npm run build -w apps/web",
     "backfill:media": "node scripts/backfillCloudinaryMedia.js"

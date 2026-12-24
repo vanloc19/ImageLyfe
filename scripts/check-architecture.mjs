@@ -137,8 +137,28 @@ const allFiles = [
   ...walk(path.join(ROOT, 'packages')),
   ...walk(path.join(ROOT, 'scripts')),
 ];
-// Also check tests under apps/gateway for cross-relative imports to services and deep imports;
-// tests may use @imagelyfe/<name> only.
+// Also check root tests: @imagelyfe/<name> imports must resolve to a workspace package and
+// deep @imagelyfe imports are forbidden. Relative imports to services/packages are forbidden.
+const workspacePackages = new Set([...manifests.values()].map(({ workspace }) => workspace.pkg));
+for (const file of walk(path.join(ROOT, 'tests'))) {
+  const r = rel(file);
+  const src = fs.readFileSync(file, 'utf8');
+  for (const { spec } of parseImports(src)) {
+    if (/^@imagelyfe\/[^/]+\/.+/.test(spec)) {
+      fail(r, `rule 2: deep import "${spec}"`);
+      continue;
+    }
+    if (spec.startsWith('@imagelyfe/')) {
+      if (!workspacePackages.has(spec)) fail(r, `rule 2: unknown workspace import "${spec}"`);
+      continue;
+    }
+    if (spec.startsWith('.')) {
+      const targetRel = rel(path.resolve(path.dirname(file), spec));
+      if (targetRel.startsWith('..')) fail(r, `rule 2: relative import escapes repo root "${spec}"`);
+      if (/^(services|packages)\//.test(targetRel)) fail(r, `rule 2: tests must import ${targetRel.split('/').slice(0, 2).join('/')} via @imagelyfe/<name> ("${spec}")`);
+    }
+  }
+}
 for (const file of allFiles) {
   const r = rel(file);
   if (r.endsWith('.test.js')) continue; // test files are not runtime modules; still checked for @imagelyfe deep imports below

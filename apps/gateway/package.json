@@ -5,8 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node app.js",
-    "server": "nodemon app.js",
-    "test": "node --test tests/*.test.js"
+    "server": "nodemon app.js"
   },
   "keywords": [],
   "author": "",
