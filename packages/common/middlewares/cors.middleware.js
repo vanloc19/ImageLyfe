@@ -13,17 +13,16 @@ export const getAllowedOrigins = () => {
   return Array.from(
     new Set(
       [
-        'https://imagelyfe.vercel.app',
-        'https://randomuser.me/api/portraits',
-        'https://randomuser.me',
-        'https://randomuser.me/api',
         normalizeOrigin(process.env.FRONTEND_URL),
         ...envOrigins,
+        'https://imagelyfe.vercel.app',
       ].filter(Boolean)
     )
   );
 };
 
+// Production REST/auth traffic is same-origin through the web `/api/*` rewrite, so CORS is only
+// exercised by localhost/dev and by the direct Socket.IO handshake (configured separately).
 const corsMiddleware = () => {
   const corsOptions = {
     origin: function (origin, callback) {
@@ -31,8 +30,8 @@ const corsMiddleware = () => {
       const normalizedOrigin = normalizeOrigin(origin);
       if (
         !origin ||
-        allowedOrigins.includes(normalizedOrigin) ||
-        process.env.NODE_ENV !== 'production'
+        process.env.NODE_ENV !== 'production' ||
+        allowedOrigins.includes(normalizedOrigin)
       ) {
         callback(null, true);
       } else {

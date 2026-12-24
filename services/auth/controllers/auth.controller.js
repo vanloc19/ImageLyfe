@@ -184,7 +184,7 @@ const clearAllSessionCookies = (res, req = null) => {
   res.clearCookie('token', {
     httpOnly: true,
     secure,
-    sameSite: secure ? 'None' : 'Lax',
+    sameSite: 'Lax',
     path: '/',
   });
 };
@@ -249,7 +249,7 @@ async function issueAuthSession(req, res, user, existingFamilyId = null) {
   res.clearCookie('token', {
     httpOnly: true,
     secure,
-    sameSite: secure ? 'None' : 'Lax',
+    sameSite: 'Lax',
     path: '/',
   });
 
@@ -658,8 +658,13 @@ export const checkAuth = async (req, res) => {
 const client = new OAuth2Client(process.env.GOOGLE_APP_ID);
 
 const getGoogleRedirectUri = (req) => {
-  const configured = process.env.GOOGLE_REDIRECT_URI?.trim();
+  const configured = process.env.GOOGLE_CALLBACK_URL?.trim();
   if (configured) return configured;
+
+  // Production callback stays on the public Vercel origin (proxied through /api/*), never the Render host.
+  if (process.env.NODE_ENV === 'production') {
+    return 'https://imagelyfe.vercel.app/api/auth/google/callback';
+  }
 
   const forwardedProto = req.headers['x-forwarded-proto'];
   const proto =

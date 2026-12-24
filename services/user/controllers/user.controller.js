@@ -91,7 +91,7 @@ const getCookieClearOptions = () => {
   return {
     httpOnly: true,
     secure: isProd,
-    sameSite: isProd ? "None" : "Lax",
+    sameSite: "Lax",
     path: "/",
   };
 };
