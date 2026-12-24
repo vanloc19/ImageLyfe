@@ -7,6 +7,13 @@ const STRIPPED_KEYS = new Set([
   "mediaPublicId",
   "profilePicturePublicId",
   "audioPublicId",
+  "storageKey",
+  "mediaStorageKey",
+  "posterStorageKey",
+  "posterPublicId",
+  "profilePictureStorageKey",
+  "coverStorageKey",
+  "imageStorageKey",
   "refreshTokenHash",
   "__v",
 ]);

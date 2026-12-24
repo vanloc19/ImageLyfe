@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import Message from '../models/messenger.model.js';
 import User from '../models/user.model.js';
 import { authenticateGroupSocket, validId, groupError } from './groupAuth.js';
-import { uploadImage, uploadVideo, uploadAudio } from '../utils/cloudinaryUpload.js';
+import { uploadImage, uploadVideo, uploadAudio } from '../utils/mediaUpload.js';
 
 export const COMPOSER_MEDIA_LIMIT = 10 * 1024 * 1024;
 export const COMPOSER_TRANSPORT_LIMIT = 15 * 1024 * 1024;
@@ -71,17 +71,22 @@ export function handleComposer(socket, sendMessage) {
             if (!reply) throw groupError(403, 'Tin nhắn trả lời không thuộc cuộc trò chuyện');
           }
           let mediaUrl = null;
+          let mediaProvider = null;
+          let mediaStorageKey = null;
           if (data.buffer) {
             await fs.mkdir('temp/composer', { recursive: true });
             const path = `temp/composer/${randomUUID()}`;
             try {
               await fs.writeFile(path, data.buffer);
               const upload = { image: uploadImage, video: uploadVideo, audio: uploadAudio }[data.mediaType];
-              mediaUrl = (await upload(path, `messenger/${data.mediaType}`)).secure_url;
+              const uploaded = await upload(path, `messenger/${data.mediaType}`);
+              mediaUrl = uploaded.secure_url;
+              mediaProvider = uploaded.provider;
+              mediaStorageKey = uploaded.storageKey;
               if (!mediaUrl) throw new Error('Upload returned no URL');
             } finally { await fs.unlink(path).catch(() => {}); }
           }
-          return { ok: true, message: await sendMessage({ ...data, senderId }, { author, receiver, reply, mediaUrl }) };
+          return { ok: true, message: await sendMessage({ ...data, senderId }, { author, receiver, reply, mediaUrl, mediaProvider, mediaStorageKey }) };
         })().catch(error => ({ ok: false, error: error.status ? error.message : 'Gửi tin nhắn thất bại' }));
         sends.set(key, entry);
         result = await entry.promise;

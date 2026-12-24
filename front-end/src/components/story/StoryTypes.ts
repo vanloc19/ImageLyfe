@@ -10,6 +10,7 @@ export interface Author {
 export interface Story {
   _id: string;
   mediaUrl: string;
+  posterUrl?: string | null;
   mediaType: "image" | "video";
   audioUrl?: string;
   audioStart?: number;

@@ -636,7 +636,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
       author,
       coverUrl:
         story?.mediaType === "video"
-          ? getVideoPosterUrl(story.mediaUrl) || author.profilePicture || ""
+          ? getVideoPosterUrl(story.mediaUrl, story.posterUrl) || author.profilePicture || ""
           : story?.mediaUrl || author.profilePicture || "",
       mediaType: story?.mediaType || "image",
       createdAt: story?.createdAt,
@@ -1252,7 +1252,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                         <img
                           src={
                             prevAuthorPreview.story.mediaType === "video"
-                              ? getVideoPosterUrl(prevAuthorPreview.story.mediaUrl) ||
+                              ? getVideoPosterUrl(prevAuthorPreview.story.mediaUrl, prevAuthorPreview.story.posterUrl) ||
                                 prevAuthorPreview.author.profilePicture ||
                                 ""
                               : prevAuthorPreview.story.mediaUrl
@@ -1275,7 +1275,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                   );
                   const isVideoSlide = s.mediaType.startsWith("video");
                   const posterSrc = isVideoSlide
-                    ? getVideoPosterUrl(s.mediaUrl)
+                    ? getVideoPosterUrl(s.mediaUrl, s.posterUrl)
                     : "";
 
                   return (
@@ -1409,7 +1409,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                         <img
                           src={
                             nextAuthorPreview.story.mediaType === "video"
-                              ? getVideoPosterUrl(nextAuthorPreview.story.mediaUrl) ||
+                              ? getVideoPosterUrl(nextAuthorPreview.story.mediaUrl, nextAuthorPreview.story.posterUrl) ||
                                 nextAuthorPreview.author.profilePicture ||
                                 ""
                               : nextAuthorPreview.story.mediaUrl

@@ -108,7 +108,7 @@ export default function TabTagged({ user }: { user?: User }) {
           {posts.map((post) => {
             const isVideo = post.type === "video";
             const thumbUrl = isVideo
-              ? post.posterUrl || getVideoPosterUrl(post.fileUrl)
+              ? getVideoPosterUrl(post.fileUrl, post.posterUrl)
               : post.fileUrl;
             const likesCount = getLikeCount(post);
             const commentsCount = getCommentCount(post);

@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import fs from 'fs';
 import Highlight from '../models/highlight.model.js';
 import User from '../models/user.model.js';
-import { uploadImage, uploadVideo } from '../utils/cloudinaryUpload.js';
+import { uploadImage, uploadVideo } from '../utils/mediaUpload.js';
 import { getVirtualUserByIdentifier } from '../helper/realisticEngagement.js';
 import { getVirtualHighlightsForUser } from '../helper/virtualHighlights.js';
 
@@ -28,6 +28,7 @@ function parseJsonItems(rawItems) {
     valid.push({
       media: entry.media.trim(),
       mediaType: entry.mediaType === 'video' ? 'video' : 'image',
+      posterUrl: typeof entry.posterUrl === 'string' ? entry.posterUrl.trim() : '',
       caption: typeof entry.caption === 'string' ? entry.caption.trim().slice(0, 200) : '',
       createdAt: entry.createdAt ? new Date(entry.createdAt) : new Date(),
     });
@@ -45,6 +46,9 @@ async function uploadFilesToItems(files) {
         uploaded.push({
           media: res.secure_url,
           mediaType: 'video',
+          provider: res.provider,
+          storageKey: res.storageKey,
+          posterUrl: res.posterUrl || '',
           caption: '',
           createdAt: new Date(),
         });
@@ -53,6 +57,8 @@ async function uploadFilesToItems(files) {
         uploaded.push({
           media: res.secure_url,
           mediaType: 'image',
+          provider: res.provider,
+          storageKey: res.storageKey,
           caption: '',
           createdAt: new Date(),
         });
@@ -73,6 +79,7 @@ function deriveCover(explicitCover, items) {
   const firstImage = items.find((i) => i.mediaType === 'image');
   if (firstImage) return firstImage.media;
   const firstVideo = items.find((i) => i.mediaType === 'video');
+  if (firstVideo?.posterUrl) return firstVideo.posterUrl;
   if (firstVideo && firstVideo.media.includes('/video/upload/') && firstVideo.media.endsWith('.mp4')) {
     return firstVideo.media
       .replace('/video/upload/', '/video/upload/so_1.0,w_480,c_limit/')

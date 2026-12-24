@@ -15,7 +15,7 @@ import { FaExpand } from "react-icons/fa";
 import { BsPauseFill } from "react-icons/bs";
 import { HiMiniPlay } from "react-icons/hi2";
 import { Volume2, VolumeX } from "lucide-react";
-import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
+import { getCompatibleVideoUrl, getOptimizedImageUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 import {
   getPlayableVideoUrl,
   invalidateVideoBlobUrl,
@@ -190,7 +190,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       return primarySrc;
     }, [fallbackStage, primarySrc, src]);
     const posterSrc = useMemo(
-      () => posterUrlProp || getVideoPosterUrl(src),
+      () => getOptimizedImageUrl(posterUrlProp || getVideoPosterUrl(src), undefined, "thumb"),
       [posterUrlProp, src],
     );
 

@@ -16,6 +16,10 @@ const StorySchema = new mongoose.Schema({
     required: true
   },
   mediaPublicId: String,
+  mediaProvider: { type: String, default: null },
+  mediaStorageKey: { type: String, default: null },
+  posterUrl: { type: String, default: null },
+  posterStorageKey: { type: String, default: null },
   // Thêm trường audio
   audio: {
     type: String, // URL của file audio trên Cloudinary
@@ -25,6 +29,8 @@ const StorySchema = new mongoose.Schema({
     type: String, // Public ID của file audio trên Cloudinary
     default: null
   },
+  audioProvider: { type: String, default: null },
+  audioStorageKey: { type: String, default: null },
   audioDuration: {
     type: Number, // Thời lượng audio tính bằng giây
     default: null

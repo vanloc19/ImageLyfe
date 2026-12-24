@@ -41,6 +41,8 @@ const UserSchema = new mongoose.Schema({
     type: String,
     default: null,
   },
+  profilePictureProvider: { type: String, default: null },
+  profilePictureStorageKey: { type: String, default: null },
   bio: {
     type: String,
     default: '',

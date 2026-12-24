@@ -91,8 +91,22 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: "https",
+        hostname: "ik.imagekit.io",
+      },
+      {
+        protocol: "https",
         hostname: "res.cloudinary.com",
       },
+      // Cloudflare R2 public buckets (r2.dev). Extra custom media hosts: NEXT_PUBLIC_MEDIA_HOSTS (comma-separated hostnames)
+      {
+        protocol: "https",
+        hostname: "**.r2.dev",
+      },
+      ...(process.env.NEXT_PUBLIC_MEDIA_HOSTS || "")
+        .split(",")
+        .map((h) => h.trim())
+        .filter(Boolean)
+        .map((hostname) => ({ protocol: "https" as const, hostname })),
       // Avatar services with specific path patterns
       {
         protocol: "https",

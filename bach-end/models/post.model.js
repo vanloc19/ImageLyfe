@@ -19,9 +19,13 @@ const postSchema = new mongoose.Schema({
     default: "",
   },
   filePublicId: {
-    type: String, // ID để xoá file khỏi Cloudinary
+    type: String, // ID để xoá file khỏi Cloudinary (legacy) hoặc storageKey mới
     required: true,
   },
+  provider: { type: String, default: null }, // "imagekit" | "r2" | "cloudinary" (legacy rows null)
+  storageKey: { type: String, default: null }, // e.g. "ik:1:<fileId>" | "r2:1:<objectKey>"
+  posterStorageKey: { type: String, default: null },
+  posterPublicId: { type: String, default: null },
   type: {
     type: String,
     enum: ['image', 'video'],
@@ -32,6 +36,10 @@ const postSchema = new mongoose.Schema({
       url: { type: String, required: true },
       posterUrl: { type: String, default: "" },
       publicId: { type: String, required: true },
+      provider: { type: String, default: null },
+      storageKey: { type: String, default: null },
+      posterStorageKey: { type: String, default: null },
+      posterPublicId: { type: String, default: null },
       type: { type: String, enum: ['image', 'video'], default: 'image' },
     },
   ],

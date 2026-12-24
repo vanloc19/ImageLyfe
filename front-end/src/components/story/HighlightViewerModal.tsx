@@ -619,7 +619,7 @@ export default function HighlightViewerModal({
                                   key={sl.media}
                                   ref={setVideoEl}
                                   src={getCompatibleVideoUrl(sl.media)}
-                                  poster={getVideoPosterUrl(sl.media)}
+                                  poster={getVideoPosterUrl(sl.media, sl.posterUrl)}
                                   crossOrigin={
                                     shouldUseVideoCrossOrigin()
                                       ? "anonymous"
@@ -655,7 +655,7 @@ export default function HighlightViewerModal({
                               <img
                                 src={
                                   sl.mediaType === "video"
-                                    ? getVideoPosterUrl(sl.media) || hlCover
+                                    ? getVideoPosterUrl(sl.media, sl.posterUrl) || hlCover
                                     : sl.media
                                 }
                                 alt=""

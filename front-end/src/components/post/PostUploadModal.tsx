@@ -7,6 +7,7 @@ import type { TagCandidateUser } from "@/services/UserService";
 import UploadPostUi, { type PostVideoEditConfig } from "@/components/post/upload/UploadPostFlow";
 import LoadingComponent from "@/components/common/LoadingOverlay";
 import { cropImageFromPixels } from "@/utils/cropImageFromPixels";
+import { optimizeVideoForUpload } from "@/utils/videoOptimize";
 import { POST_CREATED_EVENT, usePostContext } from "@/contexts/PostContext";
 import { getSessionUsername } from "@/utils/authSession";
 import type { Post } from "@/types/Home";
@@ -630,6 +631,8 @@ export default function UploadPost({
       setShowUi(false);
       setShowLoading(true);
       const formData = new FormData();
+      const videoPosterDataUrls: (string | null)[] = [];
+      const videoDurations: number[] = [];
 
       for (let i = 0; i < filesRef.current.length; i++) {
         const rawFile = filesRef.current[i];
@@ -641,6 +644,23 @@ export default function UploadPost({
           const baseName = rawFile.name.replace(/\.[^.]+$/, "") || `photo_${i + 1}`;
           const editedFile = await previewSrcToFile(finalPreview, baseName);
           formData.append("files", editedFile);
+        } else if (mediaTypes[i] === "video") {
+          // Client-side 720p H.264/AAC faststart + poster capture (R2 stores raw file, no Cloudinary transforms).
+          const cfg = videoEditConfigs[i];
+          const area = croppedAreaPixelsArr[i];
+          const hasRealVideoDims = Boolean(cfg && cfg.width > 0 && cfg.height > 0);
+          const isCropped =
+            hasRealVideoDims && Boolean(area) &&
+            (area!.x > 2 || area!.y > 2 || area!.width < cfg.width - 4 || area!.height < cfg.height - 4);
+          const optimized = await optimizeVideoForUpload(rawFile, {
+            trimStart: cfg?.trimStart || 0,
+            trimEnd: cfg?.trimEnd || 0,
+            muteAudio: Boolean(cfg?.muteOriginalAudio),
+            cropArea: isCropped ? area : null,
+          });
+          videoPosterDataUrls[i] = optimized.posterDataUrl || null;
+          videoDurations[i] = optimized.duration || cfg?.duration || 0;
+          formData.append("files", optimized.file);
         } else {
           formData.append("files", rawFile);
         }
@@ -650,24 +670,17 @@ export default function UploadPost({
         if (kind !== "video") return null;
         const cfg = videoEditConfigs[i];
         if (!cfg) return null;
-        const area = croppedAreaPixelsArr[i];
-        const hasRealVideoDims = cfg.width > 0 && cfg.height > 0;
-        const isCropped =
-          hasRealVideoDims &&
-          Boolean(area) &&
-          (area!.x > 2 ||
-            area!.y > 2 ||
-            area!.width < cfg.width - 4 ||
-            area!.height < cfg.height - 4);
         return {
-          duration: cfg.duration,
-          trimStart: Number(cfg.trimStart.toFixed(2)),
-          trimEnd: Number(cfg.trimEnd.toFixed(2)),
-          muteOriginalAudio: Boolean(cfg.muteOriginalAudio),
+          duration: videoDurations[i] || cfg.duration,
+          trimStart: 0,
+          trimEnd: 0,
+          muteOriginalAudio: false,
           coverTime: Number(cfg.coverTime.toFixed(2)),
           customCoverDataUrl: cfg.customCoverUrl || null,
+          posterDataUrl: videoPosterDataUrls[i] || null,
+          // Trim/crop/mute are already baked into the uploaded file by optimizeVideoForUpload.
           aspectKey: aspectKeys[i] || "original",
-          cropArea: isCropped ? area : null,
+          cropArea: null,
         };
       });
       if (serializedVideoOptions.some(Boolean)) {

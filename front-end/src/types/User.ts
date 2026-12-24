@@ -77,6 +77,7 @@ export interface Message {
   message: string;
   replyTo?: string | null;
   mediaUrl?: string;
+  posterUrl?: string | null;
   mediaType?: "image" | "video" | "audio" | "file";
   isOwnMessage?: boolean;
   tempId?: string; // Add this line for optimistic update and deduplication

@@ -1,12 +1,11 @@
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
-import cloudinary from "cloudinary";
 import Post from "../models/post.model.js";
 import User from "../models/user.model.js";
 import Comment from "../models/comment.model.js";
 import StoryMusic from "../models/storyMusic.model.js";
 import VirtualInteraction from "../models/virtualInteraction.model.js";
-import { uploadImage, uploadVideo } from "../utils/cloudinaryUpload.js";
+import { uploadImage, uploadVideo, deleteMedia } from "../utils/mediaUpload.js";
 import {
   createCommentForPost,
   createCommentForReel,
@@ -108,90 +107,44 @@ export const createPost = async (req, res) => {
       preparedFiles.map(async ({ file, itemType }, idx) => {
         const uploaded =
           itemType === "video"
-            ? await uploadVideo(file.path, "reels")
+            ? await uploadVideo(file.path, "reels", parsedVideoOptions[idx] || {})
             : await uploadImage(file.path, "posts");
-        let finalUrl = uploaded.secure_url;
+        // R2 stores the raw (already client-optimized) file; no server-side URL transforms.
+        const finalUrl = uploaded.secure_url;
         let posterUrl = "";
-        if (itemType === "video" && finalUrl.includes("/video/upload/")) {
+        let posterPublicId = null;
+        let posterStorageKey = null;
+        if (itemType === "video") {
           const vOpt = parsedVideoOptions[idx];
           if (vOpt && typeof vOpt === "object") {
-            const transforms = [];
-            let cropSegment = "";
-            const dur = Number(vOpt.duration) || Number(uploaded.duration) || 0;
-            const tStart = Math.max(0, Number(vOpt.trimStart) || 0);
-            const tEnd = Number(vOpt.trimEnd) || 0;
-            const coverTime = Math.max(0, Number(vOpt.coverTime) || 0);
-            const area = vOpt.cropArea;
-            if (
-              area &&
-              Number(area.width) > 0 &&
-              Number(area.height) > 0
-            ) {
-              const cx = Math.max(0, Math.round(Number(area.x) || 0));
-              const cy = Math.max(0, Math.round(Number(area.y) || 0));
-              const cw = Math.max(1, Math.round(Number(area.width)));
-              const ch = Math.max(1, Math.round(Number(area.height)));
-              cropSegment = `c_crop,w_${cw},h_${ch},x_${cx},y_${cy}`;
-              transforms.push(cropSegment);
-            }
-            if (tStart > 0.15) {
-              transforms.push(`so_${tStart.toFixed(1)}`);
-            }
-            if (tEnd > tStart + 0.5 && (dur <= 0 || tEnd < dur - 0.15)) {
-              const clipDur = Math.max(0.5, tEnd - tStart);
-              transforms.push(`du_${clipDur.toFixed(1)}`);
-            }
-            if (vOpt.muteOriginalAudio === true) {
-              transforms.push("ac_none");
-            }
-            if (transforms.length > 0) {
-              transforms.push("vc_h264");
-              if (vOpt.muteOriginalAudio !== true) {
-                transforms.push("ac_aac");
-              }
-              transforms.push("f_mp4", "q_auto");
-              finalUrl = finalUrl
-                .replace("/video/upload/", `/video/upload/${transforms.join(",")}/`)
-                .replace(/\.(mov|webm|avi|mkv|m4v)(\?.*)?$/i, ".mp4$2");
-            }
-
-            // Persist chosen Cover image: custom uploaded image OR exact chosen filmstrip frame (with crop)
-            if (
-              typeof vOpt.customCoverDataUrl === "string" &&
-              vOpt.customCoverDataUrl.startsWith("data:image/")
-            ) {
+            // Persist chosen Cover image: client-captured poster (preferred) or custom cover image.
+            const coverDataUrl =
+              typeof vOpt.posterDataUrl === "string" && vOpt.posterDataUrl.startsWith("data:image/")
+                ? vOpt.posterDataUrl
+                : typeof vOpt.customCoverDataUrl === "string" &&
+                    vOpt.customCoverDataUrl.startsWith("data:image/")
+                  ? vOpt.customCoverDataUrl
+                  : null;
+            if (coverDataUrl) {
               try {
-                const uploadedCover = await cloudinary.v2.uploader.upload(
-                  vOpt.customCoverDataUrl,
-                  {
-                    folder: "posts/covers",
-                    resource_type: "image",
-                  }
-                );
-                if (uploadedCover?.secure_url) {
-                  posterUrl = uploadedCover.secure_url;
-                }
-              } catch {
-                // Fall back to Cloudinary video frame poster below
+                const uploadedCover = await uploadImage(coverDataUrl, "posts/covers");
+                posterUrl = uploadedCover.secure_url;
+                posterPublicId = uploadedCover.publicId;
+                posterStorageKey = uploadedCover.storageKey;
+              } catch (coverError) {
+                console.error("Lỗi khi lưu ảnh bìa video:", coverError);
               }
-            }
-            if (!posterUrl && (coverTime > 0 || cropSegment)) {
-              const posterParts = [
-                ...(cropSegment ? [cropSegment] : []),
-                `so_${coverTime.toFixed(1)}`,
-                "f_jpg",
-                "q_auto",
-              ];
-              posterUrl = uploaded.secure_url
-                .replace("/video/upload/", `/video/upload/${posterParts.join(",")}/`)
-                .replace(/\.(mp4|mov|webm|avi|mkv|m4v)(\?.*)?$/i, ".jpg$2");
             }
           }
         }
         return {
           url: finalUrl,
           posterUrl,
-          publicId: uploaded.public_id,
+          posterPublicId,
+          posterStorageKey,
+          publicId: uploaded.publicId,
+          provider: uploaded.provider,
+          storageKey: uploaded.storageKey,
           type: itemType,
         };
       })
@@ -232,7 +185,11 @@ export const createPost = async (req, res) => {
       desc,
       fileUrl: primary.url,
       posterUrl: primary.posterUrl || "",
+      posterPublicId: primary.posterPublicId || null,
+      posterStorageKey: primary.posterStorageKey || null,
       filePublicId: primary.publicId,
+      provider: primary.provider || null,
+      storageKey: primary.storageKey || null,
       type: primary.type,
       media: mediaItems,
       author: authorId,
@@ -363,20 +320,48 @@ export const deletePostById = async (req, res) => {
     if (Array.isArray(post.media)) {
       for (const item of post.media) {
         if (item?.publicId) {
-          destroyTargets.set(item.publicId, item.type === "video" ? "video" : "image");
+          destroyTargets.set(item.publicId, {
+            publicId: item.publicId,
+            provider: item.provider || null,
+            storageKey: item.storageKey || null,
+            url: item.url,
+            resourceType: item.type === "video" ? "video" : "image",
+          });
+        }
+        if (item?.posterPublicId) {
+          destroyTargets.set(item.posterPublicId, {
+            publicId: item.posterPublicId,
+            provider: "imagekit",
+            storageKey: item.posterStorageKey || null,
+            url: item.posterUrl,
+            resourceType: "image",
+          });
         }
       }
     }
     if (post.filePublicId && !destroyTargets.has(post.filePublicId)) {
-      destroyTargets.set(post.filePublicId, post.type === "video" ? "video" : "image");
+      destroyTargets.set(post.filePublicId, {
+        publicId: post.filePublicId,
+        provider: post.provider || null,
+        storageKey: post.storageKey || null,
+        url: post.fileUrl,
+        resourceType: post.type === "video" ? "video" : "image",
+      });
     }
-    for (const [publicId, resourceType] of destroyTargets.entries()) {
+    if (post.posterPublicId && !destroyTargets.has(post.posterPublicId)) {
+      destroyTargets.set(post.posterPublicId, {
+        publicId: post.posterPublicId,
+        provider: "imagekit",
+        storageKey: post.posterStorageKey || null,
+        url: post.posterUrl,
+        resourceType: "image",
+      });
+    }
+    for (const target of destroyTargets.values()) {
       try {
-        await cloudinary.v2.uploader.destroy(publicId, {
-          resource_type: resourceType,
-        });
-      } catch (cloudinaryError) {
-        console.error("Lỗi khi xóa file từ Cloudinary:", cloudinaryError);
+        await deleteMedia(target);
+      } catch (deleteError) {
+        console.error("Lỗi khi xóa file media:", deleteError);
       }
     }
 
@@ -1146,8 +1131,10 @@ export const toggleCommentLike = async (req, res) => {
   }
 };
 
-const toVideoPosterUrl = (url) => {
+const toVideoPosterUrl = (url, posterUrl) => {
+  if (typeof posterUrl === "string" && posterUrl.trim()) return posterUrl.trim();
   if (typeof url !== "string" || !url.trim()) return "";
+  // Legacy un-migrated Cloudinary video rows still support the derived .jpg frame
   if (url.includes("res.cloudinary.com") && url.includes("/video/upload/")) {
     return url.replace(/\.(mp4|mov|webm|m4v)(\?.*)?$/i, ".jpg");
   }
@@ -1161,7 +1148,7 @@ const buildPublicPostSeoPayload = (post) => {
   for (const item of mediaList) {
     if (!item?.url) continue;
     if (item.type === "video") {
-      const poster = toVideoPosterUrl(item.url);
+      const poster = toVideoPosterUrl(item.url, item.posterUrl);
       if (poster) imageUrls.push(poster);
     } else {
       imageUrls.push(item.url);
@@ -1170,7 +1157,7 @@ const buildPublicPostSeoPayload = (post) => {
 
   if (imageUrls.length === 0 && post.fileUrl) {
     if (post.type === "video") {
-      const poster = toVideoPosterUrl(post.fileUrl);
+      const poster = toVideoPosterUrl(post.fileUrl, post.posterUrl);
       if (poster) imageUrls.push(poster);
     } else {
       imageUrls.push(post.fileUrl);

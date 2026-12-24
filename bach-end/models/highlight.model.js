@@ -11,6 +11,10 @@ const highlightItemSchema = new mongoose.Schema(
       enum: ['image', 'video'],
       default: 'image',
     },
+    provider: { type: String, default: null },
+    storageKey: { type: String, default: null },
+    posterUrl: { type: String, default: null },
+    posterStorageKey: { type: String, default: null },
     caption: {
       type: String,
       default: '',
@@ -42,6 +46,8 @@ const highlightSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    coverProvider: { type: String, default: null },
+    coverStorageKey: { type: String, default: null },
     items: {
       type: [highlightItemSchema],
       default: [],
