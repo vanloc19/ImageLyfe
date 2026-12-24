@@ -254,7 +254,7 @@ export function AboutContent() {
         <p className={styles.fieldLabel} style={{ marginBottom: 12 }}>
           Thông tin tài khoản
         </p>
-        <div className="space-y-3 text-sm">
+        <div className="space-y-3 text-ig-body">
           <div className="flex justify-between gap-4 py-1 border-b border-[var(--ig-separator)]">
             <span className="text-[var(--ig-secondary-text)]">Tên người dùng</span>
             <span className="font-semibold text-[var(--ig-primary-text)]">

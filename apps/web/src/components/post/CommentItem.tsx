@@ -114,7 +114,7 @@ export const CommentItem = memo(({
   const focusMetaLabel = isHighlighted ? (
     <span
       style={{
-        fontSize: "12px",
+        fontSize: "var(--ig-text-meta-size)",
         fontWeight: 500,
         color: "#8e949d",
         whiteSpace: "nowrap",
@@ -187,14 +187,14 @@ export const CommentItem = memo(({
                 alignItems: "baseline",
                 gap: "6px",
                 flexWrap: "wrap",
-                lineHeight: "17px",
+                lineHeight: "var(--ig-text-meta-line)",
               }}
             >
               <span
                 className={styles.commentAuthor}
                 onClick={() => handleUserClick(comment.author.username)}
                 style={{
-                  fontSize: "13px",
+                  fontSize: "var(--ig-text-meta-size)",
                   fontWeight: "600",
                   color: "var(--ig-primary-text, #f5f5f5)",
                   display: "inline-flex",
@@ -225,7 +225,7 @@ export const CommentItem = memo(({
               </span>
               <span
                 style={{
-                  fontSize: "12px",
+                  fontSize: "var(--ig-text-meta-size)",
                   color: "var(--ig-secondary-text, #a8a8a8)",
                   whiteSpace: "nowrap",
                 }}
@@ -238,8 +238,8 @@ export const CommentItem = memo(({
               text={comment.text || ""}
               className={styles.text}
               style={{
-                fontSize: "13.5px",
-                lineHeight: "1.36",
+                fontSize: "var(--ig-text-meta-size)",
+                lineHeight: "var(--ig-text-meta-line)",
                 color: "var(--ig-primary-text, #f5f5f5)",
                 marginTop: "2px",
                 marginBottom: "5px",
@@ -251,12 +251,12 @@ export const CommentItem = memo(({
             <div
               className={styles.commentTime}
               style={{
-                fontSize: "12px",
+                fontSize: "var(--ig-text-meta-size)",
                 color: "var(--ig-secondary-text, #a8a8a8)",
                 display: "flex",
                 alignItems: "center",
                 gap: "12px",
-                lineHeight: "16px",
+                lineHeight: "var(--ig-text-meta-line)",
               }}
             >
               {likeCount > 0 && (
@@ -378,7 +378,7 @@ export const CommentItem = memo(({
               className={styles.commentAuthor}
               onClick={() => handleUserClick(comment.author.username)}
               style={{
-                fontSize: isReply ? "14px" : "15px",
+                fontSize: "var(--ig-text-body-size)",
                 fontWeight: isReply ? "500" : "600",
                 color: "var(--ig-primary-text, #f5f5f5)",
                 display: "inline-flex",
@@ -444,7 +444,7 @@ export const CommentItem = memo(({
               {likeCount > 0 && (
                 <span
                   style={{
-                    fontSize: isReply ? "11px" : "12px",
+                    fontSize: "var(--ig-text-meta-size)",
                     fontWeight: "600",
                     color: comment.isLiked
                       ? "#ff3040"
@@ -463,7 +463,7 @@ export const CommentItem = memo(({
             text={comment.text || ""}
             className={styles.text}
             style={{
-              fontSize: isReply ? "14px" : "15px",
+              fontSize: "var(--ig-text-body-size)",
               lineHeight: "1.4",
               color: "var(--ig-primary-text, #f5f5f5)",
               marginBottom: "8px",
@@ -474,7 +474,7 @@ export const CommentItem = memo(({
           <div
             className={styles.commentTime}
             style={{
-              fontSize: isReply ? "12px" : "13px",
+              fontSize: "var(--ig-text-meta-size)",
               color: "var(--ig-secondary-text, #a8a8a8)",
               marginBottom: "8px",
               display: "flex",

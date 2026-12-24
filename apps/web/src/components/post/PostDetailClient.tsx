@@ -58,7 +58,7 @@ export default function PostDetailClient() {
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen">
-        <h1 className="text-2xl font-bold text-[#ed4956] mb-4">Lỗi</h1>
+        <h1 className="text-ig-display font-bold text-[#ed4956] mb-4">Lỗi</h1>
         <p className="text-[var(--ig-secondary-text)] mb-4">{error}</p>
         <button
           onClick={() => window.history.back()}
@@ -74,7 +74,7 @@ export default function PostDetailClient() {
   if (!post) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen">
-        <h1 className="text-2xl font-bold text-[var(--ig-primary-text)] mb-4">
+        <h1 className="text-ig-display font-bold text-[var(--ig-primary-text)] mb-4">
           Không tìm thấy bài viết
         </h1>
         <p className="text-[var(--ig-secondary-text)] mb-4">

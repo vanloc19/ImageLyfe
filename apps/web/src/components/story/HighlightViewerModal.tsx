@@ -583,7 +583,7 @@ export default function HighlightViewerModal({
                         className="object-cover"
                       />
                     ) : (
-                      <span className="text-base font-bold text-white grid place-items-center w-full h-full">
+                      <span className="text-ig-heading font-bold text-white grid place-items-center w-full h-full">
                         {hl.title.charAt(0).toUpperCase()}
                       </span>
                     )}

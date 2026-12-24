@@ -110,7 +110,7 @@ export default function AddStoryItem({ onClick }: AddStoryItemProps) {
       </div>
 
       {/* them tin */}
-      <span className="text-[var(--ig-primary-text)] text-[0.75rem] leading-[0.9375rem] text-center max-w-[4.625rem] sm:max-w-16 truncate mt-1">
+      <span className="text-[var(--ig-primary-text)] text-ig-meta leading-[0.9375rem] text-center max-w-[4.625rem] sm:max-w-16 truncate mt-1">
         Tin của bạn
       </span>
     </button>

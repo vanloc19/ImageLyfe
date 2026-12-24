@@ -148,7 +148,7 @@ function getGridMetrics(innerWidth: number, viewportW: number) {
   const effectiveWidth =
     innerWidth > 0 ? innerWidth : Math.min(viewportW - 32, 1120);
   const tileWidth = Math.max(80, (effectiveWidth - gap * (cols - 1)) / cols);
-  const rowHeight = tileWidth * 1.25 + gap;
+  const rowHeight = tileWidth * (4 / 3) + gap;
   return { cols, gap, rowHeight };
 }
 
@@ -479,7 +479,7 @@ export default function ExploreUi() {
       {showingSearchResults && (
         <div className={styles.mobileSearchResults}>
           {searchLoading && searchUsers.length === 0 ? (
-            <p className="text-sm text-[var(--ig-secondary-text)] text-center py-8">
+            <p className="text-ig-body text-[var(--ig-secondary-text)] text-center py-8">
               Đang tải danh sách...
             </p>
           ) : searchUsers.length > 0 ? (
@@ -503,13 +503,13 @@ export default function ExploreUi() {
                           className="w-full h-full object-cover"
                         />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center text-sm font-semibold text-[var(--ig-primary-text)]">
+                        <div className="w-full h-full flex items-center justify-center text-ig-body font-semibold text-[var(--ig-primary-text)]">
                           {u.username.charAt(0).toUpperCase()}
                         </div>
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[14px] font-semibold text-[var(--ig-primary-text)] truncate leading-[18px] flex items-center gap-1">
+                      <p className="text-ig-body font-semibold text-[var(--ig-primary-text)] truncate leading-ig-body flex items-center gap-1">
                         <span className="truncate">{u.username}</span>
                         {u.checkMark && (
                           <svg
@@ -529,7 +529,7 @@ export default function ExploreUi() {
                           </svg>
                         )}
                       </p>
-                      <p className="text-[13px] text-[var(--ig-secondary-text)] truncate leading-[17px]">
+                      <p className="text-ig-meta text-[var(--ig-secondary-text)] truncate leading-ig-meta">
                         {u.fullName || u.username}
                       </p>
                     </div>
@@ -540,20 +540,20 @@ export default function ExploreUi() {
                       e.stopPropagation();
                       router.push(`/messages?id=${encodeURIComponent(u._id)}`);
                     }}
-                    className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--ig-secondary-button-background)] text-[var(--ig-secondary-button-text)] flex-shrink-0"
+                    className="text-ig-meta font-semibold px-3 py-1.5 rounded-lg bg-[var(--ig-secondary-button-background)] text-[var(--ig-secondary-button-text)] flex-shrink-0"
                   >
                     Nhắn tin
                   </button>
                 </div>
               ))}
               {searchLoadingMore && (
-                <p className="text-xs text-[var(--ig-secondary-text)] text-center py-3">
+                <p className="text-ig-meta text-[var(--ig-secondary-text)] text-center py-3">
                   Đang tải thêm...
                 </p>
               )}
             </>
           ) : (
-            <p className="text-sm text-[var(--ig-secondary-text)] text-center py-8">
+            <p className="text-ig-body text-[var(--ig-secondary-text)] text-center py-8">
               Không tìm thấy tài khoản phù hợp
             </p>
           )}

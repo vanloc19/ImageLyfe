@@ -137,7 +137,7 @@ export default function SecurityContent() {
           </div>
 
           <div className={styles.fieldBlock}>
-            <label htmlFor="security-email" className="text-sm font-medium text-[var(--ig-primary-text)]">
+            <label htmlFor="security-email" className="text-ig-body font-medium text-[var(--ig-primary-text)]">
               Email
             </label>
             <input
@@ -151,7 +151,7 @@ export default function SecurityContent() {
           </div>
 
           <div className={styles.fieldBlock}>
-            <label htmlFor="security-phone" className="text-sm font-medium text-[var(--ig-primary-text)]">
+            <label htmlFor="security-phone" className="text-ig-body font-medium text-[var(--ig-primary-text)]">
               Số điện thoại
             </label>
             <input
@@ -209,7 +209,7 @@ export default function SecurityContent() {
           ) : (
             <>
               <div className={styles.fieldBlock}>
-                <label htmlFor="current-password" className="text-sm font-medium text-[var(--ig-primary-text)]">
+                <label htmlFor="current-password" className="text-ig-body font-medium text-[var(--ig-primary-text)]">
                   Mật khẩu hiện tại
                 </label>
                 <div className={styles.passwordWrap}>
@@ -235,7 +235,7 @@ export default function SecurityContent() {
               </div>
 
               <div className={styles.fieldBlock}>
-                <label htmlFor="new-password" className="text-sm font-medium text-[var(--ig-primary-text)]">
+                <label htmlFor="new-password" className="text-ig-body font-medium text-[var(--ig-primary-text)]">
                   Mật khẩu mới
                 </label>
                 <div className={styles.passwordWrap}>
@@ -261,7 +261,7 @@ export default function SecurityContent() {
               </div>
 
               <div className={styles.fieldBlock}>
-                <label htmlFor="confirm-password" className="text-sm font-medium text-[var(--ig-primary-text)]">
+                <label htmlFor="confirm-password" className="text-ig-body font-medium text-[var(--ig-primary-text)]">
                   Nhập lại mật khẩu mới
                 </label>
                 <input

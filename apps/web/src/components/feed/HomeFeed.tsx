@@ -283,13 +283,13 @@ const PostItem = memo(
                 onClick={() => onAvatarClick(post.author)}
               />
             ) : (
-              <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full overflow-hidden bg-[var(--ig-secondary-background)]">
+              <div className="relative w-8 h-8 rounded-full overflow-hidden bg-[var(--ig-secondary-background)]">
                 <Image
                   src={post.author.profilePicture}
                   alt={post.author.username}
-                  width={36}
-                  height={36}
-                  className="rounded-full object-cover w-9 h-9 sm:w-10 sm:h-10"
+                  width={32}
+                  height={32}
+                  className="rounded-full object-cover w-8 h-8"
                 />
               </div>
             )}
@@ -297,7 +297,7 @@ const PostItem = memo(
 
           {/* Username & time */}
           <div className="flex flex-1 flex-col text-[var(--ig-primary-text)] min-w-0">
-            <div className={`flex items-center gap-2 font-semibold text-[14px] leading-[18px] text-[var(--ig-primary-text)] ${styles.headerUsername}`}>
+            <div className={`flex items-center gap-2 font-semibold text-ig-body leading-ig-body text-[var(--ig-primary-text)] ${styles.headerUsername}`}>
               <span
                 className="hover:underline cursor-pointer flex items-center gap-1.5"
                 onPointerEnter={() =>
@@ -330,7 +330,7 @@ const PostItem = memo(
               </span>
             </div>
 
-            <span className={`text-[12px] leading-[15px] text-[var(--ig-secondary-text)] flex items-center ${styles.headerTime}`}>
+            <span className={`text-ig-meta leading-ig-meta text-[var(--ig-secondary-text)] flex items-center ${styles.headerTime}`}>
               {fromNow(post.createdAt)}
             </span>
           </div>
@@ -417,7 +417,7 @@ const PostItem = memo(
           ) : (
             <div className="relative z-[1] w-full flex items-center justify-center bg-transparent">
               <div
-                className={`relative rounded-[6px] overflow-hidden ${styles.homeVideoFrame} w-full bg-transparent`}
+                className={`relative rounded-ig-media overflow-hidden ${styles.homeVideoFrame} w-full bg-transparent`}
                 style={buildVideoMatchFrameStyle(true)}
               >
                 {post.type === "image" ? (
@@ -537,7 +537,7 @@ const PostItem = memo(
         </div>
         <button
           type="button"
-          className={`px-3 pt-1 pb-2 text-sm text-[var(--ig-secondary-text)] cursor-pointer hover:underline ${styles.commentInput} ${styles.commentsLink}`}
+          className={`px-3 pt-1 pb-2 text-ig-body text-[var(--ig-secondary-text)] cursor-pointer hover:underline ${styles.commentInput} ${styles.commentsLink}`}
           onClick={(e) => onOpenComments(post, e)}
         >
           {post.totalComments > 0

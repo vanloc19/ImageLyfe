@@ -102,7 +102,7 @@ export default function NotesTray({
                   className="object-cover"
                 />
               ) : (
-                <span className="text-lg font-semibold text-[var(--ig-primary-text)]">
+                <span className="text-ig-title font-semibold text-[var(--ig-primary-text)]">
                   {displayName.charAt(0).toUpperCase()}
                 </span>
               )}

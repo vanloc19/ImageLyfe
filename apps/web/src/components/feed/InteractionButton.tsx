@@ -118,9 +118,9 @@ export default function InteractionButton({
           aria-label={liked ? "Bỏ thích" : "Thích"}
         >
           {liked ? (
-            <GoHeartFill size={26} style={{ color: "#ff3040" }} />
+            <GoHeartFill size={24} style={{ color: "#ff3040" }} />
           ) : (
-            <GoHeart size={26} />
+            <GoHeart size={24} />
           )}
           <span className={styles.count}>{format(totalLikes)}</span>
         </button>
@@ -131,8 +131,8 @@ export default function InteractionButton({
           aria-label="Bình luận"
         >
           <svg
-            width={22}
-            height={22}
+            width={24}
+            height={24}
             viewBox="0 0 24 25"
             fill="none"
             aria-hidden="true"

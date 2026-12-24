@@ -908,7 +908,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                             className="object-cover"
                           />
                         ) : (
-                          <span className="text-base font-bold text-white grid place-items-center w-full h-full">
+                          <span className="text-ig-heading font-bold text-white grid place-items-center w-full h-full">
                             {(item.author.username || "U")
                               .charAt(0)
                               .toUpperCase()}
@@ -996,7 +996,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                     />
                     <div className="flex flex-col min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-white font-semibold text-sm truncate flex items-center gap-1">
+                        <span className="text-white font-semibold text-ig-body truncate flex items-center gap-1">
                           {author.username}
                           {author.checkMark && (
                             <svg
@@ -1016,7 +1016,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                             </svg>
                           )}
                         </span>
-                        <span className="text-xs text-white/70 shrink-0">
+                        <span className="text-ig-meta text-white/70 shrink-0">
                           {author.username === USERNAME_ADMIN ||
                           (story?.expiresAt &&
                             new Date(story.expiresAt).getFullYear() >= 2090)
@@ -1029,7 +1029,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
 
                       {story?.musicInfo?.nameMusic &&
                         story.showMusicCard !== false && (
-                        <span className="text-[11px] text-white/85 flex items-center gap-1 truncate mt-0.5">
+                        <span className="text-ig-micro text-white/85 flex items-center gap-1 truncate mt-0.5">
                           <Music className="w-3 h-3 shrink-0" />
                           <span className="truncate">
                             {story.musicInfo.nameMusic}
@@ -1112,7 +1112,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                     />
                     <div className="flex flex-col min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-white font-semibold text-sm truncate flex items-center gap-1">
+                        <span className="text-white font-semibold text-ig-body truncate flex items-center gap-1">
                           {author.username}
                           {author.checkMark && (
                             <svg
@@ -1132,7 +1132,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                             </svg>
                           )}
                         </span>
-                        <span className="text-xs text-white/70 shrink-0">
+                        <span className="text-ig-meta text-white/70 shrink-0">
                           {author.username === USERNAME_ADMIN ||
                           (story?.expiresAt &&
                             new Date(story.expiresAt).getFullYear() >= 2090)
@@ -1145,7 +1145,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
 
                       {story?.musicInfo?.nameMusic &&
                         story.showMusicCard !== false && (
-                        <span className="text-[11px] text-white/85 flex items-center gap-1 truncate mt-0.5">
+                        <span className="text-ig-micro text-white/85 flex items-center gap-1 truncate mt-0.5">
                           <Music className="w-3 h-3 shrink-0" />
                           <span className="truncate">
                             {story.musicInfo.nameMusic}
@@ -1224,14 +1224,14 @@ const StoryUi: React.FC<StoryUiProps> = ({
                     transform: "translate(-50%, -50%)",
                   }}
                 >
-                  <span className="inline-block px-3.5 py-1.5 rounded-xl bg-black/55 backdrop-blur-sm text-white text-xs sm:text-sm font-medium leading-snug shadow-md">
+                  <span className="inline-block px-3.5 py-1.5 rounded-xl bg-black/55 backdrop-blur-sm text-white text-ig-meta sm:text-ig-body font-medium leading-ig-body shadow-md">
                     {story.caption}
                   </span>
                 </div>
               )}
 
               {wideDesktop && feedbackToast && (
-                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3.5 py-1.5 rounded-full bg-black/75 backdrop-blur-md border border-white/15 text-white text-xs font-medium shadow-lg whitespace-nowrap">
+                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3.5 py-1.5 rounded-full bg-black/75 backdrop-blur-md border border-white/15 text-white text-ig-meta font-medium shadow-lg whitespace-nowrap">
                   {feedbackToast}
                 </div>
               )}
@@ -1431,7 +1431,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
             {wideDesktop ? (
               <>
                 {feedbackToast && (
-                  <div className="absolute bottom-[82px] left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3.5 py-1.5 rounded-full bg-black/75 backdrop-blur-md border border-white/15 text-white text-xs font-medium shadow-lg whitespace-nowrap">
+                  <div className="absolute bottom-[82px] left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3.5 py-1.5 rounded-full bg-black/75 backdrop-blur-md border border-white/15 text-white text-ig-meta font-medium shadow-lg whitespace-nowrap">
                     {feedbackToast}
                   </div>
                 )}
@@ -1508,7 +1508,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                         : undefined
                     }
                   >
-                    <span className="inline-block px-3.5 py-1.5 rounded-xl bg-black/55 backdrop-blur-sm text-white text-xs sm:text-sm font-medium leading-snug shadow-md">
+                    <span className="inline-block px-3.5 py-1.5 rounded-xl bg-black/55 backdrop-blur-sm text-white text-ig-meta sm:text-ig-body font-medium leading-ig-body shadow-md">
                       {story.caption}
                     </span>
                   </div>
@@ -1516,7 +1516,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
 
                 {/* Feedback pill when heart or message sent */}
                 {feedbackToast && (
-                  <div className="absolute bottom-[112px] left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3.5 py-1.5 rounded-full bg-black/75 backdrop-blur-md border border-white/15 text-white text-xs font-medium shadow-lg whitespace-nowrap">
+                  <div className="absolute bottom-[112px] left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3.5 py-1.5 rounded-full bg-black/75 backdrop-blur-md border border-white/15 text-white text-ig-meta font-medium shadow-lg whitespace-nowrap">
                     {feedbackToast}
                   </div>
                 )}

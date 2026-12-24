@@ -1070,10 +1070,10 @@ export default function ReelsView({
       <div className={styles.reelsPage}>
         <div className={styles.centerState}>
           <Clapperboard size={48} strokeWidth={1.5} />
-          <h2 className="text-[20px] font-bold text-[#f5f5f5]">
+          <h2 className="text-ig-title font-bold text-[#f5f5f5]">
             Chưa có thước phim nào
           </h2>
-          <p className="text-[14px] text-[#a8a8a8] max-w-[320px]">
+          <p className="text-ig-body text-[#a8a8a8] max-w-[320px]">
             Khi bạn hoặc mọi người đăng bài viết video, các video sẽ tự động
             xuất hiện tại đây.
           </p>

@@ -40,9 +40,9 @@ export default function AccountContent() {
   if (loading && !user) {
     return (
       <div className={styles.formStack}>
-        <div className="h-[88px] rounded-[20px] bg-[var(--ig-secondary-background)] animate-pulse" />
-        <div className="h-[72px] rounded-[12px] bg-[#1a1e24] [html[data-theme='light']_&]:bg-[var(--ig-surface-subtle)] animate-pulse" />
-        <div className="h-[112px] rounded-[12px] bg-[#1a1e24] [html[data-theme='light']_&]:bg-[var(--ig-surface-subtle)] animate-pulse" />
+        <div className="h-[88px] rounded-ig-card bg-[var(--ig-secondary-background)] animate-pulse" />
+        <div className="h-[72px] rounded-ig-card bg-[#1a1e24] [html[data-theme='light']_&]:bg-[var(--ig-surface-subtle)] animate-pulse" />
+        <div className="h-[112px] rounded-ig-card bg-[#1a1e24] [html[data-theme='light']_&]:bg-[var(--ig-surface-subtle)] animate-pulse" />
       </div>
     );
   }

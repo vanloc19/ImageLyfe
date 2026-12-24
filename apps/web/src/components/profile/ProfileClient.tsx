@@ -139,7 +139,7 @@ export default function ProfileClient() {
         ) : null
       ) : error && !user ? (
         <div className="flex flex-col justify-center items-center min-h-[100dvh]">
-          <h1 className="text-2xl font-bold text-[#ed4956]">Lỗi</h1>
+          <h1 className="text-ig-display font-bold text-[#ed4956]">Lỗi</h1>
           <p className="text-[var(--ig-secondary-text)]">{error}</p>
           <button
             type="button"
@@ -151,7 +151,7 @@ export default function ProfileClient() {
         </div>
       ) : !user ? (
         <div className="flex flex-col justify-center items-center min-h-[100dvh]">
-          <h1 className="text-2xl font-bold text-[var(--ig-primary-text)]">Không tìm thấy người dùng</h1>
+          <h1 className="text-ig-display font-bold text-[var(--ig-primary-text)]">Không tìm thấy người dùng</h1>
           <button
             type="button"
             onClick={() => router.push("/explore")}

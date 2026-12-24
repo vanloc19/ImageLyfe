@@ -48,8 +48,8 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
 
   const sizeConfig = {
     small: {
-      box: "w-11 h-11",
-      px: 44,
+      box: "w-8 h-8",
+      px: 32,
       ringSize: "small" as const,
       ringClass: "",
     },
@@ -129,7 +129,7 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
 
       {showUsername && variant !== "messenger" && (
         <div className="flex items-center justify-center space-x-1 max-w-[4.625rem] sm:max-w-[4.25rem] w-full mt-1">
-          <span className="text-[var(--ig-primary-text)] text-[0.75rem] leading-[0.9375rem] truncate">{author.username}</span>
+          <span className="text-[var(--ig-primary-text)] text-ig-meta leading-[0.9375rem] truncate">{author.username}</span>
           {author.checkMark && (
             <svg
               aria-label="Đã xác minh"

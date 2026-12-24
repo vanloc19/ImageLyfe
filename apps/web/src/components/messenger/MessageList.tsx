@@ -344,7 +344,7 @@ export default function MessageList({
                         className="object-cover"
                       />
                     ) : (
-                      <div className="w-full h-full bg-[var(--ig-secondary-background)] flex items-center justify-center text-xs text-[var(--ig-primary-text)]">
+                      <div className="w-full h-full bg-[var(--ig-secondary-background)] flex items-center justify-center text-ig-meta text-[var(--ig-primary-text)]">
                         {(sender?.username || "?").charAt(0).toUpperCase()}
                       </div>
                     )}
@@ -355,7 +355,7 @@ export default function MessageList({
 
               <div className={`min-w-0 max-w-full ${styles.action}`}>
                 {showSenderName && (
-                  <small className="block text-[12px] text-[var(--ig-secondary-text)] mb-1 ml-2">
+                  <small className="block text-ig-meta text-[var(--ig-secondary-text)] mb-1 ml-2">
                     {sender?.username}
                   </small>
                 )}
@@ -510,7 +510,7 @@ export default function MessageList({
                     >
                       {!msg.isRecalled && msg.storyReply && (
                         <p
-                          className={`text-[13px] text-[var(--ig-secondary-text)] font-medium px-1 ${
+                          className={`text-ig-meta text-[var(--ig-secondary-text)] font-medium px-1 ${
                             isCurrentUser ? "text-right" : "text-left"
                           }`}
                         >
@@ -688,33 +688,15 @@ export default function MessageList({
                               style={{
                                 zIndex: 2,
                                 marginTop: msg.mediaUrl ? "-4px" : "0",
-                                borderRadius: (() => {
-                                  const messageLength =
-                                    msg.message?.length || 0;
-                                  let borderRadius;
-
-                                  if (messageLength <= 10) {
-                                    borderRadius = 20;
-                                  } else if (messageLength <= 30) {
-                                    borderRadius = 18;
-                                  } else if (messageLength <= 80) {
-                                    borderRadius = 16;
-                                  } else {
-                                    borderRadius = 14;
-                                  }
-
-                                  if (msg.mediaUrl) {
-                                    const snug = Math.max(5, borderRadius - 12);
-                                    return isCurrentUser
-                                      ? `${borderRadius}px ${snug}px ${borderRadius}px ${borderRadius}px`
-                                      : `${snug}px ${borderRadius}px ${borderRadius}px ${borderRadius}px`;
-                                  }
-                                  return `${borderRadius}px`;
-                                })(),
+                                borderRadius: msg.mediaUrl
+                                  ? (isCurrentUser
+                                      ? "var(--ig-radius-bubble) 6px var(--ig-radius-bubble) var(--ig-radius-bubble)"
+                                      : "6px var(--ig-radius-bubble) var(--ig-radius-bubble) var(--ig-radius-bubble)")
+                                  : "var(--ig-radius-bubble)",
                               }}
                             >
                               <p
-                                className={`${styles.text} ${isCurrentUser ? "text-white" : "text-[var(--ig-primary-text)]"} ${preview ? "text-[15px]" : "text-[17px]"} leading-[23px]`}
+                                className={`${styles.text} ${isCurrentUser ? "text-white" : "text-[var(--ig-primary-text)]"} text-ig-body leading-ig-body`}
                               >
                                 <MentionText
                                   text={msg.message}

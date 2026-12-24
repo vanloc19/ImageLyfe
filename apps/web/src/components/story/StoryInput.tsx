@@ -32,7 +32,7 @@ export default function InputStory({
         onFocus={onInputFocus}
         onKeyDown={handleKeyPress}
         placeholder={placeholder}
-        className={`flex-1 min-w-0 w-full bg-black/35 backdrop-blur-md rounded-full px-4 py-2 text-sm focus:outline-none border border-white/30 focus:border-white/55 text-[#f8f9f9] placeholder-white/75 ${styles.input}`}
+        className={`flex-1 min-w-0 w-full bg-black/35 backdrop-blur-md rounded-full px-4 py-2 text-ig-body focus:outline-none border border-white/30 focus:border-white/55 text-[#f8f9f9] placeholder-white/75 ${styles.input}`}
       />
       <button
         type="button"

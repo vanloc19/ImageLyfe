@@ -327,7 +327,7 @@ export default function AccountSwitcherModal({
               </button>
             )}
           </div>
-          <h2 className="text-[15px] font-semibold text-center">
+          <h2 className="text-ig-body font-semibold text-center">
             {view === "add"
               ? "Đăng nhập tài khoản khác"
               : view === "forgot"
@@ -395,7 +395,7 @@ export default function AccountSwitcherModal({
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-sm font-semibold truncate">
+                          <span className="text-ig-body font-semibold truncate">
                             {acc.username}
                           </span>
                           {acc.checkMark && (
@@ -417,7 +417,7 @@ export default function AccountSwitcherModal({
                         </div>
                         {acc.fullName && (
                           <div
-                            className="text-xs truncate"
+                            className="text-ig-meta truncate"
                             style={{ color: "var(--ig-secondary-text)" }}
                           >
                             {acc.fullName}
@@ -460,7 +460,7 @@ export default function AccountSwitcherModal({
             {error && (
               <p
                 role="alert"
-                className="px-4 pt-2 text-xs"
+                className="px-4 pt-2 text-ig-meta"
                 style={{ color: "var(--ig-error-or-destructive)" }}
               >
                 {error}
@@ -473,7 +473,7 @@ export default function AccountSwitcherModal({
             >
               {accounts.length >= MAX_ACCOUNTS_PER_DEVICE ? (
                 <p
-                  className="py-2 text-center text-xs leading-relaxed"
+                  className="py-2 text-center text-ig-meta leading-ig-body"
                   style={{ color: "var(--ig-secondary-text)" }}
                 >
                   Đã đạt tối đa {MAX_ACCOUNTS_PER_DEVICE} tài khoản trên thiết bị
@@ -486,7 +486,7 @@ export default function AccountSwitcherModal({
                     setError(null);
                     setView("add");
                   }}
-                  className="w-full py-2.5 rounded-lg flex items-center justify-center gap-2 text-sm font-semibold cursor-pointer hover:bg-[var(--ig-hover-overlay)] transition-colors"
+                  className="w-full py-2.5 rounded-lg flex items-center justify-center gap-2 text-ig-body font-semibold cursor-pointer hover:bg-[var(--ig-hover-overlay)] transition-colors"
                   style={{ color: "var(--ig-borderless-button-text)" }}
                 >
                   <Plus size={18} />
@@ -498,7 +498,7 @@ export default function AccountSwitcherModal({
         ) : view === "add" ? (
           <form onSubmit={handleAddAccountSubmit} className="p-4 space-y-3">
             <p
-              className="text-xs leading-relaxed"
+              className="text-ig-meta leading-ig-body"
               style={{ color: "var(--ig-secondary-text)" }}
             >
               Đăng nhập thêm tài khoản để chuyển đổi nhanh mà không cần đăng xuất
@@ -507,7 +507,7 @@ export default function AccountSwitcherModal({
 
             {forgotInfo && (
               <p
-                className="text-xs px-3 py-2 rounded-lg"
+                className="text-ig-meta px-3 py-2 rounded-lg"
                 style={{
                   backgroundColor: "var(--ig-secondary-background)",
                   color: "var(--ig-success)",
@@ -525,7 +525,7 @@ export default function AccountSwitcherModal({
                 placeholder="Tên người dùng, email hoặc số điện thoại"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-lg text-sm outline-none"
+                className="w-full px-3.5 py-2.5 rounded-lg text-ig-body outline-none"
                 style={{
                   backgroundColor: "var(--ig-secondary-background)",
                   color: "var(--ig-input-text-primary)",
@@ -542,7 +542,7 @@ export default function AccountSwitcherModal({
                 placeholder="Mật khẩu"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3.5 py-2.5 pr-10 rounded-lg text-sm outline-none"
+                className="w-full px-3.5 py-2.5 pr-10 rounded-lg text-ig-body outline-none"
                 style={{
                   backgroundColor: "var(--ig-secondary-background)",
                   color: "var(--ig-input-text-primary)",
@@ -565,7 +565,7 @@ export default function AccountSwitcherModal({
             {error && (
               <p
                 role="alert"
-                className="text-xs"
+                className="text-ig-meta"
                 style={{ color: "var(--ig-error-or-destructive)" }}
               >
                 {error}
@@ -575,7 +575,7 @@ export default function AccountSwitcherModal({
             <button
               type="submit"
               disabled={!identifier.trim() || !password || submitting}
-              className="w-full py-2.5 rounded-lg text-sm font-semibold cursor-pointer transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full py-2.5 rounded-lg text-ig-body font-semibold cursor-pointer transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
               style={{
                 backgroundColor: "var(--ig-primary-button)",
                 color: "var(--ig-text-on-color)",
@@ -595,7 +595,7 @@ export default function AccountSwitcherModal({
                   setForgotStep("request");
                   setView("forgot");
                 }}
-                className="text-xs font-medium cursor-pointer hover:underline"
+                className="text-ig-meta font-medium cursor-pointer hover:underline"
                 style={{ color: "var(--ig-borderless-button-text)" }}
               >
                 Quên mật khẩu?
@@ -608,7 +608,7 @@ export default function AccountSwitcherModal({
                 style={{ backgroundColor: "var(--ig-separator)" }}
               />
               <span
-                className="text-[11px] uppercase tracking-wide"
+                className="text-ig-micro uppercase tracking-wide"
                 style={{ color: "var(--ig-secondary-text)" }}
               >
                 hoặc
@@ -623,7 +623,7 @@ export default function AccountSwitcherModal({
               type="button"
               onClick={handleGoogleAddAccount}
               disabled={googleRedirecting}
-              className="w-full py-2.5 px-3.5 rounded-lg text-sm font-semibold inline-flex items-center justify-center gap-2.5 cursor-pointer hover:bg-[var(--ig-hover-overlay)] transition-colors"
+              className="w-full py-2.5 px-3.5 rounded-lg text-ig-body font-semibold inline-flex items-center justify-center gap-2.5 cursor-pointer hover:bg-[var(--ig-hover-overlay)] transition-colors"
               style={{
                 backgroundColor: "var(--ig-secondary-background)",
                 color: "var(--ig-primary-text)",
@@ -637,7 +637,7 @@ export default function AccountSwitcherModal({
         ) : forgotStep === "request" ? (
           <form onSubmit={handleRequestReset} className="p-4 space-y-3">
             <p
-              className="text-xs leading-relaxed"
+              className="text-ig-meta leading-ig-body"
               style={{ color: "var(--ig-secondary-text)" }}
             >
               Nhập tên người dùng hoặc email tài khoản cần đặt lại mật khẩu để
@@ -648,7 +648,7 @@ export default function AccountSwitcherModal({
               placeholder="Tên người dùng hoặc email"
               value={forgotIdentifier}
               onChange={(e) => setForgotIdentifier(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-lg text-sm outline-none"
+              className="w-full px-3.5 py-2.5 rounded-lg text-ig-body outline-none"
               style={{
                 backgroundColor: "var(--ig-secondary-background)",
                 color: "var(--ig-input-text-primary)",
@@ -659,7 +659,7 @@ export default function AccountSwitcherModal({
             {error && (
               <p
                 role="alert"
-                className="text-xs"
+                className="text-ig-meta"
                 style={{ color: "var(--ig-error-or-destructive)" }}
               >
                 {error}
@@ -668,7 +668,7 @@ export default function AccountSwitcherModal({
             <button
               type="submit"
               disabled={!forgotIdentifier.trim() || submitting}
-              className="w-full py-2.5 rounded-lg text-sm font-semibold cursor-pointer transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full py-2.5 rounded-lg text-ig-body font-semibold cursor-pointer transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
               style={{
                 backgroundColor: "var(--ig-primary-button)",
                 color: "var(--ig-text-on-color)",
@@ -681,7 +681,7 @@ export default function AccountSwitcherModal({
           <form onSubmit={handleConfirmReset} className="p-4 space-y-3">
             {forgotInfo && (
               <p
-                className="text-xs leading-relaxed"
+                className="text-ig-meta leading-ig-body"
                 style={{ color: "var(--ig-secondary-text)" }}
               >
                 {forgotInfo}
@@ -689,7 +689,7 @@ export default function AccountSwitcherModal({
             )}
             {devResetHint && (
               <p
-                className="text-xs px-3 py-2 rounded-lg"
+                className="text-ig-meta px-3 py-2 rounded-lg"
                 style={{
                   backgroundColor: "var(--ig-secondary-background)",
                   color: "var(--ig-primary-text)",
@@ -707,7 +707,7 @@ export default function AccountSwitcherModal({
               value={resetCode}
               onChange={(e) => setResetCode(e.target.value)}
               maxLength={6}
-              className="w-full px-3.5 py-2.5 rounded-lg text-sm outline-none"
+              className="w-full px-3.5 py-2.5 rounded-lg text-ig-body outline-none"
               style={{
                 backgroundColor: "var(--ig-secondary-background)",
                 color: "var(--ig-input-text-primary)",
@@ -720,7 +720,7 @@ export default function AccountSwitcherModal({
               placeholder="Mật khẩu mới (tối thiểu 6 ký tự)"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-lg text-sm outline-none"
+              className="w-full px-3.5 py-2.5 rounded-lg text-ig-body outline-none"
               style={{
                 backgroundColor: "var(--ig-secondary-background)",
                 color: "var(--ig-input-text-primary)",
@@ -730,7 +730,7 @@ export default function AccountSwitcherModal({
             {error && (
               <p
                 role="alert"
-                className="text-xs"
+                className="text-ig-meta"
                 style={{ color: "var(--ig-error-or-destructive)" }}
               >
                 {error}
@@ -743,7 +743,7 @@ export default function AccountSwitcherModal({
                 newPassword.length < 6 ||
                 submitting
               }
-              className="w-full py-2.5 rounded-lg text-sm font-semibold cursor-pointer transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full py-2.5 rounded-lg text-ig-body font-semibold cursor-pointer transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
               style={{
                 backgroundColor: "var(--ig-primary-button)",
                 color: "var(--ig-text-on-color)",

@@ -214,7 +214,7 @@ export default function TabPosts({ user }: { user: User }) {
             <div className="text-[var(--ig-secondary-text)] mb-4">
               <Camera size={50} />
             </div>
-            <h2 className="text-xl font-semibold text-[var(--ig-primary-text)]">
+            <h2 className="text-ig-title font-semibold text-[var(--ig-primary-text)]">
               Chưa có bài viết
             </h2>
             <p className="text-[var(--ig-secondary-text)]">
@@ -228,7 +228,7 @@ export default function TabPosts({ user }: { user: User }) {
           <div className="text-[var(--ig-secondary-text)] mb-4">
             <Camera size={50} />
           </div>
-          <h2 className="text-xl font-semibold text-[var(--ig-primary-text)]">
+          <h2 className="text-ig-title font-semibold text-[var(--ig-primary-text)]">
             Chưa có bài viết
           </h2>
           <p className="text-[var(--ig-secondary-text)]">

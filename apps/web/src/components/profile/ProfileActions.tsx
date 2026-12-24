@@ -162,7 +162,7 @@ export default function Action({
           {actionStateForThisUser.status === "error" &&
             actionStateForThisUser.error && (
               <div className="w-full mt-2 text-center">
-                <p className="text-[#ed4956] text-xs m-0">
+                <p className="text-[#ed4956] text-ig-meta m-0">
                   {actionStateForThisUser.error}
                   <button
                     type="button"

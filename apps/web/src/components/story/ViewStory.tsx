@@ -36,7 +36,7 @@ export default function ViewStory({
           e.stopPropagation();
           onClick?.();
         }}
-        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/15 text-white text-xs sm:text-[13.5px] font-semibold shadow-md transition-all duration-150 cursor-pointer"
+        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/15 text-white text-ig-meta sm:text-ig-body font-semibold shadow-md transition-all duration-150 cursor-pointer"
         aria-label={`Xem danh sách ${uniqueViewerCount} người đã xem tin`}
       >
         {previewAvatars.length > 0 ? (
