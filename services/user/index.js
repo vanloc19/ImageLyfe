@@ -1,13 +1,13 @@
-export { createRouter } from './user.routes.js';
-export { searchUsers, setVirtualMessengerSeeder } from './user.controller.js';
+export { createRouter } from './routes/user.routes.js';
+export { searchUsers, setVirtualMessengerSeeder } from './controllers/user.controller.js';
 export {
   seedVirtualUsers,
   collectVirtualCreators,
   ensureVirtualUserDoc,
   resolveVirtualMessageReceiverId,
-} from './virtualMessengerSeed.js';
-export { recordUserClientContext } from './clientContext.js';
-export { awardEngagementPoints, ensureEngagementScoresSynced } from './userRanking.js';
+} from './services/virtualMessengerSeed.js';
+export { recordUserClientContext } from './services/clientContext.js';
+export { awardEngagementPoints, ensureEngagementScoresSynced } from './services/userRanking.js';
 export {
   syncOnlineState,
   touchLastActive,
@@ -20,7 +20,7 @@ export {
   detachPostFromUser,
   setUserLastOnline,
   toggleUserSavedPost,
-} from './user.service.js';
+} from './services/user.service.js';
 
 // User service has no inbound socket events; exported for the uniform service contract.
 export function registerSocket() {}
