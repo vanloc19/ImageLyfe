@@ -62,7 +62,7 @@ test('virtual highlights and stories expose posterUrl for R2 videos', () => {
   assert.ok(albumWithVideo.coverUrl?.startsWith(IMAGEKIT));
 
   const storiesSrc = fs.readFileSync(
-    new URL('../packages/common/helper/virtualStories.js', import.meta.url),
+    new URL('../../packages/common/helper/virtualStories.js', import.meta.url),
     'utf8'
   );
   assert.match(storiesSrc, /mediaType: "video",\s*\n\s*posterUrl: vid\.posterUrl \|\| null/);
@@ -70,7 +70,7 @@ test('virtual highlights and stories expose posterUrl for R2 videos', () => {
 
 test('frontend skips crossOrigin/CORS fetch for R2 public bucket hosts', () => {
   const iosPool = fs.readFileSync(
-    new URL('../apps/web/src/utils/iosVideoPool.ts', import.meta.url),
+    new URL('../../apps/web/src/utils/iosVideoPool.ts', import.meta.url),
     'utf8'
   );
   assert.match(iosPool, /export function isVideoCorsHost/);
@@ -78,19 +78,19 @@ test('frontend skips crossOrigin/CORS fetch for R2 public bucket hosts', () => {
   assert.match(iosPool, /if \(src !== undefined && !isVideoCorsHost\(src\)\) return false;/);
 
   const videoPlayer = fs.readFileSync(
-    new URL('../apps/web/src/components/common/VideoPlayer.tsx', import.meta.url),
+    new URL('../../apps/web/src/components/common/VideoPlayer.tsx', import.meta.url),
     'utf8'
   );
   assert.match(videoPlayer, /shouldUseVideoCrossOrigin\(compatibleSrc\)/);
 
   const highlight = fs.readFileSync(
-    new URL('../apps/web/src/components/story/HighlightViewerModal.tsx', import.meta.url),
+    new URL('../../apps/web/src/components/story/HighlightViewerModal.tsx', import.meta.url),
     'utf8'
   );
   assert.match(highlight, /shouldUseVideoCrossOrigin\(sl\.media\)/);
 
   const prefetch = fs.readFileSync(
-    new URL('../apps/web/src/utils/mediaPrefetch.ts', import.meta.url),
+    new URL('../../apps/web/src/utils/mediaPrefetch.ts', import.meta.url),
     'utf8'
   );
   assert.match(prefetch, /if \(!isVideoCorsHost\(compatible\)\) return compatible;/);

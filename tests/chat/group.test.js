@@ -33,7 +33,7 @@ test('message rejects empty/oversized text, foreign reply and invalid media with
  Group.findById=()=>query(group); Message.findOne=()=>query(null);
  for(const body of [{text:''},{text:'x'.repeat(10001)},{text:'ok',replyTo:id(99)}]) assert.equal((await invoke(sendGroupMessage,req(body))).code,400);
  const fs=await import('node:fs/promises');
- const path=new URL('../temp/group-test-upload',import.meta.url); await fs.mkdir(new URL('../temp/',import.meta.url),{recursive:true});await fs.writeFile(path,'synthetic');
+ const path=new URL('../../temp/group-test-upload',import.meta.url); await fs.mkdir(new URL('../../temp/',import.meta.url),{recursive:true});await fs.writeFile(path,'synthetic');
  const request=req({text:'ok'});request.file={path,mimetype:'audio/mpeg',size:10*1024*1024+1};
  assert.equal((await invoke(sendGroupMessage,request)).code,400);await assert.rejects(fs.stat(path),{code:'ENOENT'});
 });
