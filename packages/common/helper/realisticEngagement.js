@@ -1,6 +1,18 @@
 import mongoose from "mongoose";
 import { REAL_VIRTUAL_VIDEOS, buildFaceAvatarFromVideoUrl } from "./realVirtualVideos.js";
 import { toVirtualPostPublicId, isLegacyVirtualPostId, isPublicVirtualPostIdShape } from "./virtualPostIds.js";
+import {
+  buildPersonaBio,
+  buildIndexedBio,
+  buildVirtualCreatedAt,
+  buildVirtualCaption,
+  computeVirtualBaseLikes,
+  computeVirtualCommentCount,
+  buildVirtualCommentText,
+  buildVirtualReplyText,
+  buildVirtualCommentCreatedAt,
+  randomNonRoundLikeCount,
+} from "./virtualContentQuality.js";
 
 // Deterministic string hash & Mulberry32 PRNG so virtual users, posts, and 100k seed comments stay 100% stable across refreshes
 function hashString(str) {
@@ -129,7 +141,7 @@ export const VIRTUAL_USERS = PERSONA_SPECS.map((spec, idx) => {
     primaryRealVideoIndex,
     storyRealVideoIndex,
     highlightRealVideoIndex,
-    bio: spec.bio,
+    bio: buildPersonaBio({ _id: `vuser_${num}`, username: spec.username, bio: spec.bio }),
     checkMark: spec.checkMark,
     isVerified: spec.checkMark,
     isFake: true,
@@ -328,7 +340,7 @@ export const EXTENDED_USERS = Array.from({ length: EXTENDED_USER_COUNT }, (_, id
     primaryRealVideoIndex,
     storyRealVideoIndex,
     highlightRealVideoIndex,
-    bio: EXTENDED_BIOS[idx % EXTENDED_BIOS.length],
+    bio: buildIndexedBio(idx, `vuser_e${num}`),
     checkMark: idx % 97 === 0,
     isVerified: idx % 97 === 0,
     isFake: true,
@@ -519,18 +531,36 @@ const FLAGSHIP_VIRTUAL_POSTS = VIRTUAL_POST_SPECS.map((spec, idx) => {
   const num = String(idx + 1).padStart(2, "0");
   const author = VIRTUAL_USERS[idx % VIRTUAL_USERS.length];
   const legacyId = `vpost_${num}`;
+  const createdAt = buildVirtualCreatedAt(legacyId, spec.daysAgo, REFERENCE_ANCHOR_MS);
+  const caption = buildVirtualCaption({
+    postId: legacyId,
+    baseCaption: spec.caption,
+    topic: spec.topic,
+    type: spec.type,
+    mediaCount: 1,
+    authorSeed: author._id,
+    authorName: author.fullName,
+    createdAt,
+  });
   return {
     _id: toVirtualPostPublicId(legacyId),
     legacyId,
-    caption: spec.caption,
+    caption,
     desc: "",
     fileUrl: spec.fileUrl,
     media: [{ url: spec.fileUrl, type: spec.type }],
     type: spec.type,
     topic: spec.topic,
     author: buildAuthorBlock(author),
-    baseLikes: spec.baseLikes,
-    createdAt: new Date(REFERENCE_ANCHOR_MS - spec.daysAgo * 86400000).toISOString(),
+    baseLikes: computeVirtualBaseLikes({
+      postId: legacyId,
+      type: spec.type,
+      topic: spec.topic,
+      mediaCount: 1,
+      caption,
+      authorSeed: author._id,
+    }),
+    createdAt,
     hasStories: false,
     hasNativeAudio: spec.type === "video" ? false : undefined,
     isPriorityRealVideo: false,
@@ -567,28 +597,47 @@ function buildVirtualUserPosts(user) {
 
   for (let k = 0; k < totalGenerated; k++) {
     const seed = hashString(`${user._id}_post_${k}`);
+    const legacyId = `vpost_u_${user._id}_${k}`;
     const isVideo = k < videoSlots;
     const daysOffset = 0.5 + k * (2.5 + (seed % 5)) + ((seed % 18) / 24);
-    const createdAt = new Date(
-      REFERENCE_ANCHOR_MS - daysOffset * 86400000
-    ).toISOString();
+    const createdAt = buildVirtualCreatedAt(legacyId, daysOffset, REFERENCE_ANCHOR_MS);
 
     if (isVideo) {
       if (priorityRealIdx >= 0 && REAL_VIRTUAL_VIDEOS[priorityRealIdx]) {
         const rv = REAL_VIRTUAL_VIDEOS[priorityRealIdx];
         const isCamtuFeatured = user.username === "camtu.tran" && k === 0;
+        const videoTopic = rv.topic || "lifestyle";
+        const caption = buildVirtualCaption({
+          postId: legacyId,
+          baseCaption: rv.caption,
+          topic: videoTopic,
+          type: "video",
+          mediaCount: 1,
+          authorSeed: user._id,
+          authorName: user.fullName,
+          createdAt,
+        });
         generated.push({
-          _id: toVirtualPostPublicId(`vpost_u_${user._id}_${k}`),
-          legacyId: `vpost_u_${user._id}_${k}`,
-          caption: rv.caption,
+          _id: toVirtualPostPublicId(legacyId),
+          legacyId,
+          caption,
           desc: "",
           fileUrl: rv.url,
           posterUrl: rv.posterUrl || "",
           media: [{ url: rv.url, type: "video", posterUrl: rv.posterUrl || "" }],
           type: "video",
-          topic: rv.topic || "lifestyle",
+          topic: videoTopic,
           author: buildAuthorBlock(user),
-          baseLikes: isCamtuFeatured ? 53000 : 240 + (seed % 1850),
+          baseLikes: isCamtuFeatured
+            ? 53000
+            : computeVirtualBaseLikes({
+                postId: legacyId,
+                type: "video",
+                topic: videoTopic,
+                mediaCount: 1,
+                caption,
+                authorSeed: user._id,
+              }),
           ...(isCamtuFeatured
             ? {
                 buffedLikes: 53000,
@@ -604,17 +653,34 @@ function buildVirtualUserPosts(user) {
           isVirtual: true,
         });
       } else if (assignedStockVideo) {
+        const stockCaption = buildVirtualCaption({
+          postId: legacyId,
+          baseCaption: assignedStockVideo.caption,
+          topic: assignedStockVideo.topic,
+          type: "video",
+          mediaCount: 1,
+          authorSeed: user._id,
+          authorName: user.fullName,
+          createdAt,
+        });
         generated.push({
-          _id: toVirtualPostPublicId(`vpost_u_${user._id}_${k}`),
-          legacyId: `vpost_u_${user._id}_${k}`,
-          caption: assignedStockVideo.caption,
+          _id: toVirtualPostPublicId(legacyId),
+          legacyId,
+          caption: stockCaption,
           desc: "",
           fileUrl: assignedStockVideo.url,
           media: [{ url: assignedStockVideo.url, type: "video" }],
           type: "video",
           topic: assignedStockVideo.topic,
           author: buildAuthorBlock(user),
-          baseLikes: 85 + (seed % 920),
+          baseLikes: computeVirtualBaseLikes({
+            postId: legacyId,
+            type: "video",
+            topic: assignedStockVideo.topic,
+            mediaCount: 1,
+            caption: stockCaption,
+            authorSeed: user._id,
+          }),
           createdAt,
           hasStories: false,
           hasNativeAudio: false,
@@ -634,17 +700,34 @@ function buildVirtualUserPosts(user) {
           ALL_PHOTO_SPECS[(h + k * 5 + s * 3 + (seed % 7)) % ALL_PHOTO_SPECS.length];
         media.push({ url: slideSpec.fileUrl, type: "image" });
       }
+      const photoCaption = buildVirtualCaption({
+        postId: legacyId,
+        baseCaption: photo.caption,
+        topic: photo.topic,
+        type: "image",
+        mediaCount: slideCount,
+        authorSeed: user._id,
+        authorName: user.fullName,
+        createdAt,
+      });
       generated.push({
-        _id: toVirtualPostPublicId(`vpost_u_${user._id}_${k}`),
-          legacyId: `vpost_u_${user._id}_${k}`,
-        caption: photo.caption,
+        _id: toVirtualPostPublicId(legacyId),
+        legacyId,
+        caption: photoCaption,
         desc: "",
         fileUrl: media[0].url,
         media,
         type: "image",
         topic: photo.topic,
         author: buildAuthorBlock(user),
-        baseLikes: 42 + (seed % 640),
+        baseLikes: computeVirtualBaseLikes({
+          postId: legacyId,
+          type: "image",
+          topic: photo.topic,
+          mediaCount: slideCount,
+          caption: photoCaption,
+          authorSeed: user._id,
+        }),
         createdAt,
         hasStories: false,
         isFake: true,
@@ -1354,8 +1437,10 @@ export function getSeedCommentsSliceForPost(
     ? new Date(postContext.createdAt).getTime()
     : REFERENCE_ANCHOR_MS - 30 * 86400000;
   const topAnchorMs = Math.max(REFERENCE_ANCHOR_MS, postCreatedMs + 86400000);
-  const minMs = Math.min(postCreatedMs + 60000, topAnchorMs - seedTopCount * 1000);
-  const slotStep = Math.max(1000, (topAnchorMs - 180000 - minMs) / seedTopCount);
+  // Virtual posts: natural non-uniform timestamps (some comments right after posting, tail much later).
+  const naturalWindowMs = Math.max(3600000, Math.min(topAnchorMs - postCreatedMs, 14 * 86400000));
+  const minMs = Math.max(postCreatedMs + 45000, topAnchorMs - seedTopCount * 1000);
+  const slotStep = Math.max(1000, (topAnchorMs - 180000 - postCreatedMs) / seedTopCount);
 
   const result = [];
   for (let i = start; i < end; i++) {
@@ -1374,7 +1459,16 @@ export function getSeedCommentsSliceForPost(
     // Strictly monotonic descending timestamp for deterministic pagination across high-volume rows
     const baseSlotMs = topAnchorMs - 180000 - i * slotStep;
     const jitter = Math.floor(cRng() * 0.6 * slotStep);
-    const createdAtMs = Math.round(baseSlotMs - jitter);
+    let createdAtMs = Math.round(baseSlotMs - jitter);
+    // For virtual posts, spread early comments near post creation and later ones with a decaying tail
+    // so counts don't look machine-uniform.
+    if (!customBuff && !isVanlocPost(postContext, vanlocUserId)) {
+      const frac = seedTopCount > 1 ? i / (seedTopCount - 1) : 0;
+      const skewed = Math.pow(frac, 1.55);
+      createdAtMs = Math.round(
+        Math.min(topAnchorMs - 60000, postCreatedMs + 60000 + skewed * (naturalWindowMs * 0.82) + (idHash + i * 131) % 7200000)
+      );
+    }
 
     const replyNum = getViralThreadReplyCount(idStr, i, verifiedSlot);
     const replies = [];
@@ -1503,10 +1597,25 @@ export function getSeedCommentsForPost(postId, postContext = {}) {
   const primaryPool = COMMENTS_BY_TOPIC[topic] || COMMENTS_BY_TOPIC.general;
   const combinedPool = [...primaryPool, ...COMMENTS_BY_TOPIC.general];
 
-  // Real non-vanloc posts get 14-26 top-level realistic comments; virtual posts get 6-14
+  // Virtual posts: content-specific comments correlated with caption/likes (varied per post).
+  // Real posts keep their original seed pool and counts.
+  const virtualLikes =
+    typeof postContext?.baseLikes === "number"
+      ? postContext.baseLikes
+      : typeof postContext?.buffedLikes === "number"
+      ? postContext.buffedLikes
+      : 0;
+  const virtualMediaCount = Array.isArray(postContext?.media) ? postContext.media.length : 1;
   const topCount = isVirtual
-    ? 6 + Math.floor(rng() * 9)
+    ? computeVirtualCommentCount({
+        postId: idStr,
+        likes: virtualLikes,
+        type: postContext?.type === "video" ? "video" : "image",
+        mediaCount: virtualMediaCount,
+      })
     : 14 + Math.floor(rng() * 13);
+  const postText = String(postContext?.caption || postContext?.desc || "");
+  const usedTexts = new Set();
 
   const postAuthorId =
     postContext?.author?._id?.toString?.() || postContext?.author?.toString?.() || "";
@@ -1538,21 +1647,64 @@ export function getSeedCommentsForPost(postId, postContext = {}) {
 
     const author = VIRTUAL_USERS[userIdx];
     const commentId = `vcmt_${idStr}_${i}`;
-    const baseLikes = rng() < 0.35 ? 0 : 1 + Math.floor(rng() * 24);
-    const createdAtMs = postCreatedMs + Math.floor(rng() * spanMs);
-    const text =
-      combinedPool[(i + Math.floor(rng() * combinedPool.length)) % combinedPool.length];
+    const createdAtMs = isVirtual
+      ? new Date(
+          buildVirtualCommentCreatedAt(
+            postContext?.createdAt || new Date(postCreatedMs).toISOString(),
+            topCount,
+            i,
+            idStr
+          )
+        ).getTime()
+      : postCreatedMs + Math.floor(rng() * spanMs);
+
+    let text;
+    if (isVirtual) {
+      text = buildVirtualCommentText({
+        postId: idStr,
+        index: i,
+        postText,
+        topic,
+        postType: postContext?.type === "video" ? "video" : "image",
+      });
+      // Defensive: never repeat the same comment text inside one post.
+      let bumped = 0;
+      const base = text;
+      while (usedTexts.has(text) && bumped < 6) {
+        bumped++;
+        text = buildVirtualCommentText({
+          postId: idStr,
+          index: i + bumped * 31,
+          postText,
+          topic,
+          postType: postContext?.type === "video" ? "video" : "image",
+        });
+      }
+      if (usedTexts.has(text)) text = `${base} (${i + 1})`;
+      usedTexts.add(text);
+    } else {
+      text = combinedPool[(i + Math.floor(rng() * combinedPool.length)) % combinedPool.length];
+    }
+
+    const baseLikes = isVirtual
+      ? randomNonRoundLikeCount(`${idStr}:top:${i}`)
+      : rng() < 0.35
+      ? 0
+      : 1 + Math.floor(rng() * 24);
 
     seedLikeBaseMap.set(commentId, baseLikes);
 
     const replies = [];
-    if (rng() < 0.38) {
-      const replyNum = 1 + Math.floor(rng() * 3);
+    const replyRoll = rng();
+    if ((isVirtual ? replyRoll < 0.34 : replyRoll < 0.38)) {
+      const replyNum = isVirtual
+        ? (hashString(`rnum:${idStr}:${i}`) % 3 === 0 ? 2 : 1)
+        : 1 + Math.floor(rng() * 3);
       for (let j = 0; j < replyNum; j++) {
         seedReplyCount++;
         const replyId = `vcmt_${idStr}_${i}_r${j}`;
         const replyUser =
-          j === 0 && postContext?.author?.username && rng() < 0.45
+          j === 0 && postContext?.author?.username && rng() < (isVirtual ? 0.5 : 0.45)
             ? {
                 _id: postContext.author._id || author._id,
                 username: postContext.author.username,
@@ -1565,10 +1717,16 @@ export function getSeedCommentsForPost(postId, postContext = {}) {
               }
             : VIRTUAL_USERS[(userIdx + j + 7) % VIRTUAL_USERS.length];
 
-        const replyBaseLikes = rng() < 0.5 ? 0 : 1 + Math.floor(rng() * 8);
+        const replyBaseLikes = isVirtual
+          ? randomNonRoundLikeCount(`${idStr}:reply:${i}:${j}`) % 15
+          : rng() < 0.5
+          ? 0
+          : 1 + Math.floor(rng() * 8);
         seedLikeBaseMap.set(replyId, replyBaseLikes);
 
-        const rawReplyText = pick(rng, REALISTIC_REPLIES);
+        const rawReplyText = isVirtual
+          ? buildVirtualReplyText({ postId: idStr, index: i, replyIndex: j, postText, topic })
+          : pick(rng, REALISTIC_REPLIES);
         const replyText =
           j === 0 && replyUser.username !== author.username
             ? `@${author.username} ${rawReplyText}`
