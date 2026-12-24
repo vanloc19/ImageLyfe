@@ -7,8 +7,17 @@ import {
   getSiteUrl,
   serializeJsonLd,
 } from "@/libs/Seo";
-import { fetchPublicPostsDirectory } from "@/libs/PostSeo";
+import {
+  fetchPublicPostsDirectory,
+  fetchPublicProfileDirectory,
+} from "@/libs/PostSeo";
+import { hasServerAuthSession } from "@/libs/ServerSession";
 import ExploreUi from "@/components/explore/ExploreView";
+import {
+  PublicContentGrid,
+  PublicProfileGrid,
+} from "@/components/seo/PublicContentGrid";
+import guestStyles from "@/components/seo/PublicContentGrid.module.scss";
 
 export const metadata: Metadata = createPageMetadata({
   title: "Bài viết & ảnh đẹp nổi bật từ cộng đồng mạng xã hội",
@@ -24,9 +33,23 @@ export const metadata: Metadata = createPageMetadata({
   ],
 });
 
-export default async function PostsDirectoryPage() {
+const PAGE_SIZE = 48;
+
+export default async function PostsDirectoryPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ page?: string }>;
+}) {
   const siteUrl = getSiteUrl();
-  const { items } = await fetchPublicPostsDirectory(48);
+  const resolvedParams = searchParams ? await searchParams : undefined;
+  const parsedPage = Number.parseInt(String(resolvedParams?.page || "1"), 10);
+  const currentPage = Number.isNaN(parsedPage) || parsedPage < 1 ? 1 : parsedPage;
+
+  const [hasSession, postsPage, profilesPage] = await Promise.all([
+    hasServerAuthSession(),
+    fetchPublicPostsDirectory(PAGE_SIZE, currentPage),
+    fetchPublicProfileDirectory(48, 1),
+  ]);
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -46,8 +69,8 @@ export default async function PostsDirectoryPage() {
         about: { "@id": `${siteUrl}/#organization` },
         mainEntity: {
           "@type": "ItemList",
-          numberOfItems: items.length,
-          itemListElement: items.map((item, idx) => ({
+          numberOfItems: postsPage.items.length,
+          itemListElement: postsPage.items.map((item, idx) => ({
             "@type": "ListItem",
             position: idx + 1,
             url:
@@ -67,31 +90,31 @@ export default async function PostsDirectoryPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
-      <section className="sr-only" aria-label="Danh sách bài viết công khai nổi bật">
-        <h1>Danh sách bài viết nổi bật trên {SITE_NAME}</h1>
-        {items.length > 0 && (
-          <ul>
-            {items.map((item) => (
-              <li key={item._id}>
-                <Link
-                  href={
-                    item.type === "video"
-                      ? `/reels/${encodeURIComponent(item._id)}`
-                      : `/post/${encodeURIComponent(item._id)}`
-                  }
-                >
-                  {item.caption || `Bài viết của @${item.authorUsername}`}
-                </Link>{" "}
-                —{" "}
-                <Link href={`/${encodeURIComponent(item.authorUsername)}`}>
-                  @{item.authorUsername}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <ExploreUi />
+      {hasSession ? (
+        <ExploreUi />
+      ) : (
+        <>
+          <PublicContentGrid
+            title={`Danh sách bài viết nổi bật trên ${SITE_NAME}`}
+            intro="Toàn bộ ảnh và video công khai đang được chia sẻ nhiều nhất."
+            items={postsPage.items}
+            pagination={{
+              current: postsPage.page,
+              totalPages: Math.max(1, Math.ceil(postsPage.total / PAGE_SIZE)),
+              buildHref: (page) => (page === 1 ? "/posts" : `/posts?page=${page}`),
+            }}
+          />
+          <PublicProfileGrid
+            title={`Hồ sơ nhà sáng tạo trên ${SITE_NAME}`}
+            items={profilesPage.items.slice(0, 24)}
+          />
+          <nav className={guestStyles.guestNav} aria-label="Khám phá thêm">
+            <Link href="/explore">Khám phá ảnh đẹp</Link>
+            <Link href="/reels">Xem video ngắn Reels</Link>
+            <Link href="/accounts/register">Đăng ký để tương tác</Link>
+          </nav>
+        </>
+      )}
     </>
   );
 }

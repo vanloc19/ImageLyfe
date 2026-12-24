@@ -1,7 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import ReelsView from "@/components/reels/ReelsView";
-import { fetchPublicPostSeo } from "@/libs/PostSeo";
+import { ReelWatchView } from "@/components/seo/ReelWatchView";
+import {
+  fetchPublicPostSeoResult,
+  fetchRelatedPublicPosts,
+  type PublicPostSeoData,
+} from "@/libs/PostSeo";
+import { hasServerAuthSession } from "@/libs/ServerSession";
 import {
   SEO_KEYWORDS,
   SITE_BRAND_LABEL,
@@ -18,6 +25,78 @@ interface ReelPageProps {
   params: Promise<{ id: string }>;
 }
 
+function buildVideoObject(
+  reel: PublicPostSeoData,
+  reelUrl: string,
+  siteUrl: string,
+) {
+  const displayName = reel.author.fullName || reel.author.username;
+  const description =
+    reel.caption && reel.caption.length >= 12
+      ? reel.caption
+      : `Video ngắn Reels của ${displayName} (@${reel.author.username}) trên ${SITE_NAME}: ${reel.caption || "khoảnh khắc đời thường, âm nhạc và xu hướng mới"}. Video dài ${reel.duration || 0} giây, ${reel.likesCount} lượt thích và ${reel.commentsCount} bình luận.`;
+
+  return {
+    "@type": "VideoObject",
+    "@id": reelUrl,
+    url: reelUrl,
+    inLanguage: "vi-VN",
+    isFamilyFriendly: true,
+    name: reel.caption
+      ? truncateText(reel.caption, 110)
+      : `Video Reels của ${displayName} trên ${SITE_NAME}`,
+    description: truncateText(description, 2048),
+    thumbnailUrl: reel.thumbnailUrl
+      ? [reel.thumbnailUrl]
+      : [`${siteUrl}/og-image.png`],
+    ...(reel.videoUrl || reel.fileUrl
+      ? { contentUrl: reel.videoUrl || reel.fileUrl }
+      : {}),
+    ...(typeof reel.duration === "number" && reel.duration > 0
+      ? { duration: `PT${Math.round(reel.duration)}S` }
+      : {}),
+    uploadDate: ensureIsoDate(reel.createdAt || reel.updatedAt),
+    author: {
+      "@type": "Person",
+      name: displayName,
+      alternateName: `@${reel.author.username}`,
+      url: `${siteUrl}/${encodeURIComponent(reel.author.username)}`,
+      ...(reel.author.profilePicture ? { image: reel.author.profilePicture } : {}),
+    },
+    publisher: {
+      "@id": `${siteUrl}/#organization`,
+    },
+    interactionStatistic: [
+      {
+        "@type": "InteractionCounter",
+        interactionType: "https://schema.org/LikeAction",
+        userInteractionCount: reel.likesCount,
+      },
+      {
+        "@type": "InteractionCounter",
+        interactionType: "https://schema.org/CommentAction",
+        userInteractionCount: reel.commentsCount,
+      },
+    ],
+    ...(reel.comments && reel.comments.length > 0
+      ? {
+          comment: reel.comments.slice(0, 5).map((comment) => ({
+            "@type": "Comment",
+            text: comment.text,
+            ...(comment.datePublished ? { datePublished: comment.datePublished } : {}),
+            author: {
+              "@type": "Person",
+              name: comment.authorName,
+              ...(comment.authorUsername
+                ? { alternateName: `@${comment.authorUsername}` }
+                : {}),
+            },
+          })),
+        }
+      : {}),
+  };
+}
+
 export async function generateMetadata({
   params,
 }: ReelPageProps): Promise<Metadata> {
@@ -25,20 +104,31 @@ export async function generateMetadata({
   const siteUrl = getSiteUrl();
   const canonicalPath = `/reels/${encodeURIComponent(id)}`;
   const fullUrl = `${siteUrl}${canonicalPath}`;
-  const reel = await fetchPublicPostSeo(id);
+  const result = await fetchPublicPostSeoResult(id);
+  const reel = result.data;
 
   if (!reel) {
+    const isNotFound = result.status === "notfound";
     const fallbackTitle = `Reels — Video ngắn • ${SITE_NAME}`;
-    const fallbackDesc = `Video ngắn Reels không khả dụng hoặc ở chế độ riêng tư trên ${SITE_NAME}.`;
+    const fallbackDesc = isNotFound
+      ? `Video ngắn Reels không tồn tại hoặc ở chế độ riêng tư trên ${SITE_NAME}.`
+      : `Video ngắn Reels đang tạm thời chưa tải được trên ${SITE_NAME}. Vui lòng thử lại sau ít phút.`;
     return {
       title: "Reels — Video ngắn",
       description: fallbackDesc,
       alternates: { canonical: canonicalPath },
-      robots: {
-        index: false,
-        follow: true,
-        googleBot: { index: false, follow: true },
-      },
+      // Only an explicit 404 gets noindex; transient upstream failures must not deindex the page.
+      robots: isNotFound
+        ? {
+            index: false,
+            follow: true,
+            googleBot: { index: false, follow: true },
+          }
+        : {
+            index: true,
+            follow: true,
+            googleBot: { index: true, follow: true },
+          },
       openGraph: {
         type: "video.other",
         locale: "vi_VN",
@@ -125,9 +215,16 @@ export async function generateMetadata({
 export default async function ReelDetailPage({ params }: ReelPageProps) {
   const { id } = await params;
   const siteUrl = getSiteUrl();
-  const reel = await fetchPublicPostSeo(id);
+  const reelResult = await fetchPublicPostSeoResult(id);
+  if (reelResult.status === "notfound") notFound();
+  const reel = reelResult.data;
+  const hasSession = await hasServerAuthSession();
   const reelPath = `/reels/${encodeURIComponent(id)}`;
   const reelUrl = `${siteUrl}${reelPath}`;
+
+  const related = reel
+    ? await fetchRelatedPublicPosts(reel._id, { type: "video", limit: 6 })
+    : [];
 
   const jsonLd = reel
     ? {
@@ -143,49 +240,7 @@ export default async function ReelDetailPage({ params }: ReelPageProps) {
               path: reelPath,
             },
           ]),
-          {
-            "@type": "VideoObject",
-            "@id": reelUrl,
-            url: reelUrl,
-            embedUrl: reelUrl,
-            inLanguage: "vi-VN",
-            isFamilyFriendly: true,
-            name: reel.caption
-              ? truncateText(reel.caption, 110)
-              : `Video Reels của ${reel.author.fullName || reel.author.username} trên ${SITE_NAME}`,
-            description:
-              reel.caption ||
-              `Video ngắn Reels của @${reel.author.username} trên ${SITE_NAME}.`,
-            thumbnailUrl: reel.thumbnailUrl
-              ? [reel.thumbnailUrl]
-              : [`${siteUrl}/og-image.png`],
-            ...(reel.fileUrl ? { contentUrl: reel.fileUrl } : {}),
-            uploadDate: ensureIsoDate(reel.createdAt || reel.updatedAt),
-            author: {
-              "@type": "Person",
-              name: reel.author.fullName || reel.author.username,
-              alternateName: `@${reel.author.username}`,
-              url: `${siteUrl}/${encodeURIComponent(reel.author.username)}`,
-              ...(reel.author.profilePicture
-                ? { image: reel.author.profilePicture }
-                : {}),
-            },
-            publisher: {
-              "@id": `${siteUrl}/#organization`,
-            },
-            interactionStatistic: [
-              {
-                "@type": "InteractionCounter",
-                interactionType: "https://schema.org/LikeAction",
-                userInteractionCount: reel.likesCount,
-              },
-              {
-                "@type": "InteractionCounter",
-                interactionType: "https://schema.org/CommentAction",
-                userInteractionCount: reel.commentsCount,
-              },
-            ],
-          },
+          buildVideoObject(reel, reelUrl, siteUrl),
         ],
       }
     : null;
@@ -198,27 +253,21 @@ export default async function ReelDetailPage({ params }: ReelPageProps) {
           dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
         />
       )}
-      {reel && (
-        <article className="sr-only" aria-label={`Reel của ${reel.author.username}`}>
-          <h1>
-            {reel.caption ||
-              `Video Reels của ${reel.author.fullName || reel.author.username}`}
-          </h1>
+      {reel ? (
+        hasSession ? (
+          <ReelsView initialReelId={id} />
+        ) : (
+          <ReelWatchView reel={reel} related={related} canonicalPath={reelPath} />
+        )
+      ) : (
+        <div style={{ padding: "48px 16px", textAlign: "center" }}>
+          <h1>Video Reels tạm thời chưa tải được</h1>
           <p>
-            Tác giả:{" "}
-            <Link href={`/${encodeURIComponent(reel.author.username)}`}>
-              {reel.author.fullName || reel.author.username} (@{reel.author.username})
-            </Link>
+            Hệ thống đang bận, vui lòng thử lại sau ít phút.{" "}
+            <Link href="/reels">Xem các video Reels khác</Link>
           </p>
-          <p>
-            {reel.likesCount} lượt thích • {reel.commentsCount} bình luận
-          </p>
-          <p>
-            <Link href="/reels">Xem thêm video ngắn Reels trên {SITE_NAME}</Link>
-          </p>
-        </article>
+        </div>
       )}
-      <ReelsView initialReelId={id} />
     </>
   );
 }

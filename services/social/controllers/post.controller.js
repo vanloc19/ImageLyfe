@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
 import { Post, User, Comment, StoryMusic, VirtualInteraction } from '@imagelyfe/db';
-import { VIRTUAL_HOME_FEED, VIRTUAL_REELS_FEED, buildPostMatchQuery, findSeedCommentBaseLikes, getPostBaseLikes, getSeedCommentSummaryForPost, getVirtualPostById, getVirtualPostsByUsername, getVirtualUserByIdentifier, isVanlocPost, isVirtualCommentId, isVirtualPostId, getCache, setCache, invalidateFeedCaches, invalidateUserCaches, parseFeedSeed, seededShuffle, ENGAGEMENT_POINTS } from '@imagelyfe/common';
+import { VIRTUAL_HOME_FEED, VIRTUAL_REELS_FEED, buildPostMatchQuery, findSeedCommentBaseLikes, getPostBaseLikes, getSeedCommentSummaryForPost, getSeedCommentsSliceForPost, getVirtualPostById, getVirtualPostsByUsername, getVirtualUserByIdentifier, isVanlocPost, isVirtualCommentId, isVirtualPostId, getCache, setCache, invalidateFeedCaches, invalidateUserCaches, parseFeedSeed, seededShuffle, ENGAGEMENT_POINTS, isPostIndexWorthy, normalizeQualityCaptionKey, pingPublicPaths } from '@imagelyfe/common';
 import { uploadImage, uploadVideo, deleteMedia } from '@imagelyfe/media';
 import {
   createCommentForPost,
@@ -239,6 +239,18 @@ export const createPost = async (req, res) => {
       }
     } catch (socketError) {
       console.error("Không thể phát sự kiện post:created:", socketError);
+    }
+
+    // Fire-and-forget IndexNow ping for public posts only (Bing/Yandex). Never blocks the response.
+    try {
+      const isPublicAuthor = !currentUser.isPrivate;
+      const postId = String(realtimePost?._id || newPost?._id || "");
+      if (isPublicAuthor && postId) {
+        const slugPath = realtimePost?.type === "video" ? `/reels/${postId}` : `/post/${postId}`;
+        void pingPublicPaths([slugPath, `/${encodeURIComponent(currentUser.username || "")}`]).catch(() => {});
+      }
+    } catch {
+      // ignore ping failures
     }
 
     res.status(201).json({
@@ -1114,11 +1126,13 @@ const toVideoPosterUrl = (url, posterUrl) => {
 const buildPublicPostSeoPayload = (post) => {
   const mediaList = Array.isArray(post.media) ? post.media : [];
   const imageUrls = [];
+  const topPoster = typeof post.posterUrl === "string" ? post.posterUrl.trim() : "";
+  if (topPoster) imageUrls.push(topPoster);
 
   for (const item of mediaList) {
     if (!item?.url) continue;
     if (item.type === "video") {
-      const poster = toVideoPosterUrl(item.url, item.posterUrl);
+      const poster = toVideoPosterUrl(item.url, item.posterUrl || topPoster);
       if (poster) imageUrls.push(poster);
     } else {
       imageUrls.push(item.url);
@@ -1135,26 +1149,38 @@ const buildPublicPostSeoPayload = (post) => {
   }
 
   const uniqueImages = Array.from(new Set(imageUrls.filter(Boolean)));
+  const isVirtual = isVirtualPostId(String(post._id || ""));
+  const seedSummary = isVirtual ? getSeedCommentSummaryForPost(String(post._id), post) : null;
   const likesCount =
     typeof post.buffedLikes === "number"
       ? post.buffedLikes
-      : Array.isArray(post.likes)
-        ? post.likes.length
-        : Number(post.likeCount || 0);
+      : Array.isArray(post.likes) && post.likes.length > 0
+        ? post.likes.length + (isVirtual ? Number(post.baseLikes || 0) : 0)
+        : isVirtual
+          ? Number(post.baseLikes || 0)
+          : Number(post.likeCount || 0);
   const commentsCount =
     typeof post.buffedCommentCount === "number"
       ? post.buffedCommentCount
-      : Array.isArray(post.comments)
+      : Array.isArray(post.comments) && post.comments.length > 0
         ? post.comments.length
-        : Number(post.commentCount || 0);
+        : isVirtual && seedSummary
+          ? Number(seedSummary.seedTopCount || 0) + Number(seedSummary.seedReplyCount || 0)
+          : Number(post.commentCount || 0);
+
+  const videoMedia = mediaList.find((m) => m?.type === "video" && m?.url);
+  const videoUrl = post.type === "video" ? (post.fileUrl || videoMedia?.url || "") : "";
+  const duration = Number(post.duration || post.videoDuration || 0) || 0;
 
   return {
     _id: String(post._id),
     caption: String(post.caption || post.desc || "").trim(),
     type: post.type === "video" ? "video" : "image",
     fileUrl: post.fileUrl || "",
+    videoUrl,
     thumbnailUrl: uniqueImages[0] || "",
     images: uniqueImages,
+    ...(duration > 0 ? { duration } : {}),
     likesCount,
     commentsCount,
     createdAt: post.createdAt || null,
@@ -1168,6 +1194,56 @@ const buildPublicPostSeoPayload = (post) => {
   };
 };
 
+// Real comments from DB (up to 5) + fallback to deterministic seed comments for virtual posts.
+const buildCommentJsonLd = async (post) => {
+  const idStr = String(post._id || "");
+  let rows = [];
+  if (mongoose.Types.ObjectId.isValid(idStr)) {
+    rows = await Comment.find({ post: idStr, parentId: null })
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .populate("author", "username fullName profilePicture")
+      .lean();
+  }
+  if (rows.length > 0) {
+    return rows
+      .filter((c) => String(c.text || "").trim())
+      .map((c) => ({
+        text: String(c.text).trim(),
+        authorName: c.author?.fullName || c.author?.username || "Người dùng",
+        authorUsername: c.author?.username || "",
+        datePublished: c.createdAt ? new Date(c.createdAt).toISOString() : null,
+      }));
+  }
+  if (!isVirtualPostId(idStr)) return [];
+  const slice = getSeedCommentsSliceForPost(idStr, post, 0, 5);
+  return slice
+    .filter((c) => String(c.text || "").trim())
+    .map((c) => ({
+      text: String(c.text).trim(),
+      authorName: c.author?.fullName || c.author?.fullname || c.author?.username || "Người dùng",
+      authorUsername: c.author?.username || "",
+      datePublished: c.createdAt ? new Date(c.createdAt).toISOString() : null,
+    }));
+};
+
+// Public metadata for one post/reel including up to 5 comments for JSON-LD.
+export const getPublicPostSeoWithComments = async (post, reqCommentFilter = null) => {
+  const payload = buildPublicPostSeoPayload(post);
+  // If caller already supplied real DB comments (list), use them.
+  if (Array.isArray(reqCommentFilter) && reqCommentFilter.length > 0) {
+    payload.comments = reqCommentFilter.slice(0, 5).map((c) => ({
+      text: String(c.text || "").trim(),
+      authorName: c.author?.fullName || c.author?.username || "Người dùng",
+      authorUsername: c.author?.username || "",
+      datePublished: c.createdAt ? new Date(c.createdAt).toISOString() : null,
+    }));
+    return payload;
+  }
+  payload.comments = await buildCommentJsonLd(post);
+  return payload;
+};
+
 // Public read-only SEO metadata endpoint for search engine crawlers (/post/[id])
 export const getPublicPostSeo = async (req, res) => {
   try {
@@ -1178,10 +1254,13 @@ export const getPublicPostSeo = async (req, res) => {
       if (!vpost || vpost.author?.isPrivate) {
         return res.status(404).json({ success: false, message: "Không tìm thấy bài viết" });
       }
+      const virtualSeo = buildPublicPostSeoPayload(vpost);
+      virtualSeo.comments = await buildCommentJsonLd(vpost);
+      virtualSeo.indexWorthy = isPostIndexWorthy(virtualSeo);
       res.set("Cache-Control", "public, max-age=300, s-maxage=600");
       return res.status(200).json({
         success: true,
-        post: buildPublicPostSeoPayload(vpost),
+        post: virtualSeo,
       });
     }
 
@@ -1190,7 +1269,7 @@ export const getPublicPostSeo = async (req, res) => {
     }
 
     const post = await Post.findById(postId)
-      .select("caption desc fileUrl type media author likes comments buffedLikes buffedCommentCount createdAt updatedAt")
+      .select("caption desc fileUrl posterUrl type media author likes comments buffedLikes buffedCommentCount createdAt updatedAt")
       .populate("author", "username fullName profilePicture isPrivate checkMark")
       .lean();
 
@@ -1198,10 +1277,13 @@ export const getPublicPostSeo = async (req, res) => {
       return res.status(404).json({ success: false, message: "Không tìm thấy bài viết công khai" });
     }
 
+    const realSeo = buildPublicPostSeoPayload(post);
+    realSeo.comments = await buildCommentJsonLd(post);
+    realSeo.indexWorthy = isPostIndexWorthy(realSeo);
     res.set("Cache-Control", "public, max-age=300, s-maxage=600");
     return res.status(200).json({
       success: true,
-      post: buildPublicPostSeoPayload(post),
+      post: realSeo,
     });
   } catch (error) {
     console.error("Lỗi khi lấy SEO bài viết:", error);
@@ -1209,69 +1291,145 @@ export const getPublicPostSeo = async (req, res) => {
   }
 };
 
-// Public read-only sitemap feed of recent public posts for /sitemap.xml
+// Public read-only sitemap feed of index-worthy public posts for /sitemap.xml and /video-sitemap.xml.
+// Quality gate: enough caption context, real media + poster, unique normalized caption, some activity.
+// Thin/duplicate items stay visible in the app but never enter the sitemap.
+const toSitemapItem = (seo, extra = {}) => {
+  // Virtual posts use deterministic generated timestamps, not real DB modification times.
+  // Honest lastmod: omit dates entirely for virtual content instead of inventing freshness.
+  const isVirtual = isVirtualPostId(String(seo._id || ""));
+  return {
+  _id: seo._id,
+  type: seo.type,
+  caption: seo.caption.slice(0, 140),
+  captionLength: seo.caption.length,
+  authorUsername: seo.author.username,
+  authorFullName: seo.author.fullName || seo.author.username,
+  authorProfilePicture: seo.author.profilePicture || "",
+  updatedAt: isVirtual ? null : seo.updatedAt,
+  createdAt: isVirtual ? null : seo.createdAt,
+  thumbnailUrl: seo.thumbnailUrl,
+  images: seo.images,
+  likesCount: seo.likesCount,
+  commentsCount: seo.commentsCount,
+  ...(seo.type === "video"
+    ? { videoUrl: seo.videoUrl || seo.fileUrl, duration: seo.duration || null }
+    : {}),
+  ...extra,
+  };
+};
+
 export const getPublicSitemapPosts = async (req, res) => {
   try {
     const requestedLimit = Number.parseInt(String(req.query.limit || "200"), 10);
     const limit = Number.isNaN(requestedLimit)
       ? 200
       : Math.min(Math.max(requestedLimit, 1), 500);
+    const videoOnly = String(req.query.type || "").toLowerCase() === "video";
 
-    const posts = await Post.find({})
+    const realQuery = videoOnly ? { type: "video" } : {};
+    const realPosts = await Post.find(realQuery)
       .sort({ updatedAt: -1, createdAt: -1 })
-      .limit(limit)
-      .select("_id caption fileUrl type media author createdAt updatedAt")
-      .populate("author", "username isPrivate")
+      .limit(500)
+      .select("_id caption desc fileUrl posterUrl type media author createdAt updatedAt")
+      .populate("author", "username fullName profilePicture isPrivate checkMark")
       .lean();
+
+    // Full virtual feeds (not truncated to limit) so the gate sees every candidate caption and
+    // duplicates are removed deterministically across the whole virtual catalog.
+    const virtualPool = videoOnly
+      ? VIRTUAL_REELS_FEED.slice()
+      : (() => {
+          const pool = [];
+          const maxLen = Math.max(VIRTUAL_HOME_FEED.length, VIRTUAL_REELS_FEED.length);
+          for (let i = 0; i < maxLen; i++) {
+            if (i < VIRTUAL_HOME_FEED.length) pool.push(VIRTUAL_HOME_FEED[i]);
+            if (i < VIRTUAL_REELS_FEED.length) pool.push(VIRTUAL_REELS_FEED[i]);
+          }
+          return pool;
+        })();
+
+    // Count caption repeats across lookup candidates so duplicates are excluded coherently.
+    // Dedupe by public ID first: the virtual reels feed overlaps the home feed, and the same
+    // post appearing twice must not look like a duplicate caption.
+    const candidates = [];
+    const candidateIds = new Set();
+    const addCandidate = (post, source) => {
+      if (!post || post.author?.isPrivate) return;
+      const id = String(post._id || "");
+      if (!id || candidateIds.has(id)) return;
+      candidateIds.add(id);
+      candidates.push({ seo: buildPublicPostSeoPayload(post), source });
+    };
+    for (const post of realPosts) addCandidate(post, "real");
+    for (const vpost of virtualPool) addCandidate(vpost, "virtual");
+
+    const captionFreq = new Map();
+    for (const { seo } of candidates) {
+      const key = normalizeQualityCaptionKey(seo.caption);
+      if (!key) continue;
+      captionFreq.set(key, (captionFreq.get(key) || 0) + 1);
+    }
+
+    // Order: 6 videos, 4 photos, 5 videos, 4 photos ... but keep dates descending inside each type so
+    // both media types are represented in the sitemap regardless of the limit.
+    const worthy = (list) =>
+      list.filter(({ seo }) => {
+        const key = normalizeQualityCaptionKey(seo.caption);
+        const duplicateCaption = (captionFreq.get(key) || 0) > 1;
+        return isPostIndexWorthy(seo, { duplicateCaption });
+      });
 
     const seenIds = new Set();
     const publicPosts = [];
-
-    for (const post of posts) {
-      if (!post.author || post.author.isPrivate) continue;
-      const seo = buildPublicPostSeoPayload(post);
-      if (seenIds.has(seo._id)) continue;
+    const push = (seo) => {
+      if (publicPosts.length >= limit || seenIds.has(seo._id)) return;
       seenIds.add(seo._id);
-      publicPosts.push({
-        _id: seo._id,
-        type: seo.type,
-        caption: seo.caption.slice(0, 140),
-        authorUsername: seo.author.username,
-        updatedAt: seo.updatedAt,
-        createdAt: seo.createdAt,
-        thumbnailUrl: seo.thumbnailUrl,
-        images: seo.images,
-      });
-    }
+      publicPosts.push(toSitemapItem(seo));
+    };
 
-    // Interleave photo home feed and video reels so sitemap stays balanced across media types
-    const virtualPool = [];
-    const maxVirtualLen = Math.max(VIRTUAL_HOME_FEED.length, VIRTUAL_REELS_FEED.length);
-    for (let i = 0; i < maxVirtualLen; i++) {
-      if (i < VIRTUAL_HOME_FEED.length) virtualPool.push(VIRTUAL_HOME_FEED[i]);
-      if (i < VIRTUAL_REELS_FEED.length) virtualPool.push(VIRTUAL_REELS_FEED[i]);
-    }
-    for (const vpost of virtualPool) {
-      if (publicPosts.length >= limit) break;
-      if (!vpost || vpost.author?.isPrivate) continue;
-      const seo = buildPublicPostSeoPayload(vpost);
-      if (seenIds.has(seo._id)) continue;
-      seenIds.add(seo._id);
-      publicPosts.push({
-        _id: seo._id,
-        type: seo.type,
-        caption: seo.caption.slice(0, 140),
-        authorUsername: seo.author.username,
-        updatedAt: seo.updatedAt,
-        createdAt: seo.createdAt,
-        thumbnailUrl: seo.thumbnailUrl,
-        images: seo.images,
-      });
+    const photoCandidates = worthy(candidates.filter((c) => c.seo.type !== "video"));
+    const videoCandidates = worthy(candidates.filter((c) => c.seo.type === "video"));
+    const ratio = Math.max(0, Number(req.query.videoRatio ?? 0.4));
+    if (ratio > 0 && videoCandidates.length > 0) {
+      const totalTarget = Math.min(limit, photoCandidates.length + videoCandidates.length);
+      const videoQuota = Math.min(videoCandidates.length, Math.round(totalTarget * ratio));
+      const photoQuota = Math.min(
+        photoCandidates.length,
+        Math.max(0, totalTarget - videoQuota)
+      );
+      // Interleave in small blocks so both media types appear near the top of the sitemap.
+      const blockSize = 5;
+      let vi = 0;
+      let pi = 0;
+      while (publicPosts.length < limit && (vi < videoQuota || pi < photoQuota)) {
+        for (let n = 0; n < blockSize && vi < videoQuota && publicPosts.length < limit; n++) {
+          push(videoCandidates[vi++].seo);
+        }
+        for (let n = 0; n < blockSize && pi < photoQuota && publicPosts.length < limit; n++) {
+          push(photoCandidates[pi++].seo);
+        }
+        if (vi >= videoQuota && pi >= photoQuota) break;
+      }
+      // Top up any remaining slots from whichever side still has worthy candidates.
+      for (const c of [...videoCandidates.slice(vi), ...photoCandidates.slice(pi)]) {
+        if (publicPosts.length >= limit) break;
+        push(c.seo);
+      }
+    } else {
+      for (const { seo } of candidates) {
+        if (publicPosts.length >= limit) break;
+        const key = normalizeQualityCaptionKey(seo.caption);
+        const duplicateCaption = (captionFreq.get(key) || 0) > 1;
+        if (!isPostIndexWorthy(seo, { duplicateCaption })) continue;
+        push(seo);
+      }
     }
 
     res.set("Cache-Control", "public, max-age=300, s-maxage=600");
     return res.status(200).json({
       success: true,
+      totalCandidates: candidates.length,
       posts: publicPosts,
     });
   } catch (error) {

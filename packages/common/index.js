@@ -14,6 +14,8 @@ export * from './utils/clientContext.js';
 
 export * from './helper/virtualPostIds.js';
 export * from './helper/virtualContentQuality.js';
+export * from './helper/contentQuality.js';
+export * from './helper/indexNow.js';
 export * from './helper/realVirtualVideos.js';
 export * from './helper/realisticEngagement.js';
 export * from './helper/virtualStories.js';

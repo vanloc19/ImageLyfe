@@ -551,6 +551,7 @@ const FLAGSHIP_VIRTUAL_POSTS = VIRTUAL_POST_SPECS.map((spec, idx) => {
     media: [{ url: spec.fileUrl, type: spec.type }],
     type: spec.type,
     topic: spec.topic,
+    ...(spec.type === "video" ? { duration: 15 + (hashString(`dur:${legacyId}`) % 25) } : {}),
     author: buildAuthorBlock(author),
     baseLikes: computeVirtualBaseLikes({
       postId: legacyId,
@@ -627,6 +628,7 @@ function buildVirtualUserPosts(user) {
           media: [{ url: rv.url, type: "video", posterUrl: rv.posterUrl || "" }],
           type: "video",
           topic: videoTopic,
+          duration: Number(rv.duration || 0) || undefined,
           author: buildAuthorBlock(user),
           baseLikes: isCamtuFeatured
             ? 53000
@@ -672,6 +674,7 @@ function buildVirtualUserPosts(user) {
           media: [{ url: assignedStockVideo.url, type: "video" }],
           type: "video",
           topic: assignedStockVideo.topic,
+          duration: 12 + (hashString(`dur:${legacyId}`) % 27),
           author: buildAuthorBlock(user),
           baseLikes: computeVirtualBaseLikes({
             postId: legacyId,

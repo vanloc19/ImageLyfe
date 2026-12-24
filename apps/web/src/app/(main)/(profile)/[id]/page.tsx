@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import Link from "next/link";
+import { notFound } from "next/navigation";
 import ProfileClient from "@/components/profile/ProfileClient";
-import { fetchPublicProfileSeo } from "@/libs/PostSeo";
+import {
+  fetchPublicProfileDirectory,
+  fetchPublicProfileSeo,
+  fetchPublicProfileSeoResult,
+} from "@/libs/PostSeo";
+import { hasServerAuthSession } from "@/libs/ServerSession";
+import { PublicContentGrid, PublicProfileGrid } from "@/components/seo/PublicContentGrid";
 import {
   SEO_KEYWORDS,
   SITE_BRAND_LABEL,
@@ -26,19 +32,30 @@ export async function generateMetadata({
   const { id } = await params;
   const decodedId = decodeURIComponent(id);
   const siteUrl = getSiteUrl();
-  const profile = await fetchPublicProfileSeo(decodedId);
+  const result = await fetchPublicProfileSeoResult(decodedId);
+  const profile = result.data;
 
   if (!profile) {
     const canonicalPath = `/${encodeURIComponent(decodedId)}`;
+    const isNotFound = result.status === "notfound";
     return {
       title: `Trang cá nhân @${decodedId}`,
-      description: `Xem trang cá nhân, ảnh và video trên ${SITE_NAME}.`,
+      description: isNotFound
+        ? `Trang cá nhân @${decodedId} không tồn tại trên ${SITE_NAME}.`
+        : `Trang cá nhân, ảnh và video trên ${SITE_NAME}.`,
       alternates: { canonical: canonicalPath },
-      robots: {
-        index: false,
-        follow: true,
-        googleBot: { index: false, follow: true },
-      },
+      // Only 404 -> noindex; transient backend failure keeps the page indexable.
+      robots: isNotFound
+        ? {
+            index: false,
+            follow: true,
+            googleBot: { index: false, follow: true },
+          }
+        : {
+            index: true,
+            follow: true,
+            googleBot: { index: true, follow: true },
+          },
     };
   }
 
@@ -117,6 +134,7 @@ async function ProfileSeoMarkup({ decodedId }: { decodedId: string }) {
   const profile = await fetchPublicProfileSeo(decodedId);
   if (!profile || profile.isPrivate) return null;
 
+  const otherProfiles = await fetchPublicProfileDirectory(48, 1);
   const profilePath = `/${encodeURIComponent(profile.username)}`;
   const profileUrl = `${siteUrl}${profilePath}`;
   const displayName = profile.fullName || profile.username;
@@ -185,41 +203,76 @@ async function ProfileSeoMarkup({ decodedId }: { decodedId: string }) {
     ],
   };
 
+  const recentItems = profile.recentPosts.map((post) => ({
+    _id: post._id,
+    caption: post.caption || `Bài viết của @${profile.username}`,
+    type: post.type,
+    thumbnailUrl: post.thumbnailUrl || "",
+    authorUsername: profile.username,
+    authorFullName: displayName,
+  }));
+  const featuredProfiles = otherProfiles.items
+    .filter((u) => u.username !== profile.username)
+    .slice(0, 18);
+
   return (
     <>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
-      <section className="sr-only" aria-label={`Hồ sơ công khai ${profile.username}`}>
-        <h1>
-          {displayName} (@{profile.username}) trên {SITE_NAME}
-        </h1>
-        {profile.bio && <p>{profile.bio}</p>}
-        <p>
-          {profile.postsCount} bài viết • {profile.followersCount} người theo dõi •{" "}
-          {profile.followingCount} đang theo dõi
-        </p>
-        {profile.recentPosts.length > 0 && (
-          <nav aria-label={`Bài viết công khai của ${profile.username}`}>
-            <ul>
-              {profile.recentPosts.map((post) => (
-                <li key={post._id}>
-                  <Link
-                    href={
-                      post.type === "video"
-                        ? `/reels/${encodeURIComponent(post._id)}`
-                        : `/post/${encodeURIComponent(post._id)}`
-                    }
-                  >
-                    {post.caption || `Bài viết của @${profile.username}`}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        )}
+      <section
+        style={{
+          maxWidth: 1120,
+          margin: "0 auto",
+          padding: "24px 16px 0",
+          display: "flex",
+          gap: 20,
+          alignItems: "center",
+          flexWrap: "wrap",
+        }}
+        aria-label={`Hồ sơ công khai ${profile.username}`}
+      >
+        {profile.profilePicture ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={profile.profilePicture}
+            alt={displayName}
+            width={96}
+            height={96}
+            style={{ width: 96, height: 96, borderRadius: "50%", objectFit: "cover" }}
+          />
+        ) : null}
+        <div style={{ minWidth: 0 }}>
+          <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>
+            {displayName} (@{profile.username})
+          </h1>
+          {profile.bio ? (
+            <p style={{ margin: "6px 0 0", fontSize: 14, lineHeight: "20px", whiteSpace: "pre-wrap" }}>
+              {profile.bio}
+            </p>
+          ) : null}
+          <p style={{ margin: "6px 0 0", fontSize: 13 }}>
+            {profile.postsCount} bài viết • {profile.followersCount} người theo dõi •{" "}
+            {profile.followingCount} đang theo dõi
+          </p>
+          {externalWebsite ? (
+            <a href={externalWebsite} target="_blank" rel="noopener noreferrer">
+              {externalWebsite}
+            </a>
+          ) : null}
+        </div>
       </section>
+      {recentItems.length > 0 ? (
+        <PublicContentGrid
+          title={`Bài viết công khai của ${displayName}`}
+          items={recentItems}
+          compact
+        />
+      ) : null}
+      {featuredProfiles.length > 0 ? (
+        <PublicProfileGrid title="Khám phá hồ sơ khác" items={featuredProfiles} />
+      ) : null}
     </>
   );
 }
@@ -227,13 +280,20 @@ async function ProfileSeoMarkup({ decodedId }: { decodedId: string }) {
 export default async function ProfilePage({ params }: ProfilePageProps) {
   const { id } = await params;
   const decodedId = decodeURIComponent(id);
+  const profileResult = await fetchPublicProfileSeoResult(decodedId);
+  if (profileResult.status === "notfound") notFound();
+
+  const hasSession = await hasServerAuthSession();
 
   return (
     <>
-      <Suspense fallback={null}>
-        <ProfileSeoMarkup decodedId={decodedId} />
-      </Suspense>
-      <ProfileClient />
+      {hasSession ? (
+        <ProfileClient />
+      ) : (
+        <Suspense fallback={null}>
+          <ProfileSeoMarkup decodedId={decodedId} />
+        </Suspense>
+      )}
     </>
   );
 }

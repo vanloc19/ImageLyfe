@@ -50,6 +50,7 @@ router.get("/explore", optionalVerifyToken, getExplore);
 
 // --- Public read-only SEO routes (must be registered before /:postId) ---
 router.get("/public/sitemap", getPublicSitemapPosts);
+router.get("/public/video-sitemap", getPublicSitemapPosts);
 router.get("/public/seo/:postId", getPublicPostSeo);
 
 // --- Routes for Comments (phải đặt trước /:postId) ---

@@ -4,6 +4,7 @@ import {
   getUser,
   getPublicProfileSeo,
   getPublicSitemapUsers,
+  getPublicProfileDirectory,
   uploadAvatar,
   deleteAvatar,
   updateBio,
@@ -32,6 +33,7 @@ export function createRouter({ ensureVirtualMessengerSeeded } = {}) {
 
   // Public read-only SEO routes
   router.get('/public/sitemap', getPublicSitemapUsers);
+  router.get('/public/list', getPublicProfileDirectory);
   router.get('/public/seo/:identifier', getPublicProfileSeo);
 
   // Authenticated self activity, client context & problem report routes

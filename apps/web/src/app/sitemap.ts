@@ -49,17 +49,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();
 
   const [publicPosts, publicUsers] = await Promise.all([
-    fetchPublicSitemapPosts(500, 300),
+    fetchPublicSitemapPosts(500, 300, { videoRatio: 0.4 }),
     fetchPublicSitemapUsers(500, 300),
   ]);
 
+  // Honest lastmod: only real, known post dates. Unknown/virtual dates never inflate static pages.
   let latestTimestamp = new Date(SITE_LAUNCH_DATE_ISO).getTime();
   for (const post of publicPosts) {
     const d = parseValidDate(post.updatedAt) || parseValidDate(post.createdAt);
-    if (d && d.getTime() > latestTimestamp) latestTimestamp = d.getTime();
-  }
-  for (const user of publicUsers) {
-    const d = parseValidDate(user.updatedAt);
     if (d && d.getTime() > latestTimestamp) latestTimestamp = d.getTime();
   }
   const latestFeedDate = new Date(latestTimestamp);
@@ -139,9 +136,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ? [escapeSitemapUrl(user.profilePicture)]
       : undefined;
 
+    const profileLastMod = parseValidDate(user.updatedAt);
     profileRoutes.push({
       url: profileUrl,
-      lastModified: parseValidDate(user.updatedAt) || latestFeedDate,
+      ...(profileLastMod ? { lastModified: profileLastMod } : {}),
       changeFrequency: "weekly",
       priority: 0.8,
       ...(profileImages ? { images: profileImages } : {}),
@@ -162,10 +160,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     if (seenUrls.has(canonicalUrl)) continue;
     seenUrls.add(canonicalUrl);
 
-    const postLastMod =
-      parseValidDate(post.updatedAt) ||
-      parseValidDate(post.createdAt) ||
-      latestFeedDate;
+    const postLastMod = parseValidDate(post.updatedAt) || parseValidDate(post.createdAt);
 
     const validImages = Array.from(
       new Set(
@@ -180,7 +175,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
     contentRoutes.push({
       url: canonicalUrl,
-      lastModified: postLastMod,
+      ...(postLastMod ? { lastModified: postLastMod } : {}),
       changeFrequency: "weekly",
       priority: 0.8,
       ...(validImages.length > 0 ? { images: validImages } : {}),

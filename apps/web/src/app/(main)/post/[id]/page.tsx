@@ -1,7 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import PostDetailClient from "@/components/post/PostDetailClient";
-import { fetchPublicPostSeo } from "@/libs/PostSeo";
+import { PostWatchView } from "@/components/seo/PostWatchView";
+import {
+  fetchPublicPostSeoResult,
+  fetchRelatedPublicPosts,
+  type PublicPostSeoData,
+} from "@/libs/PostSeo";
+import { hasServerAuthSession } from "@/libs/ServerSession";
 import {
   SEO_KEYWORDS,
   SITE_BRAND_LABEL,
@@ -18,26 +25,42 @@ interface PostPageProps {
   params: Promise<{ id: string }>;
 }
 
+function canonicalPathFor(post: PublicPostSeoData | null, id: string): string {
+  return post?.type === "video"
+    ? `/reels/${encodeURIComponent(id)}`
+    : `/post/${encodeURIComponent(id)}`;
+}
+
 export async function generateMetadata({
   params,
 }: PostPageProps): Promise<Metadata> {
   const { id } = await params;
   const siteUrl = getSiteUrl();
   const postPath = `/post/${encodeURIComponent(id)}`;
-  const post = await fetchPublicPostSeo(id);
+  const result = await fetchPublicPostSeoResult(id);
+  const post = result.data;
 
   if (!post) {
+    const isNotFound = result.status === "notfound";
     const fallbackTitle = `Bài viết • ${SITE_NAME}`;
-    const fallbackDesc = `Bài viết không tồn tại hoặc ở chế độ riêng tư trên ${SITE_NAME}.`;
+    const fallbackDesc = isNotFound
+      ? `Bài viết không tồn tại hoặc ở chế độ riêng tư trên ${SITE_NAME}.`
+      : `Bài viết đang tạm thời chưa tải được trên ${SITE_NAME}. Vui lòng thử lại sau ít phút.`;
     return {
       title: "Bài viết",
       description: fallbackDesc,
       alternates: { canonical: postPath },
-      robots: {
-        index: false,
-        follow: true,
-        googleBot: { index: false, follow: true },
-      },
+      robots: isNotFound
+        ? {
+            index: false,
+            follow: true,
+            googleBot: { index: false, follow: true },
+          }
+        : {
+            index: true,
+            follow: true,
+            googleBot: { index: true, follow: true },
+          },
       openGraph: {
         type: "article",
         locale: "vi_VN",
@@ -57,8 +80,7 @@ export async function generateMetadata({
   }
 
   // Canonicalize video posts to /reels/[id] to prevent duplicate-content splitting with Reels
-  const canonicalPath =
-    post.type === "video" ? `/reels/${encodeURIComponent(id)}` : postPath;
+  const canonicalPath = canonicalPathFor(post, id);
   const fullUrl = `${siteUrl}${canonicalPath}`;
 
   const authorDisplay = post.author.fullName || post.author.username;
@@ -138,13 +160,17 @@ export async function generateMetadata({
 export default async function PostPageDetail({ params }: PostPageProps) {
   const { id } = await params;
   const siteUrl = getSiteUrl();
-  const post = await fetchPublicPostSeo(id);
+  const postResult = await fetchPublicPostSeoResult(id);
+  if (postResult.status === "notfound") notFound();
+  const post = postResult.data;
+  const hasSession = await hasServerAuthSession();
 
-  const canonicalPath =
-    post?.type === "video"
-      ? `/reels/${encodeURIComponent(id)}`
-      : `/post/${encodeURIComponent(id)}`;
+  const canonicalPath = canonicalPathFor(post, id);
   const postUrl = `${siteUrl}${canonicalPath}`;
+
+  const related = post
+    ? await fetchRelatedPublicPosts(post._id, { type: "image", limit: 6 })
+    : [];
 
   const jsonLd = post
     ? {
@@ -185,11 +211,16 @@ export default async function PostPageDetail({ params }: PostPageProps) {
                     name: post.caption
                       ? truncateText(post.caption, 110)
                       : `Video của @${post.author.username}`,
-                    description:
+                    description: truncateText(
                       post.caption ||
-                      `Video của @${post.author.username} trên ${SITE_NAME}.`,
+                        `Video của @${post.author.username} trên ${SITE_NAME}.`,
+                      2048
+                    ),
                     thumbnailUrl: [post.thumbnailUrl || `${siteUrl}/og-image.png`],
-                    contentUrl: post.fileUrl,
+                    contentUrl: post.videoUrl || post.fileUrl,
+                    ...(typeof post.duration === "number" && post.duration > 0
+                      ? { duration: `PT${Math.round(post.duration)}S` }
+                      : {}),
                     uploadDate: ensureIsoDate(post.createdAt || post.updatedAt),
                   },
                 }
@@ -218,6 +249,24 @@ export default async function PostPageDetail({ params }: PostPageProps) {
                 userInteractionCount: post.commentsCount,
               },
             ],
+            ...(post.comments && post.comments.length > 0
+              ? {
+                  comment: post.comments.slice(0, 5).map((comment) => ({
+                    "@type": "Comment",
+                    text: comment.text,
+                    ...(comment.datePublished
+                      ? { datePublished: comment.datePublished }
+                      : {}),
+                    author: {
+                      "@type": "Person",
+                      name: comment.authorName,
+                      ...(comment.authorUsername
+                        ? { alternateName: `@${comment.authorUsername}` }
+                        : {}),
+                    },
+                  })),
+                }
+              : {}),
           },
         ],
       }
@@ -231,24 +280,21 @@ export default async function PostPageDetail({ params }: PostPageProps) {
           dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
         />
       )}
-      {post && (
-        <article className="sr-only" aria-label={`Bài viết của ${post.author.username}`}>
-          <h1>
-            {post.caption ||
-              `Bài viết của ${post.author.fullName || post.author.username} trên ${SITE_NAME}`}
-          </h1>
+      {post ? (
+        hasSession ? (
+          <PostDetailClient />
+        ) : (
+          <PostWatchView post={post} related={related} canonicalPath={canonicalPath} />
+        )
+      ) : (
+        <div style={{ padding: "48px 16px", textAlign: "center" }}>
+          <h1>Bài viết tạm thời chưa tải được</h1>
           <p>
-            Đăng bởi{" "}
-            <Link href={`/${encodeURIComponent(post.author.username)}`}>
-              {post.author.fullName || post.author.username} (@{post.author.username})
-            </Link>
+            Hệ thống đang bận, vui lòng thử lại sau ít phút.{" "}
+            <Link href="/posts">Xem các bài viết công khai khác</Link>
           </p>
-          <p>
-            {post.likesCount} lượt thích • {post.commentsCount} bình luận
-          </p>
-        </article>
+        </div>
       )}
-      <PostDetailClient />
     </>
   );
 }

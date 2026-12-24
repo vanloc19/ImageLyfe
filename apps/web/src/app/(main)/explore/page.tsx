@@ -7,8 +7,17 @@ import {
   getSiteUrl,
   serializeJsonLd,
 } from "@/libs/Seo";
-import { fetchPublicExplorePreview } from "@/libs/PostSeo";
+import {
+  fetchPublicPostsDirectory,
+  fetchPublicProfileDirectory,
+} from "@/libs/PostSeo";
+import { hasServerAuthSession } from "@/libs/ServerSession";
 import ExploreUi from "@/components/explore/ExploreView";
+import {
+  PublicContentGrid,
+  PublicProfileGrid,
+} from "@/components/seo/PublicContentGrid";
+import guestStyles from "@/components/seo/PublicContentGrid.module.scss";
 
 export const metadata: Metadata = createPageMetadata({
   title: "Khám phá ảnh đẹp & video xu hướng mạng xã hội",
@@ -25,9 +34,24 @@ export const metadata: Metadata = createPageMetadata({
   ],
 });
 
-export default async function ExplorePage() {
+const PAGE_SIZE = 48;
+const guestNavClass = guestStyles.guestNav;
+
+export default async function ExplorePage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ page?: string }>;
+}) {
   const siteUrl = getSiteUrl();
-  const previewPosts = await fetchPublicExplorePreview(16);
+  const resolvedParams = searchParams ? await searchParams : undefined;
+  const parsedPage = Number.parseInt(String(resolvedParams?.page || "1"), 10);
+  const currentPage = Number.isNaN(parsedPage) || parsedPage < 1 ? 1 : parsedPage;
+
+  const [hasSession, postsPage, profilesPage] = await Promise.all([
+    hasServerAuthSession(),
+    fetchPublicPostsDirectory(PAGE_SIZE, currentPage),
+    fetchPublicProfileDirectory(48, 1),
+  ]);
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -47,8 +71,8 @@ export default async function ExplorePage() {
         about: { "@id": `${siteUrl}/#organization` },
         mainEntity: {
           "@type": "ItemList",
-          numberOfItems: previewPosts.length,
-          itemListElement: previewPosts.map((item, idx) => ({
+          numberOfItems: postsPage.items.length,
+          itemListElement: postsPage.items.map((item, idx) => ({
             "@type": "ListItem",
             position: idx + 1,
             url:
@@ -68,31 +92,31 @@ export default async function ExplorePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
-      <section className="sr-only" aria-label="Bài viết công khai nổi bật">
-        <h1>Khám phá ảnh đẹp và video xu hướng trên {SITE_NAME}</h1>
-        {previewPosts.length > 0 && (
-          <ul>
-            {previewPosts.map((item) => (
-              <li key={item._id}>
-                <Link
-                  href={
-                    item.type === "video"
-                      ? `/reels/${encodeURIComponent(item._id)}`
-                      : `/post/${encodeURIComponent(item._id)}`
-                  }
-                >
-                  {item.caption || `Bài viết của @${item.authorUsername}`}
-                </Link>{" "}
-                —{" "}
-                <Link href={`/${encodeURIComponent(item.authorUsername)}`}>
-                  @{item.authorUsername}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <ExploreUi />
+      {hasSession ? (
+        <ExploreUi />
+      ) : (
+        <>
+          <PublicContentGrid
+            title={`Khám phá ảnh đẹp và video xu hướng trên ${SITE_NAME}`}
+            intro="Lưới nội dung công khai đầy đủ, cập nhật liên tục từ cộng đồng ImageLyfe."
+            items={postsPage.items}
+            pagination={{
+              current: postsPage.page,
+              totalPages: Math.max(1, Math.ceil(postsPage.total / PAGE_SIZE)),
+              buildHref: (page) => (page === 1 ? "/explore" : `/explore?page=${page}`),
+            }}
+          />
+          <PublicProfileGrid
+            title={`Nhà sáng tạo nổi bật trên ${SITE_NAME}`}
+            items={profilesPage.items.slice(0, 24)}
+          />
+          <nav className={guestNavClass} aria-label="Khám phá thêm">
+            <Link href="/posts">Danh sách bài viết công khai</Link>
+            <Link href="/reels">Xem video ngắn Reels</Link>
+            <Link href="/accounts/register">Đăng ký để tương tác</Link>
+          </nav>
+        </>
+      )}
     </>
   );
 }
