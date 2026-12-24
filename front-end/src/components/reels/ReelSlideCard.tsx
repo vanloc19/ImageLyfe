@@ -29,6 +29,7 @@ export interface ReelSlideCardProps {
   isActive: boolean;
   preloadVideo?: boolean;
   pausedByOverlay?: boolean;
+  isScrolling?: boolean;
   isMobile: boolean;
   isOwnPost: boolean;
   isSaved: boolean;
@@ -50,6 +51,7 @@ export const ReelSlideCard = memo(function ReelSlideCard({
   isActive,
   preloadVideo = false,
   pausedByOverlay = false,
+  isScrolling = false,
   isMobile,
   isOwnPost,
   isSaved,
@@ -86,7 +88,7 @@ export const ReelSlideCard = memo(function ReelSlideCard({
     return () => {
       if (audio && !audio.paused) audio.pause();
     };
-  }, [isActive]);
+  }, [isActive, isScrolling]);
 
   // Lightweight synced fallback audio ONLY for silent stock videos without native audio
   useEffect(() => {
@@ -98,45 +100,49 @@ export const ReelSlideCard = memo(function ReelSlideCard({
 
     if (
       isActive &&
+      !isScrolling &&
       !pausedByOverlay &&
       isVideoPlaying &&
       !isVideoMuted &&
       !isActiveCallMediaLocked()
     ) {
+      let cancelled = false;
       let retryBound = false;
+      const cleanupRetry = () => {
+        if (!retryBound) return;
+        window.removeEventListener("touchend", retryPlay, true);
+        window.removeEventListener("click", retryPlay, true);
+        retryBound = false;
+      };
       const retryPlay = () => {
-        if (!audio.paused || isActiveCallMediaLocked()) return;
+        if (cancelled || !audio.paused || isActiveCallMediaLocked()) return;
         audio
           .play()
           .then(() => {
-            window.removeEventListener("touchend", retryPlay, true);
-            window.removeEventListener("click", retryPlay, true);
-            retryBound = false;
+            cleanupRetry();
           })
           .catch(() => {});
       };
       audio.play().catch(() => {
-        if (!retryBound) {
-          retryBound = true;
-          window.addEventListener("touchend", retryPlay, {
-            capture: true,
-            passive: true,
-          });
-          window.addEventListener("click", retryPlay, {
-            capture: true,
-            passive: true,
-          });
-        }
+        // Effect may have cleaned up while play() was pending; never re-arm on a stale card.
+        if (cancelled || retryBound) return;
+        retryBound = true;
+        window.addEventListener("touchend", retryPlay, {
+          capture: true,
+          passive: true,
+        });
+        window.addEventListener("click", retryPlay, {
+          capture: true,
+          passive: true,
+        });
       });
       const unsubCallLock = subscribeActiveCallMediaLock((locked) => {
         if (locked && !audio.paused) audio.pause();
       });
       return () => {
+        cancelled = true;
         unsubCallLock();
-        if (retryBound) {
-          window.removeEventListener("touchend", retryPlay, true);
-          window.removeEventListener("click", retryPlay, true);
-        }
+        cleanupRetry();
       };
     } else {
       audio.pause();
@@ -148,7 +154,7 @@ export const ReelSlideCard = memo(function ReelSlideCard({
         }
       }
     }
-  }, [fallbackTrack, isActive, pausedByOverlay, isVideoPlaying, isVideoMuted]);
+  }, [fallbackTrack, isActive, isScrolling, pausedByOverlay, isVideoPlaying, isVideoMuted]);
 
   const handleDoubleClick = () => {
     if (!hasClientAuthSession()) {
@@ -269,7 +275,7 @@ export const ReelSlideCard = memo(function ReelSlideCard({
             <VideoPlayer
               src={videoUrl}
               posterUrl={reel.posterUrl}
-              autoPlay={isActive}
+              autoPlay={isActive && !isScrolling}
               preload={isActive || preloadVideo ? "auto" : "none"}
               loop
               playsInline
