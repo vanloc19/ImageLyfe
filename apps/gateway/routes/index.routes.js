@@ -9,7 +9,7 @@ import highlightRoutes from './highlight.routes.js';
 import iceTokenRoute from './ice-token.routes.js';
 import adminRoute from './admin.routes.js';
 import notificationRoute from './notification.routes.js';
-import mediaRoutes from './media.routes.js';
+import { router as mediaRoutes } from '@imagelyfe/media';
 
 const router = express.Router();
 

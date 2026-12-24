@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { Message, User } from '@imagelyfe/db';
 import { authenticateGroupSocket, validId, groupError } from './groupAuth.js';
-import { uploadImage, uploadVideo, uploadAudio } from '../utils/mediaUpload.js';
+import { uploadImage, uploadVideo, uploadAudio } from '@imagelyfe/media';
 
 export const COMPOSER_MEDIA_LIMIT = 10 * 1024 * 1024;
 export const COMPOSER_TRANSPORT_LIMIT = 15 * 1024 * 1024;

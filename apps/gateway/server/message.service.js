@@ -1,7 +1,7 @@
 // server/message.service.js
 import mongoose from 'mongoose';
 import { Message, User, ChatPreference } from '@imagelyfe/db';
-import { uploadImage, uploadVideo, uploadAudio } from '../utils/mediaUpload.js';
+import { uploadImage, uploadVideo, uploadAudio } from '@imagelyfe/media';
 import { handleComposer } from './composer.service.js';
 import fs from 'fs';
 

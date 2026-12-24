@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cloudinaryOriginalUrl, isCloudinary } from '../scripts/backfillCloudinaryMedia.js';
+import { cloudinaryOriginalUrl, isCloudinary } from '../../../scripts/backfillCloudinaryMedia.js';
 
 test('cloudinaryOriginalUrl strips transform chain and keeps version/folder path', () => {
   assert.deepEqual(

@@ -1,6 +1,6 @@
 import express from 'express';
 import { verifyToken, optionalVerifyToken } from '@imagelyfe/common';
-import upload from '../helper/upload.js';
+import { upload } from '@imagelyfe/media';
 import {
   getUserHighlights,
   createHighlight,

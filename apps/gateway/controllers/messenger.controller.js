@@ -4,7 +4,7 @@ import { Message, GroupConversation as Group, User, ChatPreference, ChatReport, 
 import { getVirtualUserByIdentifier, getVirtualStoryStatusMap, buildHasCheckMarkExpr, buildIsRealUserExpr, buildScoreExpr, compareRankedUsers, isRealUserDoc } from '@imagelyfe/common';
 import { groupView } from './group.controller.js';
 import { getIO } from '../middlewares/socket.middleware.js';
-import { uploadImage, uploadVideo, deleteMedia } from '../utils/mediaUpload.js';
+import { uploadImage, uploadVideo, deleteMedia } from '@imagelyfe/media';
 import { ensureVirtualMessengerSeeded } from '../helper/virtualMessengerSeed.js';
 import { ensureEngagementScoresSynced } from "../helper/userRanking.js";
 

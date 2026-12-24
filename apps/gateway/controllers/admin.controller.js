@@ -1,5 +1,5 @@
 import { StoryMusic } from '@imagelyfe/db';
-import { uploadAudio } from '../utils/mediaUpload.js';
+import { uploadAudio } from '@imagelyfe/media';
 
 // Upload music (upload file lên Cloudinary music)
 export const uploadMusic = async (req, res) => {

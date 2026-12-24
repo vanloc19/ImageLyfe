@@ -6,7 +6,7 @@ import path from 'node:path';
 import {
   uploadImage, uploadVideo, uploadAudio, deleteMedia,
   getPools, __resetMediaUploadForTests, isPoolFull,
-} from '../utils/mediaUpload.js';
+} from '@imagelyfe/media';
 
 const ENV_KEYS = [
   'IMAGEKIT_URL_ENDPOINT', 'IMAGEKIT_PUBLIC_KEY', 'IMAGEKIT_PRIVATE_KEY',

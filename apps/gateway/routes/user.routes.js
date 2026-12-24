@@ -19,7 +19,7 @@ import {
   searchUsers,
 } from '../controllers/user.controller.js';
 import { verifyToken, optionalVerifyToken } from '@imagelyfe/common';
-import upload from '../helper/upload.js';
+import { upload } from '@imagelyfe/media';
 
 const router = express.Router();
 

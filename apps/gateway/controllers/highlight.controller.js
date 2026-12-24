@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import fs from 'fs';
 import { Highlight, User } from '@imagelyfe/db';
 import { getVirtualUserByIdentifier, getVirtualHighlightsForUser } from '@imagelyfe/common';
-import { uploadImage, uploadVideo } from '../utils/mediaUpload.js';
+import { uploadImage, uploadVideo } from '@imagelyfe/media';
 
 function sanitizeTitle(raw) {
   if (typeof raw !== 'string') return '';

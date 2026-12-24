@@ -1,5 +1,5 @@
 import express from 'express';
-import { fetchR2Object } from '../utils/mediaUpload.js';
+import { fetchR2Object } from './mediaUpload.js';
 
 // Streams private R2 objects (video/audio/images stored on R2) through the API with Range support.
 // Path: /api/media/r2/:poolNumber/<objectKey>

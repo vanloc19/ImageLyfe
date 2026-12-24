@@ -1,6 +1,6 @@
 import { Story, User, ArchivedStorie, StoryMusic } from '@imagelyfe/db';
 import { getVirtualStoriesByUser, isVirtualStoryId, markVirtualStoryViewed, getVirtualUserByIdentifier, invalidateStoryCaches } from '@imagelyfe/common';
-import { uploadImage, uploadVideo, uploadAudio } from '../utils/mediaUpload.js';
+import { uploadImage, uploadVideo, uploadAudio } from '@imagelyfe/media';
 import { viewStory } from '../server/story.service.js';
 import { getIO } from '../middlewares/socket.middleware.js';
 

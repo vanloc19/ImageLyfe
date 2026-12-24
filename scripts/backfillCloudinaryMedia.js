@@ -1,20 +1,30 @@
 // Backfill Cloudinary-hosted media to ImageKit (images) + Cloudflare R2 (video/audio).
-// Run from bach-end/ (loads bach-end/.env and .env.local):
+// Run from repo root (loads apps/gateway/.env and .env.local):
+//   npm run backfill:media -- --dry-run [--only posts|stories|messages|users|highlights|music|virtual] [--limit N]
+//   npm run backfill:media -- [--overwrite]
+//   npm run backfill:media -- --verify      (exit 2 if Cloudinary URLs remain)
+//   npm run backfill:media -- --rollback    (restore DB values from MediaMigrationBackup)
+// Direct execution (loads apps/gateway/.env and .env.local):
 //   node scripts/backfillCloudinaryMedia.js --dry-run [--only posts|stories|messages|users|highlights|music|virtual] [--limit N]
 //   node scripts/backfillCloudinaryMedia.js [--overwrite]
 //   node scripts/backfillCloudinaryMedia.js --verify      (exit 2 if Cloudinary URLs remain)
 //   node scripts/backfillCloudinaryMedia.js --rollback    (restore DB values from MediaMigrationBackup)
 // Resume-safe: rows already migrated are skipped. Originals are downloaded from res.cloudinary.com,
 // so run before Cloudinary shutdown. Old URLs stay in MediaMigrationBackup for rollback.
-import 'dotenv/config';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
+import { fileURLToPath } from 'url';
+import dotenv from 'dotenv';
 import mongoose from 'mongoose';
 import { Post, Story, ArchivedStorie, Message, GroupMessage, User, Highlight, StoryMusic, MediaMigrationBackup } from '@imagelyfe/db';
-import { uploadImage, uploadVideo, uploadAudio, deleteMedia, getPools } from '../utils/mediaUpload.js';
+import { uploadImage, uploadVideo, uploadAudio, deleteMedia, getPools } from '@imagelyfe/media';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const gatewayDir = path.join(repoRoot, 'apps/gateway');
+dotenv.config({ path: path.join(gatewayDir, '.env') });
 
 const execFileP = promisify(execFile);
 const args = process.argv.slice(2);
@@ -372,7 +382,7 @@ async function runStoryMusic() {
 }
 
 async function runVirtual() {
-  const file = path.resolve('packages/common/helper/realVirtualVideos.js');
+  const file = path.join(repoRoot, 'packages/common/helper/realVirtualVideos.js');
   let src = fs.readFileSync(file, 'utf8');
   const urls = [...new Set(src.match(/https:\/\/res\.cloudinary\.com[^"']+/g) || [])];
   console.log(`[backfill] virtual: ${urls.length} URLs in ${file}`);
@@ -413,7 +423,7 @@ async function verifyRemaining() {
     const n = await MODELS[name].countDocuments(filter);
     if (n) { remaining += n; console.log(`  ${name}: ${n} docs still on Cloudinary`); }
   }
-  const virt = (fs.readFileSync(path.resolve('packages/common/helper/realVirtualVideos.js'), 'utf8').match(/res\.cloudinary\.com/g) || []).length;
+  const virt = (fs.readFileSync(path.join(repoRoot, 'packages/common/helper/realVirtualVideos.js'), 'utf8').match(/res\.cloudinary\.com/g) || []).length;
   if (virt) { remaining += virt; console.log(`  realVirtualVideos.js: ${virt} URLs`); }
   const backups = await MediaMigrationBackup.countDocuments();
   console.log(`[backfill] verify: ${remaining ? `STILL ${remaining} Cloudinary references` : 'no Cloudinary references found'}; backups=${backups}`);
@@ -471,7 +481,7 @@ async function rollback() {
 async function main() {
   if (!process.env.MONGODB_URI) {
     for (const f of ['.env.local', '.env']) {
-      const p = path.resolve(f);
+      const p = path.join(gatewayDir, f);
       if (!fs.existsSync(p)) continue;
       for (const line of fs.readFileSync(p, 'utf8').split('\n')) {
         const m = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim());

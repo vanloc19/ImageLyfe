@@ -1,6 +1,6 @@
 import { User, Post, Comment, VirtualInteraction, IssueReport, Story } from '@imagelyfe/db';
 import { VIRTUAL_USERS, EXTENDED_USERS, getVirtualUserByIdentifier, getVirtualPostById, getVirtualPostsByUsername, getBuffedFollowersForUsername, getVirtualStoryStatusMap, getCache, setCache, invalidateUserCaches, invalidateFeedCaches, formatGeoPlace, buildHasCheckMarkExpr, buildIsRealUserExpr, buildScoreExpr } from '@imagelyfe/common';
-import { uploadImage, deleteMedia } from "../utils/mediaUpload.js";
+import { uploadImage, deleteMedia } from '@imagelyfe/media';
 import mongoose from "mongoose";
 import { ensureVirtualUserDoc } from "../helper/virtualMessengerSeed.js";
 import { createNotification } from "../server/notification.service.js";

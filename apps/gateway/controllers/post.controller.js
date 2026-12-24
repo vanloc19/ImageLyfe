@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
 import { Post, User, Comment, StoryMusic, VirtualInteraction } from '@imagelyfe/db';
 import { VIRTUAL_HOME_FEED, VIRTUAL_REELS_FEED, buildPostMatchQuery, findSeedCommentBaseLikes, getPostBaseLikes, getSeedCommentSummaryForPost, getVirtualPostById, getVirtualPostsByUsername, getVirtualUserByIdentifier, isVanlocPost, isVirtualCommentId, isVirtualPostId, getCache, setCache, invalidateFeedCaches, invalidateUserCaches, parseFeedSeed, seededShuffle, ENGAGEMENT_POINTS } from '@imagelyfe/common';
-import { uploadImage, uploadVideo, deleteMedia } from "../utils/mediaUpload.js";
+import { uploadImage, uploadVideo, deleteMedia } from '@imagelyfe/media';
 import {
   createCommentForPost,
   createCommentForReel,

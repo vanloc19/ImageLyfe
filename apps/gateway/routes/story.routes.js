@@ -1,7 +1,7 @@
 import express from 'express';
 import { getArchivedStories, getStoriesByUser, createStory, getMusicStory, markStoryViewed } from '../controllers/story.controller.js';
 import { verifyToken, optionalVerifyToken } from '@imagelyfe/common';
-import upload from '../helper/upload.js';
+import { upload } from '@imagelyfe/media';
 
 const router = express.Router();
 

@@ -19,7 +19,7 @@ import {
   deleteDirectMessageForMe,
 } from '../controllers/messenger.controller.js';
 import { verifyToken } from '@imagelyfe/common';
-import upload from '../helper/upload.js';
+import { upload } from '@imagelyfe/media';
 import groupRoutes from './group.routes.js';
 import noteRoutes from './note.routes.js';
 
