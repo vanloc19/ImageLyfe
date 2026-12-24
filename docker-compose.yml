@@ -1,0 +1,92 @@
+# Local development stack: web (Next.js) + gateway (Express/Socket.IO) + MongoDB.
+# Docker is for local runs only; production deploys to Vercel (apps/web) + Render (apps/gateway).
+# Secrets are passed at runtime through environment variables (never baked into images).
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  gateway:
+    build:
+      context: .
+      dockerfile: docker/gateway.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "5000"
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/imagelyfe}
+      JWT_SECRET: ${JWT_SECRET:-imagelyfe-local-dev-secret}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
+      GOOGLE_APP_ID: ${GOOGLE_APP_ID:-}
+      GOOGLE_APP_SECRET: ${GOOGLE_APP_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:5000/api/auth/google/callback}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      IMAGEKIT_URL_ENDPOINT_1: ${IMAGEKIT_URL_ENDPOINT_1:-}
+      IMAGEKIT_PUBLIC_KEY_1: ${IMAGEKIT_PUBLIC_KEY_1:-}
+      IMAGEKIT_PRIVATE_KEY_1: ${IMAGEKIT_PRIVATE_KEY_1:-}
+      IMAGEKIT_URL_ENDPOINT_2: ${IMAGEKIT_URL_ENDPOINT_2:-}
+      IMAGEKIT_PUBLIC_KEY_2: ${IMAGEKIT_PUBLIC_KEY_2:-}
+      IMAGEKIT_PRIVATE_KEY_2: ${IMAGEKIT_PRIVATE_KEY_2:-}
+      IMAGEKIT_URL_ENDPOINT_3: ${IMAGEKIT_URL_ENDPOINT_3:-}
+      IMAGEKIT_PUBLIC_KEY_3: ${IMAGEKIT_PUBLIC_KEY_3:-}
+      IMAGEKIT_PRIVATE_KEY_3: ${IMAGEKIT_PRIVATE_KEY_3:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_ENDPOINT: ${R2_ENDPOINT:-}
+      R2_BUCKET: ${R2_BUCKET:-}
+      R2_PUBLIC_URL: ${R2_PUBLIC_URL:-}
+      R2_ACCESS_KEY_ID_2: ${R2_ACCESS_KEY_ID_2:-}
+      R2_SECRET_ACCESS_KEY_2: ${R2_SECRET_ACCESS_KEY_2:-}
+      R2_ENDPOINT_2: ${R2_ENDPOINT_2:-}
+      R2_BUCKET_2: ${R2_BUCKET_2:-}
+      R2_PUBLIC_URL_2: ${R2_PUBLIC_URL_2:-}
+      R2_ACCESS_KEY_ID_3: ${R2_ACCESS_KEY_ID_3:-}
+      R2_SECRET_ACCESS_KEY_3: ${R2_SECRET_ACCESS_KEY_3:-}
+      R2_ENDPOINT_3: ${R2_ENDPOINT_3:-}
+      R2_BUCKET_3: ${R2_BUCKET_3:-}
+      R2_PUBLIC_URL_3: ${R2_PUBLIC_URL_3:-}
+    ports:
+      - "5000:5000"
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:5000}
+        NEXT_PUBLIC_SOCKET_URL: ${NEXT_PUBLIC_SOCKET_URL:-http://localhost:5000}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+        NEXT_PUBLIC_SITE_NAME: ${NEXT_PUBLIC_SITE_NAME:-ImageLyfe}
+        BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL:-http://gateway:5000}
+    restart: unless-stopped
+    depends_on:
+      gateway:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL:-http://gateway:5000}
+    ports:
+      - "3000:3000"
+
+volumes:
+  mongo-data:

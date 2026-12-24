@@ -1,0 +1,45 @@
+# Version control and local tooling
+.git
+.github
+.husky
+.claude
+.codegraph
+.agents
+.vercel
+specs
+temp
+**/temp
+tests
+
+# Never bake secrets or certificates into images
+.env*
+**/.env*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+certs
+**/certs
+
+# Dependencies and build output (reinstalled/built inside the image)
+node_modules
+**/node_modules
+.next
+**/.next
+out
+**/out
+dist
+**/dist
+build
+**/build
+coverage
+**/coverage
+**/*.tsbuildinfo
+
+# Docs, logs and local state
+docs
+**/*.log
+**/logs
+**/uploads
+.DS_Store
+Thumbs.db

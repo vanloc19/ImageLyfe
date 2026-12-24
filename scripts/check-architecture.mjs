@@ -282,14 +282,14 @@ for (const [key, { pkg, workspace }] of manifests) {
   }
   // .save() audit: list files with .save() for manual ownership list; any unknown file is a hard error.
   const saveAllowed = new Map([
-    ['services/user/user.controller.js', 'User'],
-    ['services/user/user.service.js', 'User'],
-    ['services/auth/auth.controller.js', 'RefreshToken'],
-    ['services/social/ScanStory.js', 'ArchivedStorie'],
-    ['services/social/highlight.controller.js', 'Highlight'],
-    ['services/social/story.service.js', 'Story'],
-    ['services/social/post.controller.js', 'Post/Comment'],
-    ['services/chat/messenger.controller.js', 'Message'],
+    ['services/user/controllers/user.controller.js', 'User'],
+    ['services/user/services/user.service.js', 'User'],
+    ['services/auth/controllers/auth.controller.js', 'RefreshToken'],
+    ['services/social/services/ScanStory.js', 'ArchivedStorie'],
+    ['services/social/controllers/highlight.controller.js', 'Highlight'],
+    ['services/social/services/story.service.js', 'Story'],
+    ['services/social/controllers/post.controller.js', 'Post/Comment'],
+    ['services/chat/controllers/messenger.controller.js', 'Message'],
   ]);
   const saveTargets = [
     ...walk(path.join(ROOT, 'apps', 'gateway')),

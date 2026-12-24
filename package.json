@@ -11,10 +11,11 @@
   "scripts": {
     "dev": "npm run dev -w apps/web & npm run server -w apps/gateway & wait",
     "start": "npm run start -w apps/gateway",
-    "test": "node --test tests/*.test.js",
+    "test": "node --test \"tests/**/*.test.js\"",
     "check": "node scripts/check-architecture.mjs",
     "build": "npm run build -w apps/web",
-    "backfill:media": "node scripts/backfillCloudinaryMedia.js"
+    "backfill:media": "node scripts/backfillCloudinaryMedia.js",
+    "prepare": "husky || true"
   },
   "dependencies": {
     "apicache": "1.6.3",
@@ -27,5 +28,8 @@
     "helmet": "8.1.0",
     "jsonwebtoken": "9.0.2",
     "mongoose": "8.14.1"
+  },
+  "devDependencies": {
+    "husky": "^9.1.7"
   }
 }

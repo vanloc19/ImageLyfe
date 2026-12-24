@@ -30,3 +30,8 @@ Thumbs.db
 
 # Local agent tooling
 .agents/
+AGENTS.md
+CLAUDE.md
+.claude/
+.codegraph/
+specs/
