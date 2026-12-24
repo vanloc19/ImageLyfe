@@ -34,7 +34,7 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
       GOOGLE_APP_ID: ${GOOGLE_APP_ID:-}
       GOOGLE_APP_SECRET: ${GOOGLE_APP_SECRET:-}
-      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:5000/api/auth/google/callback}
+      GOOGLE_CALLBACK_URL: ${GOOGLE_CALLBACK_URL:-http://localhost:3000/api/auth/google/callback}
       TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
       TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
       LIVEKIT_URL: ${LIVEKIT_URL:-}
@@ -72,11 +72,11 @@ services:
       context: .
       dockerfile: docker/web.Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:5000}
+        NEXT_PUBLIC_UPLOAD_URL: ${NEXT_PUBLIC_UPLOAD_URL:-http://localhost:5000}
         NEXT_PUBLIC_SOCKET_URL: ${NEXT_PUBLIC_SOCKET_URL:-http://localhost:5000}
         NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
         NEXT_PUBLIC_SITE_NAME: ${NEXT_PUBLIC_SITE_NAME:-ImageLyfe}
-        BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL:-http://gateway:5000}
+        BACKEND_ORIGIN: ${BACKEND_ORIGIN:-http://gateway:5000}
     restart: unless-stopped
     depends_on:
       gateway:
@@ -84,7 +84,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3000"
-      BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL:-http://gateway:5000}
+      BACKEND_ORIGIN: ${BACKEND_ORIGIN:-http://gateway:5000}
     ports:
       - "3000:3000"
 

@@ -1,6 +1,6 @@
 # Render Free Blueprint for ImageLyfe Backend (paired with Vercel Frontend)
 # Connect this repo in Render Dashboard -> Blueprints -> New Blueprint Instance.
-# Configure FRONTEND_URL / ALLOWED_ORIGINS in Render Dashboard -> Environment.
+# Configure FRONTEND_URL / ALLOWED_ORIGINS / GOOGLE_CALLBACK_URL in Render Dashboard -> Environment.
 
 services:
   # Express + Socket.IO Backend (Render Free Web Service)
@@ -21,6 +21,8 @@ services:
         sync: false
       - key: ALLOWED_ORIGINS
         sync: false
+      - key: GOOGLE_CALLBACK_URL
+        value: https://imagelyfe.vercel.app/api/auth/google/callback
       - key: MONGODB_URI
         sync: false
       - key: JWT_SECRET

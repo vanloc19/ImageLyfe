@@ -28,8 +28,8 @@ flowchart TB
   MONGO[("MongoDB")]
   EXT["External services<br/>Google OAuth · ImageKit · Cloudflare R2 · Twilio ICE · LiveKit SFU"]
 
-  WEB -- "REST /api/* and /api/v1/:path* proxy" --> GW
-  WEB -- "Socket.IO · WebRTC signaling" --> GW
+  WEB -- "Same-origin /api/* rewrite (REST + auth)" --> GW
+  WEB -- "Direct Socket.IO + large multipart uploads" --> GW
   GW --> AUTH & USER & SOCIAL & CHAT & NOTIF & MEDIA
 
   AUTH --> USER
@@ -45,7 +45,7 @@ flowchart TB
 
 ## Runtime flow
 
-1. `apps/web` renders the App Router UI. Auth calls go through the same-origin `/api/v1/auth/*` rewrite so the HttpOnly refresh cookie stays first-party; data calls use `NEXT_PUBLIC_API_URL` directly with a RAM Bearer access token. Realtime traffic connects to `NEXT_PUBLIC_SOCKET_URL`.
+1. `apps/web` renders the App Router UI. REST and auth calls use relative `/api/*`; `next.config.ts` rewrites `/api/:path*` to `${BACKEND_ORIGIN}/api/:path*` (server-only env, Render fallback) so the gateway origin stays hidden and the HttpOnly refresh cookie stays first-party. Socket.IO (`NEXT_PUBLIC_SOCKET_URL`) and large multipart uploads (`NEXT_PUBLIC_UPLOAD_URL`, fallback socket origin) intentionally connect directly to the gateway because WebSockets and bodies over Vercel's rewrite limit are not proxied.
 2. `apps/gateway` loads `config/env.config.js`, connects MongoDB, applies common middleware (`cors`, `helmet`, `compression`, `mediaMaskMiddleware`), mounts every service router in `routes/index.routes.js`, registers Socket.IO handlers, schedules expired-story archival and listens on `PORT` (default `5000`).
 3. Each service exposes `createRouter()` (or `router`) and `registerSocket()` through its root `index.js`. Controllers handle HTTP, services hold domain logic, sockets hold realtime handlers.
 4. `packages/db` owns the Mongoose models; only the owning service may write a given model. `packages/common` provides shared middleware, helpers and caches.
