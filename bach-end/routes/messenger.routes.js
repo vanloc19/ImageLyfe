@@ -19,7 +19,7 @@ import {
   deleteDirectMessageForMe,
 } from '../controllers/messenger.controller.js';
 import { verifyToken } from '../middlewares/auth.middleware.js';
-import upload from '../helper/cloudinary.js';
+import upload from '../helper/upload.js';
 import groupRoutes from './group.routes.js';
 import noteRoutes from './note.routes.js';
 

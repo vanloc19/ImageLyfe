@@ -1,6 +1,6 @@
 import express from 'express';
 import { verifyToken, optionalVerifyToken } from '../middlewares/auth.middleware.js';
-import upload from '../helper/cloudinary.js';
+import upload from '../helper/upload.js';
 import {
   getUserHighlights,
   createHighlight,
