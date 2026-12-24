@@ -634,7 +634,7 @@ export default function PostModal({
               )}
 
               {isMobileViewport && currentPost.caption && (
-                <div className="mt-1 text-[14px] leading-[19px] text-[#f5f5f5]">
+                <div className="mt-1 text-ig-body leading-ig-body text-[#f5f5f5]">
                   <span
                     className="font-semibold mr-1.5 cursor-pointer hover:underline"
                     onClick={() => navigateToUser(currentPost.author?.username)}
@@ -653,7 +653,7 @@ export default function PostModal({
                 <button
                   type="button"
                   onClick={handleOpenMobileComments}
-                  className="mt-1 text-left text-[14px] leading-[18px] text-[#a8a8a8] hover:text-[#f5f5f5] cursor-pointer"
+                  className="mt-1 text-left text-ig-body leading-ig-body text-[#a8a8a8] hover:text-[#f5f5f5] cursor-pointer"
                 >
                   {(currentPost.totalComments || 0) > 0
                     ? `Xem tất cả ${format(currentPost.totalComments || 0)} bình luận`

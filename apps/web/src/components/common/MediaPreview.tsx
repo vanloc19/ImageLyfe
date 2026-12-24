@@ -123,7 +123,7 @@ export default function ImageVideoPreview({
           />
 
           <div
-            className="relative z-[1] w-full h-full overflow-hidden rounded-[10px] bg-black shadow-2xl"
+            className="relative z-[1] w-full h-full overflow-hidden rounded-ig-media bg-black shadow-2xl"
           >
             <VideoPlayer
               src={src}

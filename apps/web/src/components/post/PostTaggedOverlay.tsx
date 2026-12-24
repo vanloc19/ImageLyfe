@@ -44,7 +44,7 @@ export default function PostTaggedOverlay({
                 setOpen(false);
                 onSelectUser(u.username);
               }}
-              className="px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer hover:bg-[var(--ig-hover-overlay)] transition-colors"
+              className="px-2.5 py-1 rounded-md text-ig-meta font-semibold cursor-pointer hover:bg-[var(--ig-hover-overlay)] transition-colors"
               style={{
                 backgroundColor: "var(--ig-secondary-background)",
                 color: "var(--ig-primary-text)",

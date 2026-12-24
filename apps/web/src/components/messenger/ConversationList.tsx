@@ -448,10 +448,10 @@ export default function ConversationList({
       >
         <div className={`flex items-center ${styles.sidebarHeaderTitleGroup}`}>
           <h1
-            className={`font-bold text-[1.4rem] text-[var(--ig-primary-text)]${
-              preview ? " !text-lg" : ""
+            className={`font-bold text-ig-title text-[var(--ig-primary-text)]${
+              preview ? " !text-ig-title" : ""
             }`}
-            style={preview ? { fontSize: "1.1rem" } : {}}
+            style={preview ? { fontSize: "var(--ig-text-title-size)" } : {}}
           >
             <button
               type="button"
@@ -513,7 +513,7 @@ export default function ConversationList({
                 exitSearchMode();
               }
             }}
-            className="flex-1 bg-transparent text-[var(--ig-primary-text)] placeholder-[#a2aab4] [html[data-theme='light']_&]:placeholder-[#737373] text-base outline-none"
+            className="flex-1 bg-transparent text-[var(--ig-primary-text)] placeholder-[#a2aab4] [html[data-theme='light']_&]:placeholder-[#737373] text-ig-heading outline-none"
           />
           {searchQuery && (
             <button
@@ -606,7 +606,7 @@ export default function ConversationList({
               matchedGroups.length === 0
             ) {
               return (
-                <p className="text-[15px] text-[var(--ig-secondary-text)] text-center py-8">
+                <p className="text-ig-body text-[var(--ig-secondary-text)] text-center py-8">
                   Đang tìm kiếm...
                 </p>
               );
@@ -618,7 +618,7 @@ export default function ConversationList({
                   <p className="text-[var(--ig-primary-text)] font-medium">
                     Không tìm thấy kết quả nào
                   </p>
-                  <p className="text-[var(--ig-secondary-text)] text-[15px] mt-1">
+                  <p className="text-[var(--ig-secondary-text)] text-ig-body mt-1">
                     Thử tìm kiếm với tên hoặc tên người dùng khác.
                   </p>
                 </div>
@@ -705,7 +705,7 @@ export default function ConversationList({
                                 className="object-cover"
                               />
                             ) : (
-                              <span className="text-lg font-semibold text-[var(--ig-primary-text)]">
+                              <span className="text-ig-title font-semibold text-[var(--ig-primary-text)]">
                                 {displayName.charAt(0).toUpperCase()}
                               </span>
                             )}
@@ -719,7 +719,7 @@ export default function ConversationList({
                       );
                     })}
                     {isLoadingMoreSearch && (
-                      <p className="text-[13px] text-[var(--ig-secondary-text)] text-center py-3">
+                      <p className="text-ig-meta text-[var(--ig-secondary-text)] text-center py-3">
                         Đang tải thêm...
                       </p>
                     )}
@@ -739,7 +739,7 @@ export default function ConversationList({
           >
             <button
               type="button"
-              className="flex-1 py-2 px-4 mx-1 rounded-full text-[17px] font-medium text-[var(--ig-primary-text)] transition-colors"
+              className="flex-1 py-2 px-4 mx-1 rounded-full text-ig-heading font-medium text-[var(--ig-primary-text)] transition-colors"
             >
               Tin nhắn
             </button>
@@ -747,7 +747,7 @@ export default function ConversationList({
               type="button"
               onClick={onCreateGroup}
               aria-label="Tạo hội thoại nhóm"
-              className="py-2 px-3 rounded-full text-[17px] font-medium text-[var(--ig-secondary-text)] hover:text-[var(--ig-primary-text)] transition-colors inline-flex items-center gap-1.5"
+              className="py-2 px-3 rounded-full text-ig-heading font-medium text-[var(--ig-secondary-text)] hover:text-[var(--ig-primary-text)] transition-colors inline-flex items-center gap-1.5"
             >
               <CreateGroupIcon size={20} />
               <span>Tạo nhóm</span>
@@ -767,7 +767,7 @@ export default function ConversationList({
             }}
           >
             {(inbox.error || groupError) && (
-              <p role="alert" className="text-[#ed4956] text-xs p-2">
+              <p role="alert" className="text-[#ed4956] text-ig-meta p-2">
                 {inbox.error || groupError}{" "}
                 <button
                   type="button"
@@ -806,7 +806,7 @@ export default function ConversationList({
                       <span
                         className={`flex items-center justify-between gap-2 ${preview ? styles.miniMeta : ""}`}
                       >
-                        <span className="truncate text-[15px] text-[var(--ig-secondary-text)]">
+                        <span className="truncate text-ig-body text-[var(--ig-secondary-text)]">
                           {group.lastMessage
                             ? group.lastMessage.type === "system"
                               ? group.lastMessage.text
@@ -816,7 +816,7 @@ export default function ConversationList({
                         {group.lastMessage && (
                           <time
                             dateTime={group.lastMessage.createdAt}
-                            className="text-[13px] text-[var(--ig-secondary-text)] flex-shrink-0"
+                            className="text-ig-meta text-[var(--ig-secondary-text)] flex-shrink-0"
                           >
                             {preview && "· "}
                             {formatTime(group.lastMessage.createdAt)}
@@ -827,7 +827,7 @@ export default function ConversationList({
                     {group.unreadCount > 0 && (
                       <span
                         aria-label={`${group.unreadCount} tin chưa đọc`}
-                        className="bg-[#4a5df9] text-white rounded-full px-2 py-0.5 text-[13px] font-semibold ml-2"
+                        className="bg-[#4a5df9] text-white rounded-full px-2 py-0.5 text-ig-meta font-semibold ml-2"
                       >
                         {group.unreadCount}
                       </span>
@@ -887,7 +887,7 @@ export default function ConversationList({
                         className="rounded-full object-cover"
                       />
                     ) : (
-                      <div className="w-full h-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-semibold text-lg rounded-full">
+                      <div className="w-full h-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-semibold text-ig-title rounded-full">
                         {chat.user.username.charAt(0).toUpperCase()}
                       </div>
                     )}
@@ -899,7 +899,7 @@ export default function ConversationList({
 
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 mb-0.5">
-                      <p className="truncate text-[16px] text-[var(--ig-primary-text)]">
+                      <p className="truncate text-ig-heading text-[var(--ig-primary-text)]">
                         {chat.user.nickname?.trim() ||
                           chat.user.fullName?.trim() ||
                           userFromList?.fullName?.trim() ||
@@ -922,7 +922,7 @@ export default function ConversationList({
                         </svg>
                       )}
                       {isSelf && (
-                        <span className="text-[13px] font-normal text-[#708dff] shrink-0">
+                        <span className="text-ig-meta font-normal text-[#708dff] shrink-0">
                           (Bạn)
                         </span>
                       )}
@@ -932,7 +932,7 @@ export default function ConversationList({
                       className={`flex items-center justify-between ${preview ? styles.miniMeta : ""}`}
                     >
                       <span
-                        className={`text-[15px] truncate flex-1 mr-2 ${
+                        className={`text-ig-body truncate flex-1 mr-2 ${
                           hasUnreadMessage
                             ? "text-[var(--ig-primary-text)] font-medium"
                             : "text-[var(--ig-secondary-text)]"
@@ -941,7 +941,7 @@ export default function ConversationList({
                         {formatMessage(chat)}
                       </span>
                       <div className="flex items-center gap-2 flex-shrink-0">
-                        <span className="text-[13px] text-[var(--ig-secondary-text)]">
+                        <span className="text-ig-meta text-[var(--ig-secondary-text)]">
                           {preview && chat.lastMessage && "· "}
                           {chat.lastMessage
                             ? formatTime(chat.lastMessage.createdAt)
@@ -999,7 +999,7 @@ export default function ConversationList({
                             className="rounded-full object-cover"
                           />
                         ) : (
-                          <div className="w-full h-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-semibold text-lg rounded-full">
+                          <div className="w-full h-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-semibold text-ig-title rounded-full">
                             {user.username.charAt(0).toUpperCase()}
                           </div>
                         )}
@@ -1011,7 +1011,7 @@ export default function ConversationList({
 
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1 mb-0.5">
-                          <p className="text-[16px] text-[var(--ig-primary-text)] truncate font-medium">
+                          <p className="text-ig-heading text-[var(--ig-primary-text)] truncate font-medium">
                             {user.fullName?.trim() || user.username}
                           </p>
                           {user.checkMark && (
@@ -1025,13 +1025,13 @@ export default function ConversationList({
                             />
                           )}
                           {isSelf && (
-                            <span className="text-[13px] font-normal text-[#708dff] shrink-0">
+                            <span className="text-ig-meta font-normal text-[#708dff] shrink-0">
                               (Bạn)
                             </span>
                           )}
                         </div>
                         <div className="flex items-center justify-between">
-                          <span className="text-[15px] text-[var(--ig-secondary-text)]">
+                          <span className="text-ig-body text-[var(--ig-secondary-text)]">
                             {isSelf
                               ? "Nhắn tin cho chính bạn"
                               : "Nhấn để bắt đầu trò chuyện"}
@@ -1047,7 +1047,7 @@ export default function ConversationList({
             {inbox.hasMore && (
               <button
                 type="button"
-                className="w-full py-3 text-[15px] text-[var(--ig-secondary-text)]"
+                className="w-full py-3 text-ig-body text-[var(--ig-secondary-text)]"
                 disabled={inbox.loadingMore}
                 onClick={() => {
                   void loadMoreInbox();

@@ -43,7 +43,7 @@ export function NotificationListSkeleton({ count = 6 }: { count?: number }) {
           <div className="flex-1 min-w-0">
             <SkeletonBox className="h-[18px] w-4/5 max-w-[240px] rounded" />
           </div>
-          <SkeletonBox className="w-11 h-11 rounded-[8px] flex-shrink-0" />
+          <SkeletonBox className="w-11 h-11 rounded-ig-button flex-shrink-0" />
         </div>
       ))}
     </div>

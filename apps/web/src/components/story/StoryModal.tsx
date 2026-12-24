@@ -1233,7 +1233,7 @@ const StoryModal: React.FC<
       <div className="fixed inset-0 z-[1150] flex items-center justify-center bg-[#0c1014]/90 text-white">
         <div className="flex flex-col items-center gap-3">
           <div className="w-7 h-7 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-          <span className="text-sm text-white/80">Đang chuyển tin</span>
+          <span className="text-ig-body text-white/80">Đang chuyển tin</span>
         </div>
       </div>
     );
@@ -1244,7 +1244,7 @@ const StoryModal: React.FC<
       <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-[#0c1014]/90">
         <div className="bg-[#212328] rounded-xl shadow-lg p-8 min-w-[320px] min-h-[200px] flex flex-col items-center">
           <div className="flex items-center justify-between w-full mb-4">
-            <span className="text-[#f5f5f5] text-lg font-semibold">
+            <span className="text-[#f5f5f5] text-ig-title font-semibold">
               Không có story nào để hiển thị
             </span>
             <button

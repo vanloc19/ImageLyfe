@@ -44,7 +44,7 @@ export default function SelectStep({
       </svg>
       <h3
         className={
-          styles.selectTitle + " text-lg font-semibold text-center mb-2"
+          styles.selectTitle + " text-ig-title font-semibold text-center mb-2"
         }
       >
         Kéo ảnh và video vào đây

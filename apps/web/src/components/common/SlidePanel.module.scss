@@ -70,7 +70,7 @@
   border: none;
   border-radius: 50%;
   color: var(--ig-primary-text);
-  font-size: 18px;
+  font-size: var(--ig-text-heading-size);
   font-weight: bold;
   cursor: pointer;
   display: none;
@@ -111,7 +111,7 @@
 
   &::-webkit-scrollbar-thumb {
     background: var(--ig-scroll-thumb);
-    border-radius: 3px;
+    border-radius: var(--ig-radius-media);
 
     &:hover {
       background: var(--ig-stroke);

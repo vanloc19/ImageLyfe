@@ -164,7 +164,7 @@
   border-radius: 50%;
   background: var(--ig-secondary-background);
   color: var(--ig-primary-text);
-  font-size: 13px;
+  font-size: var(--ig-text-meta-size);
   font-weight: 600;
   display: grid;
   place-items: center;
@@ -173,18 +173,18 @@
 .captionUsername {
   color: var(--ig-primary-text);
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
 }
 
 .captionTextarea {
   flex: 1;
   resize: none;
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
   color: var(--ig-input-text-primary);
   border: none;
   outline: none;
   font-family: inherit;
-  line-height: 1.4;
+  line-height: var(--ig-text-body-line);
   min-height: 150px;
   max-height: 250px;
   padding-bottom: 8px;
@@ -223,7 +223,7 @@
 }
 
 .captionCounter {
-  font-size: 12px;
+  font-size: var(--ig-text-meta-size);
   color: var(--ig-secondary-text);
 }
 
@@ -238,13 +238,13 @@
   justify-content: space-between;
   padding: 12px 0;
   color: var(--ig-primary-text);
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
   cursor: pointer;
   transition: color 0.2s;
   border-bottom: none;
 
   @media (max-width: 768px) {
-    padding: 10px 0;
+    padding: 8px 0;
   }
 }
 
@@ -267,7 +267,7 @@
 .shareSectionTitle {
   color: var(--ig-primary-text);
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
   margin-bottom: 12px;
   display: block;
 }
@@ -277,11 +277,11 @@
   align-items: center;
   justify-content: space-between;
   padding: 12px 0;
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
   color: var(--ig-primary-text);
 
   @media (max-width: 768px) {
-    padding: 10px 0;
+    padding: 8px 0;
   }
 }
 
@@ -313,7 +313,7 @@
 
 .shareSubtext {
   color: var(--ig-secondary-text);
-  font-size: 12px;
+  font-size: var(--ig-text-meta-size);
   margin-left: 4px;
 }
 
@@ -321,7 +321,7 @@
   width: 40px;
   height: 22px;
   background-color: var(--ig-elevated-separator);
-  border-radius: 11px;
+  border-radius: var(--ig-radius-card);
   position: relative;
   cursor: pointer;
   transition: background-color 0.2s ease-in-out;
@@ -381,7 +381,7 @@
   z-index: 6;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .slideDot {
@@ -438,7 +438,7 @@
   right: 0;
   bottom: 0;
   z-index: 6;
-  padding: 14px 12px 10px;
+  padding: 12px 12px 8px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -446,7 +446,7 @@
 }
 
 .captionTrimTime {
-  font-size: 11.5px;
+  font-size: var(--ig-text-micro-size);
   font-weight: 600;
   color: rgba(255, 255, 255, 0.92);
   font-variant-numeric: tabular-nums;
@@ -456,14 +456,14 @@
 .captionTrimTrack {
   flex: 1;
   height: 3px;
-  border-radius: 999px;
+  border-radius: var(--ig-radius-pill);
   background: rgba(255, 255, 255, 0.3);
   overflow: hidden;
 }
 
 .captionTrimFill {
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--ig-radius-pill);
   background: #ffffff;
   transition: width 80ms linear;
 }
@@ -482,8 +482,8 @@
   grid-template-columns: repeat(8, 1fr);
   gap: 4px;
   padding: 8px;
-  margin-bottom: 10px;
-  border-radius: 10px;
+  margin-bottom: 8px;
+  border-radius: var(--ig-radius-button);
   background: var(--ig-hover-subtle);
   border: 1px solid var(--ig-elevated-separator);
 }
@@ -491,9 +491,9 @@
 .emojiBtn {
   background: transparent;
   border: 0;
-  font-size: 17px;
+  font-size: var(--ig-text-heading-size);
   padding: 4px;
-  border-radius: 6px;
+  border-radius: var(--ig-radius-button);
   cursor: pointer;
 
   &:hover {
@@ -502,17 +502,17 @@
 }
 
 .inlineOptionBox {
-  padding: 0 0 10px;
+  padding: 0 0 8px;
 }
 
 .inlineOptionInput {
   width: 100%;
-  padding: 8px 10px;
-  border-radius: 8px;
+  padding: 8px 8px;
+  border-radius: var(--ig-radius-button);
   border: 1px solid var(--ig-elevated-separator);
   background: var(--ig-hover-subtle);
   color: var(--ig-primary-text);
-  font-size: 13px;
+  font-size: var(--ig-text-meta-size);
   outline: none;
 
   &:focus {
@@ -531,7 +531,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  font-size: 13px;
+  gap: 8px;
+  font-size: var(--ig-text-meta-size);
   color: var(--ig-secondary-text);
 }

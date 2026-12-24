@@ -567,7 +567,7 @@ function SiderBarComponent() {
         type="search"
       >
         <div className="flex flex-col h-full p-4 text-[var(--ig-primary-text)]">
-          <h2 className="text-xl font-bold mb-4">Tìm kiếm</h2>
+          <h2 className="text-ig-title font-bold mb-4">Tìm kiếm</h2>
           <div className="relative flex items-center bg-[var(--ig-secondary-background)] border border-transparent rounded-full px-3.5 h-10 mb-4 focus-within:border-[var(--ig-input-border-secondary)]">
             <Search className="w-4 h-4 text-[var(--ig-secondary-text)] mr-2 flex-shrink-0" />
             <input
@@ -575,7 +575,7 @@ function SiderBarComponent() {
               placeholder="Tìm tên người dùng hoặc chính bạn..."
               value={searchKeyword}
               onChange={(e) => setSearchKeyword(e.target.value)}
-              className="flex-1 bg-transparent text-[var(--ig-input-text-primary)] text-sm placeholder-[var(--ig-input-text-secondary)] outline-none"
+              className="flex-1 bg-transparent text-[var(--ig-input-text-primary)] text-ig-body placeholder-[var(--ig-input-text-secondary)] outline-none"
             />
             {searchKeyword && (
               <button
@@ -599,7 +599,7 @@ function SiderBarComponent() {
             }}
           >
             {searchLoading && searchUsers.length === 0 ? (
-              <p className="text-sm text-[var(--ig-secondary-text)] text-center py-8">
+              <p className="text-ig-body text-[var(--ig-secondary-text)] text-center py-8">
                 Đang tải danh sách...
               </p>
             ) : searchUsers.length > 0 ? (
@@ -627,13 +627,13 @@ function SiderBarComponent() {
                               className="w-full h-full object-cover"
                             />
                           ) : (
-                            <div className="w-full h-full flex items-center justify-center text-sm font-semibold text-[var(--ig-primary-text)]">
+                            <div className="w-full h-full flex items-center justify-center text-ig-body font-semibold text-[var(--ig-primary-text)]">
                               {u.username.charAt(0).toUpperCase()}
                             </div>
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold text-[var(--ig-primary-text)] truncate flex items-center gap-1">
+                          <p className="text-ig-body font-semibold text-[var(--ig-primary-text)] truncate flex items-center gap-1">
                             <span className="truncate">{u.username}</span>
                             {u.checkMark && (
                               <svg
@@ -653,12 +653,12 @@ function SiderBarComponent() {
                               </svg>
                             )}
                             {isSelf && (
-                              <span className="ml-1 text-xs font-normal text-[var(--ig-borderless-button-text)] flex-shrink-0">
+                              <span className="ml-1 text-ig-meta font-normal text-[var(--ig-borderless-button-text)] flex-shrink-0">
                                 (Bạn)
                               </span>
                             )}
                           </p>
-                          <p className="text-xs text-[var(--ig-secondary-text)] truncate">
+                          <p className="text-ig-meta text-[var(--ig-secondary-text)] truncate">
                             {u.fullName || u.username}
                           </p>
                         </div>
@@ -670,7 +670,7 @@ function SiderBarComponent() {
                           setIsSearchOpen(false);
                           router.push(`/messages?id=${u._id}`);
                         }}
-                        className="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-[var(--ig-secondary-button-background)] hover:bg-[var(--ig-secondary-button-hover)] text-[var(--ig-secondary-button-text)] flex-shrink-0"
+                        className="text-ig-meta font-medium px-2.5 py-1.5 rounded-lg bg-[var(--ig-secondary-button-background)] hover:bg-[var(--ig-secondary-button-hover)] text-[var(--ig-secondary-button-text)] flex-shrink-0"
                       >
                         Nhắn tin
                       </button>
@@ -678,13 +678,13 @@ function SiderBarComponent() {
                   );
                 })}
                 {searchLoadingMore && (
-                  <p className="text-xs text-[var(--ig-secondary-text)] text-center py-3">
+                  <p className="text-ig-meta text-[var(--ig-secondary-text)] text-center py-3">
                     Đang tải thêm...
                   </p>
                 )}
               </>
             ) : (
-              <p className="text-sm text-[var(--ig-secondary-text)] text-center py-8">
+              <p className="text-ig-body text-[var(--ig-secondary-text)] text-center py-8">
                 Không tìm thấy người dùng phù hợp
               </p>
             )}

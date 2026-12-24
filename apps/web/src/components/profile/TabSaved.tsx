@@ -88,7 +88,7 @@ export default function TabSaved() {
           <div className="text-[var(--ig-secondary-text)] mb-4">
             <Bookmark size={46} />
           </div>
-          <h2 className="text-xl font-semibold text-[var(--ig-primary-text)]">
+          <h2 className="text-ig-title font-semibold text-[var(--ig-primary-text)]">
             Chưa có bài viết đã lưu
           </h2>
           <p className="text-[var(--ig-secondary-text)] mt-1 max-w-sm">

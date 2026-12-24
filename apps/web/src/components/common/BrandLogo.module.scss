@@ -45,7 +45,7 @@
   --imagelyfe-wordmark-color: #262626;
   --imagelyfe-petal-opacity: 0.82;
   --imagelyfe-icon-box-bg: #ffffff;
-  --imagelyfe-icon-box-border: #dbdbdb;
+  --imagelyfe-icon-box-border: var(--ig-separator);
 }
 
 .forceDark {

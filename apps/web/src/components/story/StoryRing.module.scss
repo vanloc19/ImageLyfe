@@ -5,8 +5,8 @@
   justify-content: center;
   width: 100%;
   height: 100%;
-  aspect-ratio: 1 / 1;
-  border-radius: 9999px;
+  aspect-ratio: var(--ig-media-aspect-square);
+  border-radius: var(--ig-radius-pill);
   cursor: pointer;
   transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
 
@@ -25,15 +25,15 @@
   background: #3b3e45;
 
   :global(html[data-theme="light"]) & {
-    background: #dbdbdb;
+    background: var(--ig-separator);
   }
 }
 
 .ringGap {
   width: 100%;
   height: 100%;
-  aspect-ratio: 1 / 1;
-  border-radius: 9999px;
+  aspect-ratio: var(--ig-media-aspect-square);
+  border-radius: var(--ig-radius-pill);
   background-color: var(--ig-primary-background, #0c1014);
   display: flex;
   align-items: center;

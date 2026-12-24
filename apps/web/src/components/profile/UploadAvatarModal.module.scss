@@ -18,7 +18,7 @@
   width: 100%;
   max-width: 400px;
   background-color: var(--ig-elevated-background);
-  border-radius: 14px;
+  border-radius: var(--ig-radius-card);
   overflow: hidden;
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
   color: var(--ig-primary-text);
@@ -40,9 +40,9 @@
 
 .title {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--ig-text-title-size);
   font-weight: 400;
-  line-height: 25px;
+  line-height: var(--ig-text-title-line);
   color: var(--ig-primary-text);
 }
 
@@ -50,7 +50,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--ig-text-meta-size);
   color: var(--ig-secondary-text);
   margin-top: 2px;
 }
@@ -66,8 +66,8 @@
 
 .errorText {
   margin: 4px 0 0;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--ig-text-meta-size);
+  line-height: var(--ig-text-meta-line);
   color: #ed4956;
   max-width: 320px;
 }
@@ -84,8 +84,8 @@
   border: 0;
   border-top: 1px solid var(--ig-elevated-separator);
   background: transparent;
-  font-size: 14px;
-  line-height: 18px;
+  font-size: var(--ig-text-body-size);
+  line-height: var(--ig-text-body-line);
   cursor: pointer;
   display: flex;
   align-items: center;

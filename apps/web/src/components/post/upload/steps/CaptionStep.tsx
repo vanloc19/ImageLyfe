@@ -456,7 +456,7 @@ export default function CaptionStep({
                   {taggedUsers.map((t) => (
                     <span
                       key={t._id}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-ig-meta font-medium"
                       style={{
                         backgroundColor: "var(--ig-secondary-background)",
                         color: "var(--ig-primary-text)",
@@ -497,14 +497,14 @@ export default function CaptionStep({
                   >
                     {loadingTags ? (
                       <div
-                        className="px-3 py-2 text-xs"
+                        className="px-3 py-2 text-ig-meta"
                         style={{ color: "var(--ig-secondary-text)" }}
                       >
                         Đang tìm...
                       </div>
                     ) : tagCandidates.length === 0 ? (
                       <div
-                        className="px-3 py-2 text-xs"
+                        className="px-3 py-2 text-ig-meta"
                         style={{ color: "var(--ig-secondary-text)" }}
                       >
                         Không tìm thấy người dùng phù hợp
@@ -519,7 +519,7 @@ export default function CaptionStep({
                             key={cand._id}
                             type="button"
                             onClick={() => toggleTagUser(cand)}
-                            className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-xs cursor-pointer hover:bg-[var(--ig-hover-overlay)] transition-colors"
+                            className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-ig-meta cursor-pointer hover:bg-[var(--ig-hover-overlay)] transition-colors"
                             style={{ color: "var(--ig-primary-text)" }}
                           >
                             <div className="flex items-center gap-2 min-w-0">
@@ -549,7 +549,7 @@ export default function CaptionStep({
                                 </p>
                                 {cand.fullName && (
                                   <p
-                                    className="truncate text-[11px]"
+                                    className="truncate text-ig-micro"
                                     style={{
                                       color: "var(--ig-secondary-text)",
                                     }}
@@ -560,7 +560,7 @@ export default function CaptionStep({
                               </div>
                             </div>
                             <span
-                              className="text-[11px] font-semibold shrink-0"
+                              className="text-ig-micro font-semibold shrink-0"
                               style={{
                                 color: selected
                                   ? "var(--ig-success)"
@@ -610,7 +610,7 @@ export default function CaptionStep({
                 <span className="font-medium">
                   {user?.fullName || displayUsername}
                 </span>
-                <span className="text-sm text-gray-500">
+                <span className="text-ig-body text-gray-500">
                   Facebook • Tùy chỉnh
                 </span>
               </div>

@@ -101,7 +101,7 @@ export default function ActivityModal({ open, onClose }: ActivityModalProps) {
           style={{ borderBottom: "1px solid var(--ig-separator)" }}
         >
           <span className="w-8" />
-          <h2 className="text-[15px] font-semibold">Hoạt động của bạn</h2>
+          <h2 className="text-ig-body font-semibold">Hoạt động của bạn</h2>
           <button
             type="button"
             onClick={onClose}
@@ -116,7 +116,7 @@ export default function ActivityModal({ open, onClose }: ActivityModalProps) {
         {/* Summary strip + quick jump to Saved */}
         {data && (
           <div
-            className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs shrink-0"
+            className="flex items-center justify-between gap-3 px-4 py-2.5 text-ig-meta shrink-0"
             style={{
               borderBottom: "1px solid var(--ig-separator)",
               color: "var(--ig-secondary-text)",
@@ -167,7 +167,7 @@ export default function ActivityModal({ open, onClose }: ActivityModalProps) {
           <button
             type="button"
             onClick={() => setTab("likes")}
-            className="py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="py-2.5 text-ig-body font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
             style={{
               color:
                 tab === "likes"
@@ -185,7 +185,7 @@ export default function ActivityModal({ open, onClose }: ActivityModalProps) {
           <button
             type="button"
             onClick={() => setTab("comments")}
-            className="py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="py-2.5 text-ig-body font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
             style={{
               color:
                 tab === "comments"
@@ -203,7 +203,7 @@ export default function ActivityModal({ open, onClose }: ActivityModalProps) {
           <button
             type="button"
             onClick={() => setTab("devices")}
-            className="py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            className="py-2.5 text-ig-body font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
             style={{
               color:
                 tab === "devices"
@@ -230,7 +230,7 @@ export default function ActivityModal({ open, onClose }: ActivityModalProps) {
             </div>
           ) : error ? (
             <div
-              className="py-12 text-center text-sm"
+              className="py-12 text-center text-ig-body"
               style={{ color: "var(--ig-error-or-destructive)" }}
             >
               {error}
@@ -256,7 +256,7 @@ export default function ActivityModal({ open, onClose }: ActivityModalProps) {
                       />
                     ) : (
                       <div
-                        className="w-full h-full flex items-center justify-center text-xs px-2 text-center"
+                        className="w-full h-full flex items-center justify-center text-ig-meta px-2 text-center"
                         style={{ color: "var(--ig-secondary-text)" }}
                       >
                         {item.caption || "Bài viết"}
@@ -272,7 +272,7 @@ export default function ActivityModal({ open, onClose }: ActivityModalProps) {
               </div>
             ) : (
               <div
-                className="py-14 text-center text-sm"
+                className="py-14 text-center text-ig-body"
                 style={{ color: "var(--ig-secondary-text)" }}
               >
                 Bạn chưa thích bài viết nào gần đây.
@@ -289,9 +289,9 @@ export default function ActivityModal({ open, onClose }: ActivityModalProps) {
                     className="w-full text-left p-2.5 rounded-lg flex items-center justify-between gap-3 cursor-pointer hover:bg-[var(--ig-hover-overlay)] transition-colors"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm line-clamp-2">{c.text}</p>
+                      <p className="text-ig-body line-clamp-2">{c.text}</p>
                       <p
-                        className="text-xs mt-0.5 truncate"
+                        className="text-ig-meta mt-0.5 truncate"
                         style={{ color: "var(--ig-secondary-text)" }}
                       >
                         {c.postAuthorUsername
@@ -314,7 +314,7 @@ export default function ActivityModal({ open, onClose }: ActivityModalProps) {
               </div>
             ) : (
               <div
-                className="py-14 text-center text-sm"
+                className="py-14 text-center text-ig-body"
                 style={{ color: "var(--ig-secondary-text)" }}
               >
                 Bạn chưa bình luận vào bài viết nào.
@@ -324,7 +324,7 @@ export default function ActivityModal({ open, onClose }: ActivityModalProps) {
             <div className="space-y-2.5">
               {data?.currentLocationLabel && (
                 <div
-                  className="px-3 py-2.5 rounded-lg flex items-center gap-2.5 text-xs"
+                  className="px-3 py-2.5 rounded-lg flex items-center gap-2.5 text-ig-meta"
                   style={{
                     backgroundColor: "var(--ig-secondary-background)",
                     border: "1px solid var(--ig-separator)",
@@ -373,12 +373,12 @@ export default function ActivityModal({ open, onClose }: ActivityModalProps) {
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
-                            <p className="text-sm font-medium truncate">
+                            <p className="text-ig-body font-medium truncate">
                               {dev.deviceLabel || dev.deviceModel || "Thiết bị"}
                             </p>
                             {idx === 0 && (
                               <span
-                                className="text-[11px] font-semibold px-1.5 py-0.5 rounded"
+                                className="text-ig-micro font-semibold px-1.5 py-0.5 rounded"
                                 style={{
                                   backgroundColor: "var(--ig-hover-overlay)",
                                   color: "var(--ig-success)",
@@ -389,7 +389,7 @@ export default function ActivityModal({ open, onClose }: ActivityModalProps) {
                             )}
                           </div>
                           <p
-                            className="text-xs truncate mt-0.5"
+                            className="text-ig-meta truncate mt-0.5"
                             style={{ color: "var(--ig-secondary-text)" }}
                           >
                             {[
@@ -408,7 +408,7 @@ export default function ActivityModal({ open, onClose }: ActivityModalProps) {
                 </div>
               ) : (
                 <div
-                  className="py-12 text-center text-sm"
+                  className="py-12 text-center text-ig-body"
                   style={{ color: "var(--ig-secondary-text)" }}
                 >
                   Chưa ghi nhận thiết bị đăng nhập nào.

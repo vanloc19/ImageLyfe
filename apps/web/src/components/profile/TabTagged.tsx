@@ -95,7 +95,7 @@ export default function TabTagged({ user }: { user?: User }) {
           <div className="text-[var(--ig-secondary-text)] mb-4">
             <ContactRound size={46} />
           </div>
-          <h2 className="text-xl font-semibold text-[var(--ig-primary-text)]">
+          <h2 className="text-ig-title font-semibold text-[var(--ig-primary-text)]">
             Ảnh có mặt bạn
           </h2>
           <p className="text-[var(--ig-secondary-text)] mt-1 max-w-sm">

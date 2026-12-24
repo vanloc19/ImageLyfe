@@ -37,7 +37,7 @@ export default function RenderStories({ stories }: RenderStoriesProps) {
               </div>
             </div>
           </div>
-          <span className="text-xs text-[var(--ig-secondary-text)] hover:text-[var(--ig-primary-text)] transition-colors duration-300 font-semibold mt-1 truncate max-w-[64px] text-center">
+          <span className="text-ig-meta text-[var(--ig-secondary-text)] hover:text-[var(--ig-primary-text)] transition-colors duration-300 font-semibold mt-1 truncate max-w-[64px] text-center">
             {story.username}
           </span>
         </div>

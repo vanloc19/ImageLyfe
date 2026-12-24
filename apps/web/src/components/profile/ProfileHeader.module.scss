@@ -36,7 +36,7 @@
 .usernameContainer {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -51,7 +51,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: var(--ig-radius-button);
 
   &:focus-visible {
     outline: 2px solid var(--ig-primary-button, #0095f6);
@@ -66,8 +66,8 @@
 }
 
 .username {
-  font-size: 21px;
-  line-height: 26px;
+  font-size: var(--ig-text-title-size);
+  line-height: var(--ig-text-title-line);
   font-weight: 700;
   margin: 0;
   color: var(--ig-primary-text);
@@ -86,7 +86,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 14px;
+  gap: 12px;
   min-width: 56px;
 }
 

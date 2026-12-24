@@ -31,7 +31,7 @@ export default function MobileHeader({
 
       {/* Right: Menu button + Tab label */}
       <div className="flex items-center space-x-3 flex-1 justify-center">
-        <h1 className="text-lg font-semibold text-[var(--ig-primary-text)]">
+        <h1 className="text-ig-title font-semibold text-[var(--ig-primary-text)]">
           {tabs.find((tab) => tab.id === activeTab)?.label}
         </h1>
         {/* <button onClick={() => setMobileMenuOpen(true)} className="text-[var(--ig-primary-text)]">

@@ -101,7 +101,7 @@ export default function ReportProblemModal({
           style={{ borderBottom: "1px solid var(--ig-separator)" }}
         >
           <span className="w-8" />
-          <h2 className="text-[15px] font-semibold">Báo cáo sự cố</h2>
+          <h2 className="text-ig-body font-semibold">Báo cáo sự cố</h2>
           <button
             type="button"
             onClick={onClose}
@@ -116,11 +116,11 @@ export default function ReportProblemModal({
         {submittedMsg ? (
           <div className="p-6 flex flex-col items-center text-center gap-3">
             <CheckCircle2 size={40} color="var(--ig-success)" />
-            <p className="text-sm font-medium">{submittedMsg}</p>
+            <p className="text-ig-body font-medium">{submittedMsg}</p>
             <button
               type="button"
               onClick={onClose}
-              className="mt-1 px-6 py-2 rounded-lg text-sm font-semibold cursor-pointer"
+              className="mt-1 px-6 py-2 rounded-lg text-ig-body font-semibold cursor-pointer"
               style={{
                 backgroundColor: "var(--ig-primary-button)",
                 color: "var(--ig-text-on-color)",
@@ -133,7 +133,7 @@ export default function ReportProblemModal({
           <form onSubmit={handleSubmit} className="p-4 space-y-3.5">
             <div>
               <span
-                className="block text-xs font-medium mb-2"
+                className="block text-ig-meta font-medium mb-2"
                 style={{ color: "var(--ig-secondary-text)" }}
               >
                 Loại sự cố
@@ -146,7 +146,7 @@ export default function ReportProblemModal({
                       key={item.value}
                       type="button"
                       onClick={() => setCategory(item.value)}
-                      className="px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors"
+                      className="px-3 py-1.5 rounded-full text-ig-meta font-medium cursor-pointer transition-colors"
                       style={{
                         backgroundColor: selected
                           ? "var(--ig-primary-button)"
@@ -170,7 +170,7 @@ export default function ReportProblemModal({
                 placeholder="Hãy mô tả chi tiết sự cố bạn gặp phải hoặc tính năng cần cải thiện..."
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-lg text-sm outline-none resize-none"
+                className="w-full px-3.5 py-2.5 rounded-lg text-ig-body outline-none resize-none"
                 style={{
                   backgroundColor: "var(--ig-secondary-background)",
                   color: "var(--ig-input-text-primary)",
@@ -183,7 +183,7 @@ export default function ReportProblemModal({
             {error && (
               <p
                 role="alert"
-                className="text-xs"
+                className="text-ig-meta"
                 style={{ color: "var(--ig-error-or-destructive)" }}
               >
                 {error}
@@ -193,7 +193,7 @@ export default function ReportProblemModal({
             <button
               type="submit"
               disabled={submitting || description.trim().length < 3}
-              className="w-full py-2.5 rounded-lg text-sm font-semibold cursor-pointer transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full py-2.5 rounded-lg text-ig-body font-semibold cursor-pointer transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
               style={{
                 backgroundColor: "var(--ig-primary-button)",
                 color: "var(--ig-text-on-color)",

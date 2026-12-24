@@ -157,7 +157,7 @@
   width: 92%;
   height: 92%;
   object-fit: cover;
-  border-radius: 36px;
+  border-radius: var(--ig-radius-card);
   filter: blur(56px) saturate(1.75) brightness(0.95);
   opacity: 0.44;
   transform: scale(1.06);
@@ -216,7 +216,7 @@
   position: absolute;
   width: var(--card-w);
   height: var(--card-h);
-  border-radius: 10px;
+  border-radius: var(--ig-radius-button);
   overflow: hidden;
   background: #0b0e12;
   will-change: transform, opacity;
@@ -249,7 +249,7 @@
   z-index: 8;
   transform: translate3d(calc(-1 * var(--x-1)), 0, 0) scale(var(--side-scale));
   opacity: 1;
-  border-radius: 24px;
+  border-radius: var(--ig-radius-card);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.52);
   cursor: pointer;
 
@@ -272,7 +272,7 @@
   z-index: 8;
   transform: translate3d(var(--x-1), 0, 0) scale(var(--side-scale));
   opacity: 1;
-  border-radius: 24px;
+  border-radius: var(--ig-radius-card);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.52);
   cursor: pointer;
 
@@ -295,7 +295,7 @@
   z-index: 5;
   transform: translate3d(calc(-1 * var(--x-2)), 0, 0) scale(var(--side-scale));
   opacity: 1;
-  border-radius: 24px;
+  border-radius: var(--ig-radius-card);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
   cursor: pointer;
 
@@ -313,7 +313,7 @@
   z-index: 5;
   transform: translate3d(var(--x-2), 0, 0) scale(var(--side-scale));
   opacity: 1;
-  border-radius: 24px;
+  border-radius: var(--ig-radius-card);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
   cursor: pointer;
 
@@ -332,7 +332,7 @@
   transform: translate3d(calc(-1 * var(--x-3)), 0, 0) scale(0.32);
   opacity: 0;
   pointer-events: none;
-  border-radius: 26px;
+  border-radius: var(--ig-radius-card);
 }
 
 .albumCardOffRight {
@@ -340,7 +340,7 @@
   transform: translate3d(var(--x-3), 0, 0) scale(0.32);
   opacity: 0;
   pointer-events: none;
-  border-radius: 26px;
+  border-radius: var(--ig-radius-card);
 }
 
 /* Side preview layer smoothly fades in when shrunk and fades out when expanded */
@@ -421,9 +421,9 @@
 
 .sideTitle {
   color: #ffffff;
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
   font-weight: 700;
-  line-height: 18px;
+  line-height: var(--ig-text-body-line);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -433,9 +433,9 @@
 
 .sideAge {
   color: rgba(255, 255, 255, 0.88);
-  font-size: 13px;
+  font-size: var(--ig-text-meta-size);
   font-weight: 400;
-  line-height: 16px;
+  line-height: var(--ig-text-meta-line);
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
 }
 
@@ -480,7 +480,7 @@
 .progressSegment {
   flex: 1;
   height: 2px;
-  border-radius: 999px;
+  border-radius: var(--ig-radius-pill);
   background: rgba(255, 255, 255, 0.34);
   overflow: hidden;
 }
@@ -488,7 +488,7 @@
 .progressFill {
   height: 100%;
   background: #ffffff;
-  border-radius: 999px;
+  border-radius: var(--ig-radius-pill);
 }
 
 .cardHeader {
@@ -507,7 +507,7 @@
 .cardIdentity {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -532,14 +532,14 @@
 .cardTitleRow {
   display: flex;
   align-items: baseline;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
 }
 
 .cardTitle {
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
   font-weight: 600;
-  line-height: 18px;
+  line-height: var(--ig-text-body-line);
   color: #ffffff;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -548,9 +548,9 @@
 }
 
 .cardAge {
-  font-size: 13px;
+  font-size: var(--ig-text-meta-size);
   font-weight: 400;
-  line-height: 17px;
+  line-height: var(--ig-text-meta-line);
   color: rgba(255, 255, 255, 0.72);
   white-space: nowrap;
   flex-shrink: 0;
@@ -558,8 +558,8 @@
 }
 
 .cardSubline {
-  font-size: 11.5px;
-  line-height: 15px;
+  font-size: var(--ig-text-micro-size);
+  line-height: var(--ig-text-micro-line);
   color: rgba(255, 255, 255, 0.88);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -612,7 +612,7 @@
   min-width: 184px;
   background: #262930;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
+  border-radius: var(--ig-radius-card);
   overflow: hidden;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
   z-index: 40;
@@ -620,16 +620,16 @@
 
 .moreMenuItem {
   width: 100%;
-  padding: 11px 14px;
+  padding: 12px 12px;
   border: 0;
   background: transparent;
   color: #f5f5f5;
-  font-size: 13.5px;
+  font-size: var(--ig-text-body-size);
   font-weight: 500;
   text-align: left;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   cursor: pointer;
   transition: background-color 120ms ease;
 
@@ -705,7 +705,7 @@
   position: absolute;
   inset: auto 0 0 0;
   z-index: 24;
-  padding: 28px 14px 14px;
+  padding: 24px 12px 12px;
   background: linear-gradient(
     to top,
     rgba(0, 0, 0, 0.82) 0%,
@@ -714,15 +714,15 @@
   );
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   pointer-events: auto;
 }
 
 .captionText {
   margin: 0;
   padding: 0 4px;
-  font-size: 13.5px;
-  line-height: 18px;
+  font-size: var(--ig-text-body-size);
+  line-height: var(--ig-text-body-line);
   color: rgba(255, 255, 255, 0.95);
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
   display: -webkit-box;
@@ -745,14 +745,14 @@
 .replyInput {
   width: 100%;
   height: 44px;
-  padding: 0 18px;
-  border-radius: 999px;
+  padding: 0 16px;
+  border-radius: var(--ig-radius-pill);
   border: 1px solid rgba(255, 255, 255, 0.5);
   background: rgba(0, 0, 0, 0.22);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   color: #ffffff;
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
   outline: none;
   box-sizing: border-box;
   transition: border-color 140ms ease, background-color 140ms ease;
@@ -801,12 +801,12 @@
   left: 50%;
   transform: translateX(-50%);
   z-index: 30;
-  padding: 7px 14px;
-  border-radius: 999px;
+  padding: 8px 12px;
+  border-radius: var(--ig-radius-pill);
   background: rgba(20, 23, 28, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: #ffffff;
-  font-size: 12.5px;
+  font-size: var(--ig-text-meta-size);
   font-weight: 500;
   white-space: nowrap;
   pointer-events: none;
@@ -861,18 +861,18 @@
   }
 
   .cardTitle {
-    font-size: 15.5px;
-    line-height: 20px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
   }
 
   .cardAge {
-    font-size: 14px;
-    line-height: 18px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
   }
 
   .cardSubline {
-    font-size: 12.5px;
-    line-height: 16px;
+    font-size: var(--ig-text-meta-size);
+    line-height: var(--ig-text-meta-line);
   }
 
   .controlBtn {
@@ -882,7 +882,7 @@
 
   .sideContent {
     width: 200px;
-    gap: 10px;
+    gap: 8px;
   }
 
   .sideAvatar {
@@ -891,18 +891,18 @@
   }
 
   .sideTitle {
-    font-size: 15.5px;
-    line-height: 20px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
   }
 
   .sideAge {
-    font-size: 14px;
-    line-height: 18px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
   }
 
   .replyInput {
     height: 48px;
-    font-size: 15px;
+    font-size: var(--ig-text-body-size);
   }
 }
 
@@ -967,18 +967,18 @@
   }
 
   .cardTitle {
-    font-size: 17px;
-    line-height: 22px;
+    font-size: var(--ig-text-heading-size);
+    line-height: var(--ig-text-heading-line);
   }
 
   .cardAge {
-    font-size: 15px;
-    line-height: 20px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
   }
 
   .cardSubline {
-    font-size: 13.5px;
-    line-height: 18px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
   }
 
   .controlBtn {
@@ -1002,18 +1002,18 @@
   }
 
   .sideTitle {
-    font-size: 17px;
-    line-height: 22px;
+    font-size: var(--ig-text-heading-size);
+    line-height: var(--ig-text-heading-line);
   }
 
   .sideAge {
-    font-size: 15px;
-    line-height: 20px;
+    font-size: var(--ig-text-body-size);
+    line-height: var(--ig-text-body-line);
   }
 
   .replyInput {
     height: 54px;
-    font-size: 16px;
+    font-size: var(--ig-text-heading-size);
   }
 
   .bottomActionBtn {

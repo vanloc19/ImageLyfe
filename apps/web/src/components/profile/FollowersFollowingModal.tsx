@@ -112,7 +112,7 @@ export default function UserListModal({
         <div
           className={`${styles.modalHeader} flex items-center justify-center relative px-4 py-3`}
         >
-          <h3 className={`${styles.modalTitle} text-base font-semibold`}>
+          <h3 className={`${styles.modalTitle} text-ig-heading font-semibold`}>
             {title}
           </h3>
           <button
@@ -145,7 +145,7 @@ export default function UserListModal({
                     placeholder="Tìm kiếm"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className={`${styles.searchInput} w-full pl-10 pr-4 py-2 rounded-lg text-sm transition-colors duration-200`}
+                    className={`${styles.searchInput} w-full pl-10 pr-4 py-2 rounded-lg text-ig-body transition-colors duration-200`}
                   />
                 </div>
               </div>
@@ -188,7 +188,7 @@ export default function UserListModal({
                                   className={`${styles.avatar} rounded-full object-cover w-11 h-11`}
                                 />
                               ) : (
-                                <div className={`${styles.avatar} w-11 h-11 rounded-full bg-[var(--ig-secondary-background)] flex items-center justify-center text-[var(--ig-primary-text)] text-sm font-semibold`}>
+                                <div className={`${styles.avatar} w-11 h-11 rounded-full bg-[var(--ig-secondary-background)] flex items-center justify-center text-[var(--ig-primary-text)] text-ig-body font-semibold`}>
                                   {user.username.charAt(0).toUpperCase()}
                                 </div>
                               )}
@@ -201,7 +201,7 @@ export default function UserListModal({
                           <Link href={`/${user.username}`} onClick={onClose}>
                             <div className="flex items-center mb-1">
                               <span
-                                className={`${styles.username} font-medium text-sm truncate`}
+                                className={`${styles.username} font-medium text-ig-body truncate`}
                               >
                                 {user.username}
                               </span>
@@ -216,7 +216,7 @@ export default function UserListModal({
                               )}
                             </div>
                             <p
-                              className={`${styles.fullName} text-sm truncate`}
+                              className={`${styles.fullName} text-ig-body truncate`}
                             >
                               {user.fullName}
                             </p>
@@ -232,7 +232,7 @@ export default function UserListModal({
                                 <button
                                   onClick={() => handleToggleFollow(user._id)}
                                   disabled={isActionLoading}
-                                  className={`${styles.removeButton} px-4 py-1.5 rounded-md text-sm font-medium transition-colors duration-200`}
+                                  className={`${styles.removeButton} px-4 py-1.5 rounded-md text-ig-body font-medium transition-colors duration-200`}
                                 >
                                   {isActionLoading ? (
                                     <div className="flex items-center">
@@ -249,7 +249,7 @@ export default function UserListModal({
                                 // Followers modal - show "Xóa" button only if user is profile owner
                                 isProfileOwner && (
                                   <button
-                                    className={`${styles.removeButton} px-4 py-1.5 rounded-md text-sm font-medium transition-colors duration-200`}
+                                    className={`${styles.removeButton} px-4 py-1.5 rounded-md text-ig-body font-medium transition-colors duration-200`}
                                   >
                                     Xóa
                                   </button>

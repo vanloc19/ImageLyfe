@@ -11,11 +11,11 @@
   align-items: center;
   background-color: var(--ig-primary-background);
   color: var(--ig-primary-text);
-  padding: 24px 20px 44px;
+  padding: 24px 20px 40px;
   border-bottom: 1px solid var(--ig-separator);
 
   @media (max-width: 480px) {
-    padding: 20px 14px 28px;
+    padding: 20px 12px 24px;
   }
 }
 
@@ -52,36 +52,36 @@
 .metaEyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   color: var(--ig-primary-text);
-  font-size: 16px;
+  font-size: var(--ig-text-heading-size);
   font-weight: 600;
   margin-bottom: 12px;
 }
 
 .heading {
   margin: 0 0 8px;
-  font-size: 24px;
+  font-size: var(--ig-text-profile-size);
   font-weight: 700;
-  line-height: 1.25;
+  line-height: var(--ig-text-profile-line);
   color: var(--ig-primary-text);
 
   @media (max-width: 400px) {
-    font-size: 21px;
+    font-size: var(--ig-text-title-size);
   }
 }
 
 .subtitle {
   margin: 0 0 24px;
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--ig-text-body-size);
+  line-height: var(--ig-text-body-line);
   color: var(--ig-secondary-text);
 }
 
 .formStack {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 
 .fieldGroup {
@@ -93,8 +93,8 @@
 .labelRow {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 14px;
+  gap: 4px;
+  font-size: var(--ig-text-body-size);
   font-weight: 600;
   color: var(--ig-primary-text);
 }
@@ -113,11 +113,11 @@
   box-sizing: border-box;
   height: 54px;
   padding: 0 16px;
-  border-radius: 14px;
+  border-radius: var(--ig-radius-input);
   background-color: var(--ig-secondary-background);
   border: 1px solid var(--ig-tablist-border);
   color: var(--ig-input-text-primary);
-  font-size: 15px;
+  font-size: var(--ig-text-body-size);
   outline: none;
   transition: border-color 0.16s ease, background-color 0.16s ease;
 
@@ -132,8 +132,8 @@
 
   @media (max-width: 360px) {
     height: 48px;
-    font-size: 14px;
-    padding: 0 14px;
+    font-size: var(--ig-text-body-size);
+    padding: 0 12px;
   }
 }
 
@@ -162,8 +162,8 @@
 
 .helperText {
   margin: 2px 0 0;
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: var(--ig-text-meta-size);
+  line-height: var(--ig-text-meta-line);
   color: var(--ig-secondary-text);
 }
 
@@ -180,10 +180,10 @@
 .dobGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 
   @media (max-width: 360px) {
-    gap: 6px;
+    gap: 4px;
   }
 }
 
@@ -197,12 +197,12 @@
   width: 100%;
   box-sizing: border-box;
   height: 52px;
-  padding: 0 34px 0 14px;
-  border-radius: 14px;
+  padding: 0 32px 0 12px;
+  border-radius: var(--ig-radius-input);
   background-color: var(--ig-secondary-background);
   border: 1px solid var(--ig-tablist-border);
   color: var(--ig-input-text-primary);
-  font-size: 14px;
+  font-size: var(--ig-text-body-size);
   appearance: none;
   outline: none;
   cursor: pointer;
@@ -219,8 +219,8 @@
 
   @media (max-width: 360px) {
     height: 46px;
-    padding: 0 26px 0 10px;
-    font-size: 13px;
+    padding: 0 24px 0 8px;
+    font-size: var(--ig-text-meta-size);
   }
 }
 
@@ -235,18 +235,18 @@
 
 .termsBlock {
   margin: 4px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--ig-text-meta-size);
+  line-height: var(--ig-text-meta-line);
   color: var(--ig-secondary-text);
 }
 
 .errorBox {
-  padding: 10px 14px;
-  border-radius: 12px;
+  padding: 8px 12px;
+  border-radius: var(--ig-radius-card);
   background: rgba(237, 73, 86, 0.12);
   border: 1px solid rgba(237, 73, 86, 0.35);
   color: var(--ig-error-or-destructive);
-  font-size: 13px;
+  font-size: var(--ig-text-meta-size);
   text-align: center;
 }
 
@@ -261,10 +261,10 @@
   width: 100%;
   height: 44px;
   border: none;
-  border-radius: 9999px;
+  border-radius: var(--ig-radius-pill);
   background-color: var(--ig-primary-button);
   color: var(--ig-text-on-color);
-  font-size: 15px;
+  font-size: var(--ig-text-body-size);
   font-weight: 600;
   cursor: pointer;
   box-shadow: 0 4px 16px rgba(74, 93, 249, 0.32);
@@ -281,7 +281,7 @@
   align-items: center;
   gap: 12px;
   color: var(--ig-secondary-text);
-  font-size: 12px;
+  font-size: var(--ig-text-meta-size);
   margin: 2px 0;
 
   &::before,
@@ -296,11 +296,11 @@
 .secondaryBtn {
   width: 100%;
   height: 44px;
-  border-radius: 9999px;
+  border-radius: var(--ig-radius-pill);
   border: 1px solid #30363d;
   background: rgba(255, 255, 255, 0.04);
   color: var(--ig-primary-text);
-  font-size: 15px;
+  font-size: var(--ig-text-body-size);
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -314,7 +314,7 @@
   }
 
   :global(html[data-theme="light"]) & {
-    border-color: #dbdbdb;
+    border-color: var(--ig-separator);
     background: #fafafa;
 
     &:hover {
