@@ -66,19 +66,14 @@
   transition: none;
 }
 
-/* Official ImageLyfe3x3 rule-of-thirds overlay grid */
+/* Official ImageLyfe3x3 rule-of-thirds overlay grid — always visible */
 .cropGrid {
   position: absolute;
   inset: 0;
   z-index: 6;
   pointer-events: none;
-  opacity: 0;
-  transition: opacity 220ms ease;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
-}
-
-.cropGridVisible {
   opacity: 1;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
 }
 
 .gridV1,

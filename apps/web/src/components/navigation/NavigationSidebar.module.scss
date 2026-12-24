@@ -37,7 +37,7 @@
   @media (max-width: 768px) {
     display: flex;
     width: 100% !important;
-    height: calc(52px + var(--pwa-bottom-inset, 0px));
+    height: calc(56px + var(--pwa-bottom-inset, 0px));
     position: fixed;
     top: auto;
     bottom: 0;
@@ -245,7 +245,7 @@
     min-width: 0;
     width: 100%;
     height: 100%;
-    min-height: 52px;
+    min-height: 56px;
     justify-content: center;
     align-items: center;
     padding: 0 !important;
@@ -266,6 +266,16 @@
 
   svg {
     transition: width 0.18s ease, height 0.18s ease;
+  }
+
+  @media (max-width: 768px) {
+    width: 30px;
+    height: 30px;
+
+    svg {
+      width: 30px;
+      height: 30px;
+    }
   }
 
   @media (min-width: 769px) and (max-height: 560px) {
@@ -398,7 +408,7 @@
   }
 
   @media (max-width: 768px) {
-    height: calc(52px + var(--pwa-bottom-inset, 0px));
+    height: calc(56px + var(--pwa-bottom-inset, 0px));
     padding: 0 0 var(--pwa-bottom-inset, 0px) 0;
 
     .navItem {
@@ -427,8 +437,8 @@
   .avatar {
     order: 5;
     img {
-      width: 26px;
-      height: 26px;
+      width: 30px;
+      height: 30px;
     }
   }
 }
