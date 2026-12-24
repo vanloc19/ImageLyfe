@@ -1,11 +1,11 @@
+// Note half of the virtual messenger seed.
+// ponytail: temporarily in gateway until step 6f moves it into services/chat as ensureVirtualMessengerSeeded.
 import mongoose from 'mongoose';
 import { User, Note } from '@imagelyfe/db';
-import { VIRTUAL_USERS, getVirtualUserByIdentifier, VIRTUAL_STORY_CREATORS } from '@imagelyfe/common';
+import { seedVirtualUsers, collectVirtualCreators } from '@imagelyfe/user';
 
 const PERMANENT_NOTE_EXPIRES_AT = new Date('2099-12-31T23:59:59.000Z');
 const PERMANENT_NOTE_COUNT = 42;
-// Pre-computed bcrypt hash placeholder for virtual accounts (not used for login)
-const VIRTUAL_PASSWORD_HASH = '$2b$10$VirtualMessengerSeededAccountOnlyPlaceholderHash';
 
 const PERMANENT_NOTE_TEXTS = [
   'Cà phê sáng tiếp năng lượng ☕✨',
@@ -54,16 +54,6 @@ const PERMANENT_NOTE_TEXTS = [
 
 let seedPromise = null;
 
-function collectVirtualCreators() {
-  const byUsername = new Map();
-  const ordered = [...VIRTUAL_USERS, ...VIRTUAL_STORY_CREATORS];
-  for (const creator of ordered) {
-    if (!creator?.username || byUsername.has(creator.username)) continue;
-    byUsername.set(creator.username, creator);
-  }
-  return [...byUsername.values()];
-}
-
 async function runSeed() {
   if (
     mongoose.connection.readyState !== 1 ||
@@ -74,66 +64,10 @@ async function runSeed() {
     return;
   }
 
+  await seedVirtualUsers();
+
   const creators = collectVirtualCreators();
   if (creators.length === 0) return;
-
-  const usernames = creators.map((c) => c.username);
-  const existingUsers = await User.find({ username: { $in: usernames } })
-    .select('_id username profilePicture fullName checkMark')
-    .lean();
-  const existingMap = new Map(existingUsers.map((u) => [u.username, u]));
-
-  const now = Date.now();
-  const userOps = [];
-  for (let idx = 0; idx < creators.length; idx++) {
-    const c = creators[idx];
-    const existing = existingMap.get(c.username);
-    const activeAgoMs = ((idx * 11 + 3) % 180) * 60 * 1000;
-    const recentTs = new Date(now - activeAgoMs);
-
-    if (!existing) {
-      const emailSlug = c.username.toLowerCase().replace(/[^a-z0-9._-]/g, '_');
-      userOps.push({
-        updateOne: {
-          filter: { username: c.username },
-          update: {
-            $setOnInsert: {
-              username: c.username,
-              fullName: c.fullName || c.username,
-              email: `${emailSlug}@virtual.ig.local`,
-              password: VIRTUAL_PASSWORD_HASH,
-              profilePicture: c.profilePicture || '',
-              bio: c.bio || '',
-              checkMark: Boolean(c.checkMark),
-              gender: c.gender === 'women' ? 'female' : 'male',
-              lastActive: recentTs,
-              lastOnline: recentTs,
-            },
-          },
-          upsert: true,
-        },
-      });
-    } else if (
-      (c.profilePicture && existing.profilePicture !== c.profilePicture) ||
-      Boolean(c.checkMark) !== Boolean(existing.checkMark)
-    ) {
-      userOps.push({
-        updateOne: {
-          filter: { _id: existing._id },
-          update: {
-            $set: {
-              ...(c.profilePicture ? { profilePicture: c.profilePicture } : {}),
-              checkMark: Boolean(c.checkMark),
-            },
-          },
-        },
-      });
-    }
-  }
-
-  if (userOps.length > 0) {
-    await User.bulkWrite(userOps, { ordered: false }).catch(() => {});
-  }
 
   const targetUsernames = creators.slice(0, PERMANENT_NOTE_COUNT).map((c) => c.username);
   const seededNoteUsers = await User.find({ username: { $in: targetUsernames } })
@@ -197,32 +131,4 @@ export function ensureVirtualMessengerSeeded() {
     });
   }
   return seedPromise;
-}
-
-export async function ensureVirtualUserDoc(identifier) {
-  if (!identifier || mongoose.connection.readyState !== 1) return null;
-  const vUser = getVirtualUserByIdentifier(identifier);
-  if (!vUser?.username) return null;
-
-  const existing = await User.findOne({ username: vUser.username });
-  if (existing) return existing;
-
-  const safeEmailLocal = vUser.username.toLowerCase().replace(/[^a-z0-9._-]/g, '_');
-  try {
-    return await User.create({
-      username: vUser.username,
-      fullName: vUser.fullName || vUser.username,
-      email: `${safeEmailLocal}@virtual.ig.local`,
-      password: VIRTUAL_PASSWORD_HASH,
-      profilePicture: vUser.profilePicture || '',
-      bio: vUser.bio || '',
-      checkMark: Boolean(vUser.checkMark),
-      gender: vUser.gender === 'women' ? 'female' : 'male',
-      isOnline: false,
-      isPrivate: false,
-      authType: 'local',
-    });
-  } catch {
-    return await User.findOne({ username: vUser.username });
-  }
 }

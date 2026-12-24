@@ -13,7 +13,15 @@ import {
   hashToken,
   signAccessToken,
 } from '../utils/cryptoToken.js';
-import { recordUserClientContext } from '../utils/clientContext.js';
+import {
+  recordUserClientContext,
+  touchLastActive,
+  setUserLastActive,
+  createLocalUser,
+  findOrCreateGoogleUser,
+  setUserPasswordResetCode,
+  resetUserPassword,
+} from '@imagelyfe/user';
 
 const REFRESH_COOKIE_NAME = 'ig_rt';
 const REFRESH_VAULT_COOKIE_NAME = 'ig_rt_vault';
@@ -270,8 +278,7 @@ export const login = async (req, res) => {
       });
     }
 
-    user.lastActive = new Date();
-    await user.save();
+    await touchLastActive(user);
 
     const io = getIO();
     if (io && io.onlineUsers) {
@@ -343,16 +350,13 @@ export const register = async (req, res) => {
       }
     }
 
-    const newUser = new User({
+    const newUser = await createLocalUser({
       username,
       fullName,
       email,
       phoneNumber,
       password,
-      authType: 'local',
     });
-
-    await newUser.save();
 
     const session = await issueAuthSession(req, res, newUser);
 
@@ -578,9 +582,7 @@ export const logout = async (req, res) => {
     }
 
     if (userId) {
-      await User.findByIdAndUpdate(userId, {
-        lastActive: new Date(),
-      });
+      await setUserLastActive(userId);
 
       const io = getIO();
       if (io && io.onlineUsers) {
@@ -667,63 +669,6 @@ const getSafeFrontendUrl = (candidate) => {
     return normalized;
   }
   return fallback;
-};
-
-const findOrCreateGoogleUser = async ({ googleId, email, name, picture }) => {
-  let user = await User.findOne({ $or: [{ googleId }, { email }] });
-
-  if (!user) {
-    const usernameBase = email.split('@')[0].replace(/[^a-zA-Z0-9._]/g, '') || 'user';
-    let username = usernameBase;
-    let counter = 1;
-
-    let existingUsername = await User.findOne({ username });
-    while (existingUsername) {
-      username = `${usernameBase}${counter}`;
-      counter++;
-      existingUsername = await User.findOne({ username });
-    }
-
-    const password =
-      crypto.randomBytes(12).toString('hex') + crypto.randomBytes(8).toString('hex');
-
-    user = new User({
-      googleId,
-      username,
-      fullName: name || username,
-      email,
-      password,
-      profilePicture: picture || undefined,
-      authType: 'google',
-      lastActive: new Date(),
-    });
-
-    await user.save();
-  } else {
-    let changed = false;
-    if (!user.googleId) {
-      user.googleId = googleId;
-      user.authType = 'google';
-      changed = true;
-    }
-    if (
-      picture &&
-      (!user.profilePicture ||
-        user.profilePicture ===
-          'https://thumbs.dreamstime.com/b/default-avatar-profile-icon-vector-social-media-user-portrait-176256935.jpg')
-    ) {
-      user.profilePicture = picture;
-      changed = true;
-    }
-    user.lastActive = new Date();
-    if (changed) {
-      await user.save();
-    } else {
-      await User.findByIdAndUpdate(user._id, { lastActive: user.lastActive });
-    }
-  }
-
-  return user;
 };
 
 // Full-page Google OAuth 2.0 Redirect start
@@ -1021,8 +966,7 @@ export const addAccountSession = async (req, res) => {
       });
     }
 
-    user.lastActive = new Date();
-    await user.save();
+    await touchLastActive(user);
 
     const session = await issueAuthSession(req, res, user);
 
@@ -1090,8 +1034,7 @@ export const switchAccount = async (req, res) => {
       });
     }
 
-    targetUser.lastActive = new Date();
-    await targetUser.save();
+    await touchLastActive(targetUser);
 
     // Keep outgoing active ig_rt intact in DB and preserve it in ig_rt_vault via issueAuthSession
     const session = await issueAuthSession(req, res, targetUser, storedToken.familyId);
@@ -1193,12 +1136,7 @@ export const requestPasswordReset = async (req, res) => {
     const codeHash = hashToken(code);
     const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS);
 
-    await User.findByIdAndUpdate(user._id, {
-      $set: {
-        passwordResetCodeHash: codeHash,
-        passwordResetExpiresAt: expiresAt,
-      },
-    });
+    await setUserPasswordResetCode(user._id, codeHash, expiresAt);
 
     const isProd = process.env.NODE_ENV === 'production';
     if (!isProd) {
@@ -1268,10 +1206,7 @@ export const resetPasswordWithCode = async (req, res) => {
       });
     }
 
-    user.password = newPassword;
-    user.passwordResetCodeHash = null;
-    user.passwordResetExpiresAt = null;
-    await user.save();
+    await resetUserPassword(user, newPassword);
 
     // Revoke existing refresh tokens after password reset
     await RefreshToken.updateMany(

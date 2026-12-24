@@ -2,7 +2,7 @@ import { Comment, Post, VirtualInteraction } from '@imagelyfe/db';
 import { buildPostMatchQuery, getSeedCommentsSliceForPost, getSeedCommentSummaryForPost, getVirtualPostById, isVirtualCommentId, isVirtualPostId, ENGAGEMENT_POINTS } from '@imagelyfe/common';
 import { getIO } from "../middlewares/socket.middleware.js";
 import { createNotification } from "@imagelyfe/notification";
-import { awardEngagementPoints } from "../helper/userRanking.js";
+import { awardEngagementPoints } from "@imagelyfe/user";
 
 const normalizeAuthor = (author) => {
   if (!author) return { _id: "", username: "nguoidung", checkMark: false };

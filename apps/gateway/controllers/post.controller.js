@@ -14,7 +14,7 @@ import {
   removeLikeNotification,
 } from "@imagelyfe/notification";
 import { getIO } from "../middlewares/socket.middleware.js";
-import { awardEngagementPoints } from "../helper/userRanking.js";
+import { awardEngagementPoints, attachPostToUser, detachPostFromUser, toggleUserSavedPost } from "@imagelyfe/user";
 
 // Đăng bài viết (1 hoặc nhiều ảnh/video - tối đa 10 mục)
 export const createPost = async (req, res) => {
@@ -187,9 +187,7 @@ export const createPost = async (req, res) => {
     }
 
     // Lưu cả ảnh và video vào danh sách posts của user
-    await User.findByIdAndUpdate(authorId, {
-      $addToSet: { posts: newPost._id },
-    });
+    await attachPostToUser(authorId, newPost._id);
     void awardEngagementPoints([
       { userId: authorId, delta: ENGAGEMENT_POINTS.POST_CREATED },
     ]);
@@ -338,7 +336,7 @@ export const deletePostById = async (req, res) => {
     }
 
     await post.deleteOne();
-    await User.findByIdAndUpdate(currentUserId, { $pull: { posts: postId } });
+    await detachPostFromUser(currentUserId, postId);
     void awardEngagementPoints([
       { userId: currentUserId, delta: -ENGAGEMENT_POINTS.POST_CREATED },
     ]);
@@ -1674,31 +1672,19 @@ export const toggleSavePost = async (req, res) => {
       });
     }
 
-    const user = await User.findById(userId).select("savedPosts");
-    if (!user) {
+    const result = await toggleUserSavedPost(userId, rawPostId);
+    if (!result) {
       return res.status(404).json({
         success: false,
         message: "Không tìm thấy người dùng",
       });
     }
 
-    const current = Array.isArray(user.savedPosts)
-      ? user.savedPosts.map((id) => String(id))
-      : [];
-    const exists = current.includes(rawPostId);
-
-    const nextSaved = exists
-      ? current.filter((id) => id !== rawPostId)
-      : [rawPostId, ...current];
-
-    user.savedPosts = nextSaved;
-    await user.save();
-
     return res.status(200).json({
       success: true,
-      saved: !exists,
-      postId: rawPostId,
-      savedPostIds: nextSaved,
+      saved: result.saved,
+      postId: result.postId,
+      savedPostIds: result.savedPostIds,
     });
   } catch (error) {
     console.error("Lỗi khi lưu/bỏ lưu bài viết:", error);

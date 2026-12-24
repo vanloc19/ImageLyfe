@@ -1,47 +1,12 @@
 import mongoose from 'mongoose';
 import { validId } from '../server/groupAuth.js';
 import { Message, GroupConversation as Group, User, ChatPreference, ChatReport, Story } from '@imagelyfe/db';
-import { getVirtualUserByIdentifier, getVirtualStoryStatusMap, buildHasCheckMarkExpr, buildIsRealUserExpr, buildScoreExpr, compareRankedUsers, isRealUserDoc } from '@imagelyfe/common';
+import { getVirtualStoryStatusMap, buildHasCheckMarkExpr, buildIsRealUserExpr, buildScoreExpr, compareRankedUsers, isRealUserDoc } from '@imagelyfe/common';
 import { groupView } from './group.controller.js';
 import { getIO } from '../middlewares/socket.middleware.js';
 import { uploadImage, uploadVideo, deleteMedia } from '@imagelyfe/media';
 import { ensureVirtualMessengerSeeded } from '../helper/virtualMessengerSeed.js';
-import { ensureEngagementScoresSynced } from "../helper/userRanking.js";
-
-async function resolveMessageReceiverId(rawReceiverId) {
-  if (!rawReceiverId) return null;
-  const raw = String(rawReceiverId).trim();
-  if (/^[0-9a-fA-F]{24}$/.test(raw)) return raw;
-
-  const vUser = getVirtualUserByIdentifier(raw);
-  if (!vUser) return null;
-
-  let existing = await User.findOne({ username: vUser.username }).select('_id profilePicture').lean();
-  if (existing) {
-    // Keep shadow virtual user's avatar synced with latest pretty Vietnamese avatar
-    if (vUser.profilePicture && existing.profilePicture !== vUser.profilePicture) {
-      await User.updateOne({ _id: existing._id }, { $set: { profilePicture: vUser.profilePicture } }).catch(() => {});
-    }
-    return existing._id;
-  }
-
-  try {
-    const created = await User.create({
-      username: vUser.username,
-      fullName: vUser.fullName || vUser.username,
-      email: `${vUser.username.toLowerCase().replace(/[^a-z0-9._-]/g, '_')}@virtual.ig.local`,
-      password: `Virtual_${vUser._id}_Pass2026!`,
-      profilePicture: vUser.profilePicture,
-      bio: vUser.bio || '',
-      checkMark: Boolean(vUser.checkMark),
-      gender: vUser.gender === 'women' ? 'female' : 'male',
-    });
-    return created._id;
-  } catch {
-    const fallback = await User.findOne({ username: vUser.username }).select('_id').lean();
-    return fallback?._id || null;
-  }
-}
+import { ensureEngagementScoresSynced, resolveVirtualMessageReceiverId, setUserLastOnline } from '@imagelyfe/user';
 
 const isUserVisiblyOnline = (user, ioInstance) => {
   if (!user || user.showActivityStatus === false) return false;
@@ -104,7 +69,7 @@ export const sendMessage = async (req, res) => {
       }
     }
 
-    const receiverId = await resolveMessageReceiverId(rawReceiverId);
+    const receiverId = await resolveVirtualMessageReceiverId(rawReceiverId);
 
     if (!receiverId || (!message && !mediaUrl)) {
       return res.status(400).json({ message: 'receiverId và message hoặc media là bắt buộc' });
@@ -479,9 +444,7 @@ export const checkUserStatus = async (req, res) => {
 
     // Nếu user offline và lastOnline là null, cập nhật lastOnline bằng lastActive
     if (!isOnline && !user.lastOnline && user.lastActive) {
-      await User.findByIdAndUpdate(user._id, {
-        lastOnline: user.lastActive
-      });
+      await setUserLastOnline(user._id, user.lastActive);
       user.lastOnline = user.lastActive;
     }
 

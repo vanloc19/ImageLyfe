@@ -1,5 +1,4 @@
 // DB-writing part of client-context tracking. Read-only parsing/geo helpers live in @imagelyfe/common.
-// ponytail: temporarily in gateway until step 6c moves it to services/user public API (recordClientContext).
 import mongoose from "mongoose";
 import { User } from "@imagelyfe/db";
 import {

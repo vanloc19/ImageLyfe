@@ -5,7 +5,7 @@ import { groupView } from './group.controller.js';
 import { validId } from '../server/groupAuth.js';
 import { getIO } from '../middlewares/socket.middleware.js';
 import { ensureVirtualMessengerSeeded } from '../helper/virtualMessengerSeed.js';
-import { ensureEngagementScoresSynced } from "../helper/userRanking.js";
+import { ensureEngagementScoresSynced } from "@imagelyfe/user";
 
 export async function getInbox(req, res) {
   try {

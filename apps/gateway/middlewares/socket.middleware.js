@@ -4,9 +4,9 @@ import { handleMessages } from '../server/message.service.js';
 import { handleCall, deliverPendingDirectCall } from '../server/call.service.js';
 import { createCommentForPost, createCommentForReel, emitCommentsListForItem } from '../server/comment.service.js';
 import { viewStory } from '../server/story.service.js';
-import { User } from '@imagelyfe/db';
 import { getAllowedOrigins } from '@imagelyfe/common';
 import { installGroupAuth, protectGroupSocket } from '../server/groupAuth.js';
+import { syncOnlineState } from '@imagelyfe/user';
 import { handleGroupCalls } from '../server/groupCall.service.js';
 
 let io;
@@ -68,11 +68,7 @@ export const initSocket = (server) => {
         socket.join(uid);
 
         const now = new Date();
-        const userDoc = await User.findByIdAndUpdate(
-          uid,
-          { isOnline: true, lastActive: now, lastOnline: now },
-          { new: true }
-        ).select('showActivityStatus').lean();
+        const userDoc = await syncOnlineState(uid, { isOnline: true, now });
 
         const isVisible = userDoc ? userDoc.showActivityStatus !== false : true;
         const wasVisible = visibleOnlineUsers.has(uid);
@@ -117,11 +113,7 @@ export const initSocket = (server) => {
         const userSockets = onlineUsers.get(uid) || new Set();
         userSockets.add(socket.id);
         onlineUsers.set(uid, userSockets);
-        const userDoc = await User.findByIdAndUpdate(
-          uid,
-          { isOnline: true, lastActive: now, lastOnline: now },
-          { new: true }
-        ).select('showActivityStatus').lean();
+const userDoc = await syncOnlineState(uid, { isOnline: true, now });
         const isVisible = userDoc ? userDoc.showActivityStatus !== false : true;
         if (isVisible && !visibleOnlineUsers.has(uid)) {
           visibleOnlineUsers.add(uid);
@@ -334,11 +326,7 @@ export const initSocket = (server) => {
               const wasVisible = visibleOnlineUsers.delete(userId);
               const now = new Date();
               try {
-                await User.findByIdAndUpdate(userId, {
-                  isOnline: false,
-                  lastActive: now,
-                  lastOnline: now,
-                });
+                await syncOnlineState(userId, { isOnline: false, now });
               } catch (err) {
                 console.error('disconnect update error:', err?.message || err);
               }

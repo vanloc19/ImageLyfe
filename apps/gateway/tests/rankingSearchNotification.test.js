@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { User, Notification } from '@imagelyfe/db';
 import { compareRankedUsers, isRealUserDoc, isVirtualUserDoc } from '@imagelyfe/common';
-import { searchUsers } from '../controllers/user.controller.js';
+import { searchUsers, setVirtualMessengerSeeder } from '@imagelyfe/user';
 import { getNotifications } from '@imagelyfe/notification';
 
 const id = (n) => n.toString(16).padStart(24, '0');
+
+setVirtualMessengerSeeder(() => Promise.resolve());
 
 async function invoke(handler, req) {
   const res = {

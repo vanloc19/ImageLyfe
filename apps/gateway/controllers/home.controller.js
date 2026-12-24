@@ -2,8 +2,7 @@ import { Post, Comment, User, Story, VirtualInteraction } from '@imagelyfe/db';
 import { getVirtualHomeStories, isRealUserDoc, formatGeoPlace, haversineDistanceKm, VIRTUAL_HOME_FEED, getPostBaseLikes, getSeedCommentSummaryForPost, getCache, setCache, parseFeedSeed, seededShuffle } from '@imagelyfe/common';
 import { archiveExpiredStories } from "../helper/ScanStory.js";
 import { ensureVirtualMessengerSeeded } from "../helper/virtualMessengerSeed.js";
-import { ensureEngagementScoresSynced } from "../helper/userRanking.js";
-import { recordUserClientContext } from "../utils/clientContext.js";
+import { ensureEngagementScoresSynced, recordUserClientContext } from "@imagelyfe/user";
 
 async function getCachedVanlocUser() {
   const cached = getCache("meta:vanlocUser");

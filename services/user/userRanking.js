@@ -1,5 +1,4 @@
 // DB-writing part of ranking helpers. Read-only ranking helpers live in @imagelyfe/common.
-// ponytail: temporarily in gateway until step 6c moves these to services/user public API.
 import mongoose from 'mongoose';
 import { User, Post, Comment } from '@imagelyfe/db';
 import { ENGAGEMENT_POINTS } from '@imagelyfe/common';

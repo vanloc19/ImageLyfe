@@ -2,11 +2,26 @@ import { User, Post, Comment, VirtualInteraction, IssueReport, Story } from '@im
 import { VIRTUAL_USERS, EXTENDED_USERS, getVirtualUserByIdentifier, getVirtualPostById, getVirtualPostsByUsername, getBuffedFollowersForUsername, getVirtualStoryStatusMap, getCache, setCache, invalidateUserCaches, invalidateFeedCaches, formatGeoPlace, buildHasCheckMarkExpr, buildIsRealUserExpr, buildScoreExpr } from '@imagelyfe/common';
 import { uploadImage, deleteMedia } from '@imagelyfe/media';
 import mongoose from "mongoose";
-import { ensureVirtualUserDoc } from "../helper/virtualMessengerSeed.js";
+import { ensureVirtualUserDoc } from "./virtualMessengerSeed.js";
 import { createNotification } from "@imagelyfe/notification";
-import { recordUserClientContext } from "../utils/clientContext.js";
-import { ensureVirtualMessengerSeeded } from "../helper/virtualMessengerSeed.js";
-import { ensureEngagementScoresSynced } from "../helper/userRanking.js";
+import { recordUserClientContext } from "./clientContext.js";
+import { ensureEngagementScoresSynced } from "./userRanking.js";
+
+let virtualMessengerSeeder = null;
+
+export function setVirtualMessengerSeeder(fn) {
+  if (typeof fn !== "function") {
+    throw new Error("User service requires an injected ensureVirtualMessengerSeeded function");
+  }
+  virtualMessengerSeeder = fn;
+}
+
+function getVirtualMessengerSeeder() {
+  if (!virtualMessengerSeeder) {
+    throw new Error("User service requires an injected ensureVirtualMessengerSeeded function");
+  }
+  return virtualMessengerSeeder;
+}
 
 function buildVirtualFollowSample(virtualMeta, listType, realUsers = [], maxItems = 60) {
   if (!virtualMeta?.username || (VIRTUAL_USERS.length === 0 && EXTENDED_USERS.length === 0)) {
@@ -1555,7 +1570,7 @@ export const searchTagCandidates = async (req, res) => {
 export const searchUsers = async (req, res) => {
   try {
     await Promise.all([
-      ensureVirtualMessengerSeeded().catch(() => {}),
+      getVirtualMessengerSeeder()().catch(() => {}),
       ensureEngagementScoresSynced().catch(() => {}),
     ]);
 
