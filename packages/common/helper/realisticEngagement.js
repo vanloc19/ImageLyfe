@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { REAL_VIRTUAL_VIDEOS, buildFaceAvatarFromVideoUrl } from "./realVirtualVideos.js";
+import { toVirtualPostPublicId, isLegacyVirtualPostId, isPublicVirtualPostIdShape } from "./virtualPostIds.js";
 
 // Deterministic string hash & Mulberry32 PRNG so virtual users, posts, and 100k seed comments stay 100% stable across refreshes
 function hashString(str) {
@@ -512,12 +513,15 @@ function buildAuthorBlock(user) {
   };
 }
 
-// Legacy 30 flagship posts (kept with exact IDs `vpost_01..vpost_30` for backwards compatibility)
+// Legacy 30 flagship posts: public IDs are 24-hex (consistent with real posts); legacy `vpost_01..vpost_30`
+// keys stay resolvable as aliases and 301-redirect to the public ID.
 const FLAGSHIP_VIRTUAL_POSTS = VIRTUAL_POST_SPECS.map((spec, idx) => {
   const num = String(idx + 1).padStart(2, "0");
   const author = VIRTUAL_USERS[idx % VIRTUAL_USERS.length];
+  const legacyId = `vpost_${num}`;
   return {
-    _id: `vpost_${num}`,
+    _id: toVirtualPostPublicId(legacyId),
+    legacyId,
     caption: spec.caption,
     desc: "",
     fileUrl: spec.fileUrl,
@@ -574,7 +578,8 @@ function buildVirtualUserPosts(user) {
         const rv = REAL_VIRTUAL_VIDEOS[priorityRealIdx];
         const isCamtuFeatured = user.username === "camtu.tran" && k === 0;
         generated.push({
-          _id: `vpost_u_${user._id}_${k}`,
+          _id: toVirtualPostPublicId(`vpost_u_${user._id}_${k}`),
+          legacyId: `vpost_u_${user._id}_${k}`,
           caption: rv.caption,
           desc: "",
           fileUrl: rv.url,
@@ -600,7 +605,8 @@ function buildVirtualUserPosts(user) {
         });
       } else if (assignedStockVideo) {
         generated.push({
-          _id: `vpost_u_${user._id}_${k}`,
+          _id: toVirtualPostPublicId(`vpost_u_${user._id}_${k}`),
+          legacyId: `vpost_u_${user._id}_${k}`,
           caption: assignedStockVideo.caption,
           desc: "",
           fileUrl: assignedStockVideo.url,
@@ -629,7 +635,8 @@ function buildVirtualUserPosts(user) {
         media.push({ url: slideSpec.fileUrl, type: "image" });
       }
       generated.push({
-        _id: `vpost_u_${user._id}_${k}`,
+        _id: toVirtualPostPublicId(`vpost_u_${user._id}_${k}`),
+          legacyId: `vpost_u_${user._id}_${k}`,
         caption: photo.caption,
         desc: "",
         fileUrl: media[0].url,
@@ -715,13 +722,13 @@ for (const creator of FEED_VIDEO_CREATOR_LIST) {
       rawPriorityHomeVideos.push(v);
     } else {
       rawSecondaryReels.push(v);
-      if (!v._id.startsWith("vpost_0") && !v._id.startsWith("vpost_1")) {
+      if (!String(v.legacyId || "").startsWith("vpost_0") && !String(v.legacyId || "").startsWith("vpost_1")) {
         rawVirtualFeedExtras.push(v);
       }
     }
   }
 
-  if (photos[0] && !photos[0]._id.startsWith("vpost_0") && !photos[0]._id.startsWith("vpost_1")) {
+  if (photos[0] && !String(photos[0].legacyId || "").startsWith("vpost_0") && !String(photos[0].legacyId || "").startsWith("vpost_1")) {
     rawVirtualFeedExtras.push(photos[0]);
   }
 }
@@ -1091,7 +1098,7 @@ function detectTopic(postContext = {}) {
 }
 
 export function isVirtualPostId(id) {
-  return typeof id === "string" && id.startsWith("vpost_");
+  return typeof id === "string" && (isLegacyVirtualPostId(id) || isPublicVirtualPostIdShape(id));
 }
 
 export function isVirtualCommentId(id) {
@@ -1142,22 +1149,40 @@ export function getPostBaseLikes(postId, postContext = {}, vanlocUserId = null) 
   return 0;
 }
 
+let VIRTUAL_PROFILE_POST_INDEX = null;
+
+function getVirtualProfilePostIndex() {
+  if (VIRTUAL_PROFILE_POST_INDEX) return VIRTUAL_PROFILE_POST_INDEX;
+  const index = new Map();
+  for (const user of ALL_COMMENTERS) {
+    for (const p of buildVirtualUserPosts(user)) {
+      index.set(p._id, p);
+    }
+  }
+  VIRTUAL_PROFILE_POST_INDEX = index;
+  return index;
+}
+
 export function getVirtualPostById(postId) {
   if (!postId || typeof postId !== "string") return null;
-  const direct = VIRTUAL_POSTS_BY_ID.get(postId);
+  const publicId = isLegacyVirtualPostId(postId)
+    ? toVirtualPostPublicId(postId)
+    : postId;
+  const direct = VIRTUAL_POSTS_BY_ID.get(publicId);
   if (direct) return direct;
 
-  if (postId.startsWith("vpost_u_") || postId.startsWith("vpost_ext_")) {
-    const prefix = postId.startsWith("vpost_u_") ? "vpost_u_" : "vpost_ext_";
-    const rest = postId.slice(prefix.length);
+  const byId = getVirtualProfilePostIndex().get(publicId);
+  if (byId) return byId;
+
+  // Defensive fallback for legacy structural IDs that slipped past the alias map
+  if (isLegacyVirtualPostId(postId) && postId.startsWith("vpost_u_")) {
+    const rest = postId.slice("vpost_u_".length);
     const lastIdx = rest.lastIndexOf("_");
     if (lastIdx > 0) {
       const uid = rest.slice(0, lastIdx);
       const user = ALL_VIRTUAL_USERS_BY_KEY.get(uid.toLowerCase());
       if (user) {
         const list = buildVirtualUserPosts(user);
-        const exact = list.find((p) => p._id === postId);
-        if (exact) return exact;
         const idx = parseInt(rest.slice(lastIdx + 1), 10);
         return list[idx] || list[0] || null;
       }
