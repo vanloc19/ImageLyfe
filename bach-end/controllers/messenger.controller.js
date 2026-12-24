@@ -7,8 +7,7 @@ import ChatPreference from '../models/chatPreference.model.js';
 import ChatReport from '../models/chatReport.model.js';
 import { groupView } from './group.controller.js';
 import { getIO } from '../middlewares/socket.middleware.js';
-import { uploadImage, uploadVideo } from '../utils/cloudinaryUpload.js';
-import { v2 as cloudinary } from 'cloudinary';
+import { uploadImage, uploadVideo, deleteMedia } from '../utils/mediaUpload.js';
 import { getVirtualUserByIdentifier } from '../helper/realisticEngagement.js';
 import { ensureVirtualMessengerSeeded } from '../helper/virtualMessengerSeed.js';
 import { getVirtualStoryStatusMap } from '../helper/virtualStories.js';
@@ -83,6 +82,10 @@ export const sendMessage = async (req, res) => {
       bodyMediaType === 'video' || bodyMediaType === 'image'
         ? bodyMediaType
         : null;
+    let mediaProvider = null;
+    let mediaStorageKey = null;
+    let posterUrl = null;
+    let posterStorageKey = null;
     let storyReply = undefined;
     if (rawStoryReply && typeof rawStoryReply === 'object') {
       storyReply = {
@@ -102,10 +105,14 @@ export const sendMessage = async (req, res) => {
         const result = await uploadImage(req.file.path, 'messenger/images');
         mediaUrl = result.secure_url;
         mediaType = 'image';
+        mediaProvider = result.provider;
+        mediaStorageKey = result.storageKey;
       } else if (req.file.mimetype.startsWith('video/')) {
         const result = await uploadVideo(req.file.path, 'messenger/videos');
         mediaUrl = result.secure_url;
         mediaType = 'video';
+        mediaProvider = result.provider;
+        mediaStorageKey = result.storageKey;
       }
     }
 
@@ -163,6 +170,10 @@ export const sendMessage = async (req, res) => {
       replyTo: parentMessage ? parentMessage._id : undefined,
       mediaUrl,
       mediaType,
+      mediaProvider,
+      mediaStorageKey,
+      posterUrl,
+      posterStorageKey,
       ...(storyReply ? { storyReply } : {}),
       isRead: isSelfChat,
       replyType // Thêm trường này để FE biết rõ loại reply
@@ -814,18 +825,26 @@ export const deleteMessagesBetweenUsers = async (req, res) => {
         { senderId: userId2, receiverId: userId1 },
       ],
     });
-    // Xóa media trên Cloudinary nếu có
+    // Xóa media theo provider/storageKey (hoặc Cloudinary cũ nếu tin nhắn cũ chưa backfill)
     for (const msg of messages) {
-      if (msg.mediaUrl) {
-        // Lấy public_id từ url cloudinary
-        const match = msg.mediaUrl.match(/\/([^\/]+)\.(jpg|jpeg|png|mp4|webp|gif)$/i);
-        if (match) {
-          const publicId = msg.mediaUrl.split('/').slice(-2).join('/').replace(/\.(jpg|jpeg|png|mp4|webp|gif)$/i, '');
-          try {
-            await cloudinary.uploader.destroy(publicId, { resource_type: msg.mediaType === 'video' ? 'video' : 'image' });
-          } catch (err) {
-            console.error('Lỗi xóa media Cloudinary:', err);
+      if (msg.mediaUrl || msg.mediaStorageKey) {
+        let publicId = msg.mediaStorageKey || null;
+        if (!publicId && /res\.cloudinary\.com/i.test(msg.mediaUrl || '')) {
+          publicId = msg.mediaUrl.split('/').slice(-2).join('/').replace(/\.(jpg|jpeg|png|mp4|webm|mov|gif)$/i, '');
+        }
+        try {
+          await deleteMedia({
+            provider: msg.mediaProvider || null,
+            storageKey: msg.mediaStorageKey || null,
+            publicId,
+            url: msg.mediaUrl,
+            resourceType: msg.mediaType === 'video' || msg.mediaType === 'audio' ? 'video' : 'image',
+          });
+          if (msg.posterStorageKey) {
+            await deleteMedia({ provider: 'imagekit', storageKey: msg.posterStorageKey, url: msg.posterUrl, resourceType: 'image' });
           }
+        } catch (err) {
+          console.error('Lỗi xóa media:', err);
         }
       }
     }
@@ -1131,6 +1150,8 @@ export const recallDirectMessage = async (req, res) => {
     msg.message = '';
     msg.mediaUrl = null;
     msg.mediaType = null;
+    msg.mediaProvider = null;
+    msg.mediaStorageKey = null;
     await msg.save();
 
     try {

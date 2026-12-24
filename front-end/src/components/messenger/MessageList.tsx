@@ -615,6 +615,7 @@ export default function MessageList({
                             >
                               <VideoPlayer
                                 src={msg.mediaUrl}
+                                posterUrl={msg.posterUrl || undefined}
                                 compact
                                 showProgressBar={false}
                                 showVolumeSlider={false}

@@ -16,6 +16,10 @@ const ArchivedStorySchema = new mongoose.Schema({
     required: true
   },
   mediaPublicId: String,
+  mediaProvider: { type: String, default: null },
+  mediaStorageKey: { type: String, default: null },
+  posterUrl: { type: String, default: null },
+  posterStorageKey: { type: String, default: null },
   audio: {
     type: String,
     default: null
@@ -24,6 +28,8 @@ const ArchivedStorySchema = new mongoose.Schema({
     type: String,
     default: null
   },
+  audioProvider: { type: String, default: null },
+  audioStorageKey: { type: String, default: null },
   audioDuration: {
     type: Number,
     default: null

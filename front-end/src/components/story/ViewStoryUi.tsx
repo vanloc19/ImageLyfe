@@ -23,6 +23,7 @@ interface RealViewer {
 interface StoryThumbItem {
   _id: string;
   mediaUrl: string;
+  posterUrl?: string | null;
   mediaType: "image" | "video";
 }
 
@@ -167,7 +168,7 @@ export default function ViewStoryUi({
           {stories.map((st, idx) => {
             const thumbSrc =
               st.mediaType === "video"
-                ? getVideoPosterUrl(st.mediaUrl) || ""
+                ? getVideoPosterUrl(st.mediaUrl, st.posterUrl) || ""
                 : st.mediaUrl;
             const isActive = idx === currentIndex;
             return (

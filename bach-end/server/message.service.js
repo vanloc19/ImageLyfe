@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import Message from '../models/messenger.model.js';
 import User from '../models/user.model.js';
 import ChatPreference from '../models/chatPreference.model.js';
-import { uploadImage, uploadVideo } from '../utils/cloudinaryUpload.js';
+import { uploadImage, uploadVideo, uploadAudio } from '../utils/mediaUpload.js';
 import { handleComposer } from './composer.service.js';
 import fs from 'fs';
 
@@ -18,19 +18,30 @@ export const handleMessages = (socket, io, onlineUsers) => {
     let persistedResponse;
     try {
       let mediaUrl = composer?.mediaUrl ?? null;
+      let mediaProvider = composer?.mediaProvider ?? null;
+      let mediaStorageKey = composer?.mediaStorageKey ?? null;
       let mediaType = composer ? data.mediaType : null;
       // Legacy upload behavior remains unchanged.
       if (!composer && data.media && data.mediaType) {
         const buffer = Buffer.from(data.media.split(',')[1], 'base64');
-        const ext = data.mediaType === 'image' ? '.jpg' : '.mp4';
+        const ext = data.mediaType === 'image' ? '.jpg' : data.mediaType === 'audio' ? '.webm' : '.mp4';
         const tempPath = `temp/mess_${Date.now()}${ext}`;
         fs.writeFileSync(tempPath, buffer);
         if (data.mediaType === 'image') {
           const result = await uploadImage(tempPath, 'messenger/images');
           mediaUrl = result.secure_url;
+          mediaProvider = result.provider;
+          mediaStorageKey = result.storageKey;
         } else if (data.mediaType === 'video') {
           const result = await uploadVideo(tempPath, 'messenger/videos');
           mediaUrl = result.secure_url;
+          mediaProvider = result.provider;
+          mediaStorageKey = result.storageKey;
+        } else if (data.mediaType === 'audio') {
+          const result = await uploadAudio(tempPath, 'messenger/audios');
+          mediaUrl = result.secure_url;
+          mediaProvider = result.provider;
+          mediaStorageKey = result.storageKey;
         }
         mediaType = data.mediaType;
       }
@@ -73,6 +84,8 @@ export const handleMessages = (socket, io, onlineUsers) => {
         replyTo: data.replyTo || null,
         mediaUrl,
         mediaType,
+        mediaProvider,
+        mediaStorageKey,
         isRead: isSelfChat,
       });
 
@@ -263,6 +276,9 @@ export const handleMessages = (socket, io, onlineUsers) => {
           mediaUrl = result.secure_url;
         } else if (mediaType === 'video') {
           const result = await uploadVideo(tempPath, 'messenger/videos');
+          mediaUrl = result.secure_url;
+        } else if (mediaType === 'audio') {
+          const result = await uploadAudio(tempPath, 'messenger/audios');
           mediaUrl = result.secure_url;
         }
       }

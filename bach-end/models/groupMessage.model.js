@@ -7,6 +7,10 @@ const schema = new mongoose.Schema({
   text: { type: String, default: '', maxlength: 10000 },
   mediaUrl: String,
   mediaType: { type: String, enum: ['image', 'video', 'audio'] },
+  mediaProvider: { type: String, default: null },
+  mediaStorageKey: { type: String, default: null },
+  posterUrl: { type: String, default: null },
+  posterStorageKey: { type: String, default: null },
   call: {
     type: new mongoose.Schema({
       id: { type: String, required: true },

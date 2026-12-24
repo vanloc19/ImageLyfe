@@ -46,6 +46,10 @@ const messageSchema = new mongoose.Schema({
     enum: [null, 'image', 'video', 'audio'],
     default: null,
   },
+  mediaProvider: { type: String, default: null },
+  mediaStorageKey: { type: String, default: null },
+  posterUrl: { type: String, default: null },
+  posterStorageKey: { type: String, default: null },
   storyReply: {
     type: new mongoose.Schema({
       storyId: { type: String, default: '' },

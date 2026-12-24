@@ -18,6 +18,8 @@ export interface PostMediaItem {
   url: string;
   posterUrl?: string;
   publicId?: string;
+  provider?: string | null;
+  storageKey?: string | null;
   type: "image" | "video";
 }
 
@@ -27,6 +29,7 @@ export interface Post {
   caption: string;
   fileUrl: string;
   posterUrl?: string;
+  provider?: string | null;
   filePublicId: string;
   type: "image" | "video";
   media?: PostMediaItem[];

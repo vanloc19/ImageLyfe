@@ -21,6 +21,7 @@ import {
   getMediaDimensions,
   preloadImageUrl,
 } from "@/utils/compressMedia";
+import { optimizeVideoForUpload } from "@/utils/videoOptimize";
 import { useRecentChatsStore } from "@/store/recentChatsStore";
 import { useInboxStore } from "@/store/inbox";
 import { getSessionUserId } from "@/utils/authSession";
@@ -482,6 +483,27 @@ export default function MessengerComponent({
         ? "image"
         : "video";
       const textVal = message.trim();
+      setFile(null);
+      setFilePreview(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      if (mediaType === "video") {
+        // Client 720p H.264/AAC faststart before upload (composer cap 10MB).
+        const optimized = await optimizeVideoForUpload(currentFile);
+        const reader = new FileReader();
+        reader.onload = () => {
+          socketService.sendMessage({
+            senderId: userId,
+            receiverId: selectedUser._id,
+            message: textVal,
+            tempId,
+            replyTo: replyToId,
+            media: reader.result as string,
+            mediaType,
+          });
+        };
+        reader.readAsDataURL(optimized.file);
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => {
         const base64 = reader.result as string;
@@ -496,9 +518,6 @@ export default function MessengerComponent({
         });
       };
       reader.readAsDataURL(currentFile);
-      setFile(null);
-      setFilePreview(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
     } else {
       const textVal = message.trim();
       // Optimistic instant bubble + sidebar update (0ms perceived latency)

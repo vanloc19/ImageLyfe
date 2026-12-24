@@ -42,6 +42,7 @@ export interface StoryAuthorType {
 export interface StoryModalItem {
   _id: string;
   mediaUrl: string;
+  posterUrl?: string | null;
   mediaType: "image" | "video";
   audioUrl?: string;
   audioStart?: number;
@@ -89,6 +90,7 @@ function transformRawStories(stories: Story[]): StoryModalItem[] {
       return {
         _id: s._id,
         mediaUrl: s.media || "",
+        posterUrl: s.posterUrl || null,
         mediaType,
         audioUrl: s.audio || undefined,
         audioStart: Number(s.audioStart) || 0,

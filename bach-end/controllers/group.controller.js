@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import Group from '../models/groupConversation.model.js';
 import Message from '../models/groupMessage.model.js';
 import User from '../models/user.model.js';
-import { uploadImage, uploadVideo, uploadAudio } from '../utils/cloudinaryUpload.js';
+import { uploadImage, uploadVideo, uploadAudio } from '../utils/mediaUpload.js';
 import { validId, groupError, requireGroupMember, memberView, emitGroupUsers } from '../server/groupAuth.js';
 
 const memberFields = 'username fullName profilePicture';
@@ -288,14 +288,16 @@ export const sendGroupMessage = handler(async (req, res) => {
     reply = await Message.findOne({ _id: validId(req.body.replyTo), conversationId: group._id });
     if (!reply) throw groupError(400, 'Tin nhắn trả lời không thuộc nhóm');
   }
-  let mediaUrl, mediaType;
+  let mediaUrl, mediaType, mediaProvider = null, mediaStorageKey = null;
   if (req.file) {
     mediaType = ['image', 'video', 'audio'].find(type => req.file.mimetype.startsWith(`${type}/`));
     if (!mediaType || req.file.size > (mediaType === 'video' ? 100 : 10) * 1024 * 1024) throw groupError(400, 'Ảnh/audio tối đa 10MB, video tối đa 100MB');
     const uploaded = await ({ image: uploadImage, video: uploadVideo, audio: uploadAudio }[mediaType])(req.file.path, `messenger/groups/${mediaType}`);
     mediaUrl = uploaded.secure_url;
+    mediaProvider = uploaded.provider;
+    mediaStorageKey = uploaded.storageKey;
   }
-  const created = await Message.create({ conversationId: group._id, sender: req.user._id, text: text.trim(), replyTo: reply?._id, mediaUrl, mediaType, readBy: [req.user._id] });
+  const created = await Message.create({ conversationId: group._id, sender: req.user._id, text: text.trim(), replyTo: reply?._id, mediaUrl, mediaType, mediaProvider, mediaStorageKey, readBy: [req.user._id] });
   const message = messageView(await Message.findById(created._id).populate(messagePopulate));
   await Group.updateOne({ _id: group._id }, { $max: { updatedAt: created.createdAt } }, { timestamps: false });
   group.updatedAt = created.createdAt;

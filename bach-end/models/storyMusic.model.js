@@ -21,6 +21,10 @@ const storyMusicSchema = new mongoose.Schema({
     type: String, // Cloudinary public id
     required: true
   },
+  mediaProvider: { type: String, default: null },
+  mediaStorageKey: { type: String, default: null },
+  imageProvider: { type: String, default: null },
+  imageStorageKey: { type: String, default: null },
   duration: {
     type: Number, // Thời lượng nhạc (giây)
     default: null

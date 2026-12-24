@@ -23,7 +23,8 @@ type NotificationPost = {
   fileUrl?: string;
   type?: string;
   caption?: string;
-  media?: Array<{ url?: string; type?: string }>;
+  posterUrl?: string;
+  media?: Array<{ url?: string; type?: string; posterUrl?: string }>;
 };
 
 type NotificationType = {
@@ -132,7 +133,7 @@ function getPostThumb(post: NotificationType["post"]): {
     /\.(mp4|webm|mov|m4v)(\?|$)/i.test(rawUrl);
 
   if (isVideo) {
-    const poster = getVideoPosterUrl(rawUrl);
+    const poster = getVideoPosterUrl(rawUrl, firstMedia?.posterUrl || post.posterUrl);
     return { src: poster || null, isVideo: true };
   }
   return { src: rawUrl, isVideo: false };

@@ -16,7 +16,7 @@ import { GoHeartFill } from "react-icons/go";
 import { FaComment } from "react-icons/fa";
 import { getExplorePosts } from "@/services/PostService";
 import { getPostMediaItems } from "@/components/common/MediaCarousel";
-import { getVideoPosterUrl } from "@/utils/mediaUrl";
+import { getOptimizedImageUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 import { useCount } from "@/hooks/useCount";
 import { useVirtualizer } from "@/hooks/useVirtualizer";
 import {
@@ -77,7 +77,7 @@ const ExploreTile = memo(
     const isVideo = first?.type === "video" || post.type === "video";
     const isMulti = mediaItems.length > 1;
     const rawMediaUrl = first?.url || post.fileUrl || "";
-    const posterUrl = isVideo ? getVideoPosterUrl(rawMediaUrl) : "";
+    const posterUrl = isVideo ? getVideoPosterUrl(rawMediaUrl) || "" : getOptimizedImageUrl(rawMediaUrl, undefined, "thumb");
     const thumbUrl = isVideo ? posterUrl || rawMediaUrl : rawMediaUrl;
 
     return (
@@ -419,7 +419,7 @@ export default function ExploreUi() {
       const first = items[0];
       const url =
         first?.type === "video" || np.type === "video"
-          ? getVideoPosterUrl(first?.url || np.fileUrl)
+          ? getVideoPosterUrl(first?.url || np.fileUrl, first?.posterUrl || np.posterUrl)
           : first?.url || np.fileUrl;
       if (url) {
         const img = new window.Image();

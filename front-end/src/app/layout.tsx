@@ -20,7 +20,14 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+// Public R2 bucket origins (non-secret). NEXT_PUBLIC_MEDIA_ORIGINS is comma-separated, e.g. https://pub-xxx.r2.dev
+const MEDIA_ORIGINS = (process.env.NEXT_PUBLIC_MEDIA_ORIGINS || "")
+  .split(",")
+  .map((o) => o.trim().replace(/\/+$/, ""))
+  .filter((o) => /^https:\/\//.test(o));
+
 export default function RootLayout(props: { children: React.ReactNode }) {
+  const mediaOrigins = MEDIA_ORIGINS;
   return (
     <html
       lang={AppConfig.locale}
@@ -28,13 +35,16 @@ export default function RootLayout(props: { children: React.ReactNode }) {
       suppressHydrationWarning
     >
       <head>
-        <link rel="preconnect" href="https://res.cloudinary.com" />
+        <link rel="preconnect" href="https://ik.imagekit.io" />
         <link
           rel="preconnect"
-          href="https://res.cloudinary.com"
+          href="https://ik.imagekit.io"
           crossOrigin="anonymous"
         />
-        <link rel="dns-prefetch" href="https://res.cloudinary.com" />
+        <link rel="dns-prefetch" href="https://ik.imagekit.io" />
+        {mediaOrigins.map((origin) => (
+          <link key={origin} rel="dns-prefetch" href={origin} />
+        ))}
         <ThemeScript />
       </head>
       <body className="antialiased" style={{ margin: 0, padding: 0 }}>

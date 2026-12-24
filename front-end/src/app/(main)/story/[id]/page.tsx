@@ -209,7 +209,7 @@ export default function StoryPageDetail() {
       const rawMedia = first?.media || "";
       const coverUrl =
         mediaType === "video"
-          ? getVideoPosterUrl(rawMedia) || g.author.profilePicture || ""
+          ? getVideoPosterUrl(rawMedia, first?.posterUrl) || g.author.profilePicture || ""
           : rawMedia || g.author.profilePicture || "";
       return {
         author: g.author,

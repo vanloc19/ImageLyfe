@@ -348,10 +348,11 @@ export function prefetchVideoChunk(
     bytes?: number;
     priority?: "high" | "normal";
     group?: string;
+    posterUrl?: string | null;
   } = {}
 ): string | null {
   if (!rawUrl) return null;
-  const poster = getVideoPosterUrl(rawUrl);
+  const poster = getVideoPosterUrl(rawUrl, options.posterUrl);
   if (poster) prefetchImage(poster);
 
   const compatible = getCompatibleVideoUrl(rawUrl);
@@ -398,7 +399,8 @@ export function prefetchAudioChunk(
 
 export interface PrefetchableReel {
   fileUrl?: string;
-  media?: { url?: string; type?: "image" | "video" }[];
+  posterUrl?: string | null;
+  media?: { url?: string; type?: "image" | "video"; posterUrl?: string }[];
   author?: { profilePicture?: string };
   fallbackAudio?: { url?: string } | null;
 }
@@ -441,7 +443,7 @@ export function prefetchReelsWindow(
       const compatible = getCompatibleVideoUrl(rawVideo);
       if (compatible) keepUrls.add(compatible);
 
-      const poster = getVideoPosterUrl(rawVideo);
+      const poster = getVideoPosterUrl(rawVideo, videoMedia?.posterUrl || reel.posterUrl);
       if (poster) prefetchImage(poster);
 
       if (i > activeIndex) {
@@ -476,6 +478,7 @@ export function prefetchReelsWindow(
 export interface PrefetchableStoryItem {
   mediaUrl?: string;
   media?: string;
+  posterUrl?: string | null;
   mediaType?: string;
   audioUrl?: string;
   audio?: string;
@@ -503,7 +506,7 @@ export function prefetchStoryItems(
       if (isVideo) {
         const distance = i - startIndex;
         if (ios) {
-          const poster = getVideoPosterUrl(mediaUrl);
+          const poster = getVideoPosterUrl(mediaUrl, item.posterUrl);
           if (poster) prefetchImage(poster);
           if (distance <= 1) {
             const compatible = getCompatibleVideoUrl(mediaUrl);
@@ -511,6 +514,7 @@ export function prefetchStoryItems(
           }
         } else {
           prefetchVideoChunk(mediaUrl, {
+            posterUrl: item.posterUrl,
             priority: distance <= 1 ? "high" : "normal",
             bytes:
               distance <= 1 ? DEFAULT_HIGH_PRIORITY_BYTES : DEFAULT_NORMAL_BYTES,
@@ -534,8 +538,9 @@ export function prefetchStoryItems(
 
 export interface PrefetchableHomePost {
   fileUrl?: string;
+  posterUrl?: string | null;
   type?: "image" | "video";
-  media?: { url?: string; type?: "image" | "video" }[];
+  media?: { url?: string; type?: "image" | "video"; posterUrl?: string }[];
   author?: { profilePicture?: string };
 }
 
@@ -563,13 +568,13 @@ export function prefetchHomePostsWindow(
       Array.isArray(post.media) && post.media.length > 0
         ? post.media
         : post.fileUrl
-        ? [{ url: post.fileUrl, type: post.type || "image" }]
+        ? [{ url: post.fileUrl, posterUrl: post.posterUrl || undefined, type: post.type || "image" }]
         : [];
 
     for (const item of mediaList.slice(0, 3)) {
       if (!item?.url) continue;
       if (item.type === "video") {
-        const poster = getVideoPosterUrl(item.url);
+        const poster = getVideoPosterUrl(item.url, item.posterUrl);
         if (poster) prefetchImage(poster);
         if (!ios && videosQueued < 2) {
           videosQueued += 1;

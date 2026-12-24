@@ -4,8 +4,7 @@ import Comment from "../models/comment.model.js";
 import VirtualInteraction from "../models/virtualInteraction.model.js";
 import IssueReport from "../models/issueReport.model.js";
 import Story from "../models/story.model.js";
-import cloudinary from "../config/cloudinary.config.js";
-import { uploadImage } from "../utils/cloudinaryUpload.js";
+import { uploadImage, deleteMedia } from "../utils/mediaUpload.js";
 import mongoose from "mongoose";
 import {
   VIRTUAL_USERS,
@@ -590,9 +589,15 @@ export const uploadAvatar = async (req, res) => {
 
     if (userToUpdate.profilePicturePublicId) {
       try {
-        await cloudinary.uploader.destroy(userToUpdate.profilePicturePublicId);
-      } catch (cloudinaryError) {
-        console.error("Lỗi khi xóa ảnh cũ trên Cloudinary:", cloudinaryError);
+        await deleteMedia({
+          provider: userToUpdate.profilePictureProvider || null,
+          storageKey: userToUpdate.profilePictureStorageKey || null,
+          publicId: userToUpdate.profilePicturePublicId,
+          url: userToUpdate.profilePicture,
+          resourceType: "image",
+        });
+      } catch (deleteError) {
+        console.error("Lỗi khi xóa ảnh cũ:", deleteError);
       }
     }
 
@@ -602,7 +607,9 @@ export const uploadAvatar = async (req, res) => {
       userId,
       {
         profilePicture: result.secure_url,
-        profilePicturePublicId: result.public_id,
+        profilePicturePublicId: result.publicId,
+        profilePictureProvider: result.provider,
+        profilePictureStorageKey: result.storageKey,
       },
       { new: true }
     )
@@ -639,11 +646,19 @@ export const deleteAvatar = async (req, res) => {
     }
 
     if (user.profilePicturePublicId) {
-      await cloudinary.uploader.destroy(user.profilePicturePublicId);
+      await deleteMedia({
+        provider: user.profilePictureProvider || null,
+        storageKey: user.profilePictureStorageKey || null,
+        publicId: user.profilePicturePublicId,
+        url: user.profilePicture,
+        resourceType: "image",
+      });
     }
 
     user.profilePicture = User.schema.path("profilePicture").defaultValue;
     user.profilePicturePublicId = null;
+    user.profilePictureProvider = null;
+    user.profilePictureStorageKey = null;
     await user.save();
 
     const userResponse = user.toObject();

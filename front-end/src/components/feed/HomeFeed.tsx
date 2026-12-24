@@ -19,7 +19,7 @@ import type { PostMediaItem } from "@/types/Home";
 import { socketService } from "@/libs/SocketClient";
 import { useHandleUserClick } from "@/hooks/useHandleUserClick";
 import VideoPlayer from "@/components/common/VideoPlayer";
-import { getVideoPosterUrl } from "@/utils/mediaUrl";
+import { getOptimizedImageUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchStoryHome } from "@/store/story";
 import { prefetchProfileBundle } from "@/utils/profilePrefetch";
@@ -168,8 +168,8 @@ const PostItem = memo(
       if (videoAspect !== null) return;
       const probeUrl =
         post.type === "video"
-          ? getVideoPosterUrl(post.fileUrl)
-          : mediaItems[0]?.url || post.fileUrl;
+          ? getVideoPosterUrl(post.fileUrl, post.posterUrl)
+          : getOptimizedImageUrl(mediaItems[0]?.url || post.fileUrl);
       if (!probeUrl || typeof window === "undefined") return;
       let cancelled = false;
       const probe = new window.Image();
@@ -422,7 +422,7 @@ const PostItem = memo(
               >
                 {post.type === "image" ? (
                   <Image
-                    src={post.fileUrl}
+                    src={getOptimizedImageUrl(activeMedia?.url || post.fileUrl)}
                     alt={post.caption || post.author.username}
                     fill
                     unoptimized={
@@ -450,7 +450,7 @@ const PostItem = memo(
                       videoRefs.current[post._id] = el;
                     }}
                     src={post.fileUrl}
-                    posterUrl={post.posterUrl}
+                    posterUrl={getVideoPosterUrl(post.fileUrl, post.posterUrl)}
                     autoPlay={isVisible}
                     preload={isVisible || shouldPreloadVideo ? "auto" : "none"}
                     loop

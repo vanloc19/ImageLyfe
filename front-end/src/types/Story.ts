@@ -26,6 +26,7 @@ export interface Story {
     checkMark?: boolean;
   };
   media?: string;
+  posterUrl?: string | null;
   mediaType?: string;
   audio?: string;
   audioStart?: number;

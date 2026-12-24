@@ -2,7 +2,7 @@ import Story from '../models/story.model.js';
 import User from '../models/user.model.js';
 import ArchivedStorie from '../models/archivedStory.model.js';
 import StoryMusic from '../models/storyMusic.model.js';
-import { uploadImage, uploadVideo, uploadAudio } from '../utils/cloudinaryUpload.js';
+import { uploadImage, uploadVideo, uploadAudio } from '../utils/mediaUpload.js';
 import { viewStory } from '../server/story.service.js';
 import { getIO } from '../middlewares/socket.middleware.js';
 import {
@@ -50,6 +50,7 @@ export const getArchivedStories = async (req, res) => {
       },
       audio: story.audio || null,
       audioPublicId: story.audioPublicId || null,
+      posterUrl: story.posterUrl || null,
       audioDuration: story.audioDuration || null,
       hasAudio: story.mediaType.includes('/audio'),
       isVideoWithAudio: story.mediaType === 'video/audio',
@@ -77,6 +78,7 @@ export const createStory = async (req, res) => {
   try {
     const {
       caption,
+      posterDataUrl,
       musicId,
       audioUrl: bodyAudioUrl,
       audioStart: bodyAudioStart,
@@ -131,7 +133,14 @@ export const createStory = async (req, res) => {
     if (baseMediaType === 'image') {
       mediaResult = await uploadImage(mediaFile.path, 'stories');
     } else {
-      mediaResult = await uploadVideo(mediaFile.path, 'stories');
+      const posterBuffer =
+        typeof posterDataUrl === 'string' && posterDataUrl.startsWith('data:image/')
+          ? Buffer.from(posterDataUrl.split(',')[1] || '', 'base64')
+          : null;
+      mediaResult = await uploadVideo(mediaFile.path, 'stories', {
+        posterBuffer,
+        posterMime: /^data:(image\/[a-z0-9.+-]+);/i.exec(posterDataUrl || '')?.[1] || 'image/jpeg',
+      });
       const parsedBodyDur = Number(bodyVideoDuration);
       const rawDur =
         Number(mediaResult.duration) ||
@@ -160,7 +169,11 @@ export const createStory = async (req, res) => {
       author: authorId,
       media: mediaResult.secure_url,
       mediaType,
-      mediaPublicId: mediaResult.public_id,
+      mediaPublicId: mediaResult.publicId,
+      mediaProvider: mediaResult.provider,
+      mediaStorageKey: mediaResult.storageKey,
+      posterUrl: mediaResult.posterUrl || null,
+      posterStorageKey: mediaResult.posterStorageKey || null,
       caption,
       showMusicCard: bodyShowMusicCard !== 'false',
       captionPos: {
@@ -177,7 +190,9 @@ export const createStory = async (req, res) => {
     // Gắn thông tin nhạc (ưu tiên file upload rời, nếu không thì dùng nhạc từ kho StoryMusic)
     if (audioResult) {
       storyData.audio = audioResult.secure_url;
-      storyData.audioPublicId = audioResult.public_id;
+      storyData.audioPublicId = audioResult.publicId;
+      storyData.audioProvider = audioResult.provider;
+      storyData.audioStorageKey = audioResult.storageKey;
       storyData.audioStart = Math.max(0, Number(bodyAudioStart) || 0);
       const targetDur =
         baseMediaType === 'video' && videoDuration
@@ -209,6 +224,8 @@ export const createStory = async (req, res) => {
 
       storyData.audio = resolvedUrl;
       storyData.audioPublicId = selectedMusicDoc?.mediaPublicId || null;
+      storyData.audioProvider = selectedMusicDoc?.mediaProvider || null;
+      storyData.audioStorageKey = selectedMusicDoc?.mediaStorageKey || null;
       storyData.audioStart = Math.round(parsedStart * 10) / 10;
       storyData.audioDuration = Math.max(3, Math.round(finalAudioDuration * 10) / 10);
       storyData.musicInfo = {

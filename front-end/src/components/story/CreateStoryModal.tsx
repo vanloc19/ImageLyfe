@@ -11,6 +11,7 @@ import UploadPostUi from "@/components/post/upload/UploadPostFlow";
 import type { StorySlideConfig } from "@/components/post/upload/steps/StoryMusicStep";
 import LoadingComponent from "@/components/common/LoadingOverlay";
 import { createStoryApi, getStoryMusicList } from "@/services/StoryService";
+import { optimizeVideoForUpload } from "@/utils/videoOptimize";
 import type { StoryMusicTrack } from "@/types/Story";
 import { useBodyScrollLock } from "@/utils/bodyScrollLock";
 import { getSessionUsername } from "@/utils/authSession";
@@ -683,6 +684,7 @@ export default function CreateStoryModal({
     try {
       for (let i = 0; i < filesRef.current.length; i += 1) {
         let uploadFile = filesRef.current[i];
+        let formDataPoster: string | null = null;
         const kind = mediaTypes[i] || "image";
         const cfg = slideConfigs[i] || createDefaultSlideConfig();
 
@@ -693,10 +695,22 @@ export default function CreateStoryModal({
           uploadFile = new File([blob], `story-${Date.now()}-${i}.jpg`, {
             type: "image/jpeg",
           });
+        } else if (kind === "video") {
+          // Client-side 720p H.264/AAC faststart + poster capture before upload to R2/ImageKit.
+          const optimized = await optimizeVideoForUpload(uploadFile, {
+            trimStart: 0,
+            trimEnd: cfg.selectedMusic ? computeEffectiveDuration(cfg, "video") : 0,
+            muteAudio: Boolean(cfg.muteOriginalAudio),
+          });
+          uploadFile = optimized.file;
+          if (optimized.posterDataUrl) {
+            formDataPoster = optimized.posterDataUrl;
+          }
         }
 
         const formData = new FormData();
         formData.append("media", uploadFile);
+        if (formDataPoster) formData.append("posterDataUrl", formDataPoster);
 
         if (cfg.caption.trim()) {
           formData.append("caption", cfg.caption.trim());

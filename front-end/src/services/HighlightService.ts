@@ -9,6 +9,7 @@ export type HighlightItem = {
   _id?: string;
   media: string;
   mediaType: "image" | "video";
+  posterUrl?: string;
   caption?: string;
   createdAt?: string;
 };

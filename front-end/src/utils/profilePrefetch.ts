@@ -104,7 +104,7 @@ export async function fetchAndCacheProfilePosts<T = unknown>(params: {
       const p = item as {
         fileUrl?: string;
         type?: string;
-        media?: { url?: string; type?: string }[];
+        media?: { url?: string; type?: string; posterUrl?: string }[];
       };
       const firstMedia =
         Array.isArray(p?.media) && p.media.length > 0 ? p.media[0] : null;
@@ -114,7 +114,7 @@ export async function fetchAndCacheProfilePosts<T = unknown>(params: {
         (!firstMedia && p?.type === "video");
       if (!url) return;
       if (isVideo) {
-        const poster = getVideoPosterUrl(url);
+        const poster = getVideoPosterUrl(url, firstMedia?.posterUrl);
         if (poster) prefetchImage(poster);
       } else {
         prefetchImage(url);
