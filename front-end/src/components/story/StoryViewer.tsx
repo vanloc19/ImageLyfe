@@ -1286,7 +1286,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                     >
                       {idx === current ? (
                         isVideoSlide ? (
-                          <div className={`${styles.storySlideReveal} w-full h-full flex items-center justify-center bg-black relative select-none`}>
+                          <div className="w-full h-full flex items-center justify-center bg-black relative select-none">
                             <StoryPooledVideoHost
                               key={s._id}
                               storyId={s._id}
@@ -1328,7 +1328,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                             />
                           </div>
                         ) : (
-                          <div className={`${styles.storySlideReveal} w-full h-full flex items-center justify-center relative select-none overflow-hidden`}>
+                          <div className="w-full h-full flex items-center justify-center relative select-none overflow-hidden">
                             {/* Same plain <img> structure as neighbor slides: swapping markup mid-scroll
                                 causes WebKit repaint stalls and off-snap scroll positions. */}
                             {/* eslint-disable-next-line @next/next/no-img-element */}
