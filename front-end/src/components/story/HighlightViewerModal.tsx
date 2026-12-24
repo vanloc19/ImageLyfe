@@ -621,7 +621,7 @@ export default function HighlightViewerModal({
                                   src={getCompatibleVideoUrl(sl.media)}
                                   poster={getVideoPosterUrl(sl.media, sl.posterUrl)}
                                   crossOrigin={
-                                    shouldUseVideoCrossOrigin()
+                                    shouldUseVideoCrossOrigin(sl.media)
                                       ? "anonymous"
                                       : undefined
                                   }

@@ -66,18 +66,32 @@ export function isMobileVideoEnvironment(): boolean {
   return isIOSWebKit() || window.innerWidth <= 768;
 }
 
+// R2 public buckets (pub-*.r2.dev) return no Access-Control-Allow-Origin header, and setting
+// crossOrigin="anonymous" on a non-CORS response makes desktop browsers reject playback entirely.
+// Only request CORS mode for hosts known to send ACAO (legacy Cloudinary, ImageKit, Mixkit stock).
+export function isVideoCorsHost(url?: string | null): boolean {
+  if (!url || !/^https?:\/\//i.test(url)) return false;
+  try {
+    return !new URL(url).hostname.toLowerCase().endsWith(".r2.dev");
+  } catch {
+    return false;
+  }
+}
+
 // Desktop AmbientGlow reads video pixels via 2D Canvas (requiring CORS).
 // Mobile/iOS disables AmbientGlow, so omitting crossOrigin lets AVFoundation/CoreMedia
 // stream directly without WebKit CORS MediaResourceLoader overhead.
-export function shouldUseVideoCrossOrigin(): boolean {
-  return !isMobileVideoEnvironment();
+export function shouldUseVideoCrossOrigin(src?: string | null): boolean {
+  if (isMobileVideoEnvironment()) return false;
+  if (src !== undefined && !isVideoCorsHost(src)) return false;
+  return true;
 }
 
 export function applyVideoCrossOrigin(
   video: HTMLVideoElement,
   src?: string | null
 ): void {
-  if (shouldUseVideoCrossOrigin() && src && src.startsWith("http")) {
+  if (shouldUseVideoCrossOrigin(src) && src && src.startsWith("http")) {
     video.crossOrigin = "anonymous";
   } else {
     video.removeAttribute("crossorigin");

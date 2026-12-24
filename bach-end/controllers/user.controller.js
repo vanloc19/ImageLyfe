@@ -84,12 +84,12 @@ function buildVirtualFollowSample(virtualMeta, listType, realUsers = [], maxItem
   const curatedCount = Math.min(desiredVirtualCount, VIRTUAL_USERS.length);
   sampleFromPool(VIRTUAL_USERS, curatedCount, 7);
 
-  // Fill remaining slots with EXTENDED_USERS (preferring Cloudinary-hosted avatars first)
+  // Fill remaining slots with EXTENDED_USERS (preferring migrated ImageKit avatars first)
   if (sampled.length < desiredVirtualCount) {
-    const cloudinaryExtended = EXTENDED_USERS.filter((u) =>
-      String(u?.profilePicture || "").includes("res.cloudinary.com")
+    const imagekitExtended = EXTENDED_USERS.filter((u) =>
+      String(u?.profilePicture || "").includes("ik.imagekit.io")
     );
-    sampleFromPool(cloudinaryExtended, desiredVirtualCount, 13);
+    sampleFromPool(imagekitExtended, desiredVirtualCount, 13);
   }
   if (sampled.length < desiredVirtualCount) {
     sampleFromPool(EXTENDED_USERS, desiredVirtualCount, 17);
@@ -195,16 +195,17 @@ function extractPostThumbnail(post) {
   for (const item of mediaList) {
     if (!item?.url) continue;
     if (item.type === "video") {
-      const poster = toPublicVideoPosterUrl(item.url);
+      const poster = (item.posterUrl || "").trim() || toPublicVideoPosterUrl(item.url);
       if (poster) return poster;
     } else {
       return item.url;
     }
   }
   if (post?.fileUrl) {
-    return post.type === "video"
-      ? toPublicVideoPosterUrl(post.fileUrl)
-      : post.fileUrl;
+    if (post.type === "video") {
+      return (post.posterUrl || "").trim() || toPublicVideoPosterUrl(post.fileUrl);
+    }
+    return post.fileUrl;
   }
   return "";
 }

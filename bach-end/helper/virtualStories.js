@@ -211,6 +211,7 @@ function buildCreatorStories(
         author,
         media: vid.url,
         mediaType: "video",
+        posterUrl: vid.posterUrl || null,
         caption: vid.caption || "",
         audio: null,
         audioStart: 0,

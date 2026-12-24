@@ -99,11 +99,14 @@ export function getVirtualHighlightsForUser(virtualUser) {
       // Place creator's own exclusive highlight video on album 0, slide 0 only
       if (a === 0 && s === 0 && exclusiveHighlightVid && !usedUrls.has(exclusiveHighlightVid.url)) {
         usedUrls.add(exclusiveHighlightVid.url);
-        coverUrl = buildVideoThumb(exclusiveHighlightVid.url);
+        const posterUrl =
+          exclusiveHighlightVid.posterUrl || buildVideoThumb(exclusiveHighlightVid.url);
+        coverUrl = posterUrl;
         items.push({
           _id: `vhitem_${virtualUser.username}_${a}_${s}`,
           media: exclusiveHighlightVid.url,
           mediaType: 'video',
+          posterUrl: posterUrl || null,
           caption: exclusiveHighlightVid.caption || theme.captions[0],
           createdAt,
         });
@@ -126,7 +129,10 @@ export function getVirtualHighlightsForUser(virtualUser) {
     }
 
     if (!coverUrl && items[0]) {
-      coverUrl = items[0].mediaType === 'image' ? items[0].media : buildVideoThumb(items[0].media);
+      coverUrl =
+        items[0].mediaType === 'image'
+          ? items[0].media
+          : items[0].posterUrl || buildVideoThumb(items[0].media);
     }
 
     if (items.length > 0) {
