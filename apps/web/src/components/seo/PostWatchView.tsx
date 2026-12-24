@@ -5,7 +5,7 @@ import type {
   PublicFeedPreviewItem,
 } from "@/libs/PostSeo";
 import { SITE_NAME } from "@/libs/Seo";
-import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
+import { getCompatibleVideoUrl, getOptimizedImageUrl } from "@/utils/mediaUrl";
 import { PublicContentGrid } from "./PublicContentGrid";
 import { CommentList } from "./ReelWatchView";
 import styles from "./WatchView.module.scss";
@@ -54,7 +54,7 @@ export function PostWatchView({ post, related, canonicalPath }: PostWatchViewPro
                 controls
                 playsInline
                 preload="metadata"
-                poster={post.thumbnailUrl || undefined}
+                poster={post.thumbnailUrl ? getOptimizedImageUrl(post.thumbnailUrl, 720, "thumb") : undefined}
                 src={getCompatibleVideoUrl(post.videoUrl || post.fileUrl)}
               >
                 Trình duyệt của bạn không hỗ trợ phát video.

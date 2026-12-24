@@ -6,7 +6,7 @@ import type {
   PublicFeedPreviewItem,
 } from "@/libs/PostSeo";
 import { SITE_NAME } from "@/libs/Seo";
-import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
+import { getCompatibleVideoUrl, getOptimizedImageUrl } from "@/utils/mediaUrl";
 import { PublicContentGrid } from "./PublicContentGrid";
 import styles from "./WatchView.module.scss";
 
@@ -112,7 +112,7 @@ export function ReelWatchView({ reel, related, canonicalPath }: ReelWatchViewPro
                 controls
                 playsInline
                 preload="metadata"
-                poster={reel.thumbnailUrl || undefined}
+                poster={reel.thumbnailUrl ? getOptimizedImageUrl(reel.thumbnailUrl, 720, "thumb") : undefined}
                 src={videoSrc}
               >
                 Trình duyệt của bạn không hỗ trợ phát video.
