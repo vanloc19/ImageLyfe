@@ -11,6 +11,7 @@
     "dev": "npm run dev -w apps/web & npm run server -w apps/gateway & wait",
     "start": "npm run start -w apps/gateway",
     "test": "npm run test -w apps/gateway",
+    "check": "node scripts/check-architecture.mjs",
     "build": "npm run build -w apps/web",
     "backfill:media": "node scripts/backfillCloudinaryMedia.js"
   },
