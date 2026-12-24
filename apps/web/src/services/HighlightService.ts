@@ -1,7 +1,7 @@
 "use client";
 
 import { invalidateSWR } from "@/utils/fastCache";
-import { apiFetch, getApiBaseUrl } from "@/utils/authSession";
+import { apiFetch, getApiBaseUrl, getUploadApiBaseUrl } from "@/utils/authSession";
 
 const getBaseUrl = () => `${getApiBaseUrl()}/highlights`;
 
@@ -72,7 +72,7 @@ export async function createHighlight(payload: {
     });
   }
 
-  const res = await apiFetch(getBaseUrl(), {
+  const res = await apiFetch(`${getUploadApiBaseUrl()}/highlights`, {
     method: "POST",
     headers: buildJsonHeaders(hasFiles),
     body,
@@ -113,7 +113,7 @@ export async function updateHighlight(
     body = JSON.stringify(payload);
   }
 
-  const res = await apiFetch(`${getBaseUrl()}/${encodeURIComponent(id)}`, {
+  const res = await apiFetch(`${getUploadApiBaseUrl()}/highlights/${encodeURIComponent(id)}`, {
     method: "PATCH",
     headers: buildJsonHeaders(hasFiles),
     body,

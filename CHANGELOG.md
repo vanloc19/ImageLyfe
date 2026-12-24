@@ -4,6 +4,11 @@ All notable changes to ImageLyfe, built from the repository git history.
 
 ## Unreleased
 
+### Same-origin API proxy
+- Web REST/auth calls now use relative `/api/*` backed by a Next.js rewrite to server-only `BACKEND_ORIGIN` (Render fallback), so the gateway domain no longer appears in the Google OAuth flow or normal browser API traffic.
+- Google OAuth callback moved to `GOOGLE_CALLBACK_URL` (production default `https://imagelyfe.vercel.app/api/auth/google/callback`); auth cookies use `SameSite=Lax` without a hardcoded domain and trust proxy stays enabled.
+- Socket.IO (`NEXT_PUBLIC_SOCKET_URL`) and large uploads (`NEXT_PUBLIC_UPLOAD_URL`) keep their direct gateway path and remain documented as intentional backend-origin exposure.
+
 ### Repository layout and tooling
 - Split every service under `services/*` into `controllers/`, `routes/`, `services/` and `sockets/`; `index.js` stays at the service root with unchanged public API.
 - Grouped root `tests/` by service (`chat`, `user`, `media`, `common`, `web`, `scripts`) with the same test count.

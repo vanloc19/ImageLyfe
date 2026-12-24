@@ -1,7 +1,7 @@
 // server/home.ts
 import { SuggestUsersResponse } from "@/types/User";
 import { invalidateSWR } from "@/utils/fastCache";
-import { apiFetch, getApiBaseUrl } from "@/utils/authSession";
+import { apiFetch, getApiBaseUrl, getUploadApiBaseUrl } from "@/utils/authSession";
 
 const getBaseUrl = () => `${getApiBaseUrl()}/home`;
 
@@ -71,7 +71,7 @@ export const getStoryHome = async () => {
 export const createStory = async (formData: FormData) => {
   try {
     // Không set Content-Type cho FormData, browser sẽ tự động set với boundary
-    const response = await apiFetch(`${getBaseUrl()}/createStory`, {
+    const response = await apiFetch(`${getUploadApiBaseUrl()}/home/createStory`, {
       method: "POST",
       body: formData,
     });

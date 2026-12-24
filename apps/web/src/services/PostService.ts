@@ -1,12 +1,12 @@
 // server/posts.tsx
 
 import { invalidateSWR } from "@/utils/fastCache";
-import { apiFetch, getApiBaseUrl } from "@/utils/authSession";
+import { apiFetch, getApiBaseUrl, getUploadApiBaseUrl } from "@/utils/authSession";
 
 const getBaseUrl = () => `${getApiBaseUrl()}/posts`;
 
 export const createPost = async (formData: FormData) => {
-  const res = await apiFetch(`${getBaseUrl()}/create`, {
+  const res = await apiFetch(`${getUploadApiBaseUrl()}/posts/create`, {
     method: "POST",
     body: formData,
   });

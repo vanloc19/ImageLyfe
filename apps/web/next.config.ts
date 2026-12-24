@@ -2,14 +2,14 @@ import crypto from "crypto";
 import path from "path";
 import type { NextConfig } from "next";
 
+// Server-only upstream origin for the same-origin `/api/*` proxy (never exposed to the browser bundle).
+// In production the gateway is hidden behind https://imagelyfe.vercel.app/api/*; unset falls back to Render.
+const DEFAULT_BACKEND_ORIGIN = "https://social-api-xwub.onrender.com";
+
 function resolveBackendOrigin(): string {
-  const raw = (
-    process.env.BACKEND_INTERNAL_URL ||
-    process.env.NEXT_PUBLIC_API_URL ||
-    ""
-  ).trim();
-  if (!raw) return "";
-  const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  const raw = (process.env.BACKEND_ORIGIN || "").trim();
+  const origin = raw || DEFAULT_BACKEND_ORIGIN;
+  const withProto = /^https?:\/\//i.test(origin) ? origin : `https://${origin}`;
   return withProto.replace(/\/+$/, "");
 }
 
@@ -181,14 +181,14 @@ const nextConfig: NextConfig = {
     return config;
   },
 
-  // Same-origin API & encrypted media streaming proxy:
-  // keeps HttpOnly refresh cookies strictly first-party (fixes iOS Safari ITP) and hides upstream origins.
+  // Same-origin API proxy (keeps the Render gateway origin out of browser network traffic).
+  // Local `/api/link-preview` route still wins because array rewrites run in the afterFiles phase.
+  // Large uploads and Socket.IO intentionally bypass this rewrite (Vercel body limit / WebSocket).
   async rewrites() {
     const backendOrigin = resolveBackendOrigin();
-    if (!backendOrigin) return [];
     return [
       {
-        source: "/api/v1/:path*",
+        source: "/api/:path*",
         destination: `${backendOrigin}/api/:path*`,
       },
     ];

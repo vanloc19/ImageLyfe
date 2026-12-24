@@ -222,13 +222,8 @@ export default function AccountSwitcherModal({
     if (googleRedirecting || typeof window === "undefined") return;
     beginAccountSwitch();
     setGoogleRedirecting(true);
-    const apiBase = (process.env.NEXT_PUBLIC_API_URL || "")
-      .trim()
-      .replace(/\/+$/, "");
     const frontendOrigin = encodeURIComponent(window.location.origin);
-    const targetUrl = apiBase
-      ? `${apiBase}/api/auth/google/start?frontendOrigin=${frontendOrigin}&mode=add_account`
-      : `/api/v1/auth/google/start?frontendOrigin=${frontendOrigin}&mode=add_account`;
+    const targetUrl = `/api/auth/google/start?frontendOrigin=${frontendOrigin}&mode=add_account`;
     window.requestAnimationFrame(() => {
       window.location.assign(targetUrl);
     });

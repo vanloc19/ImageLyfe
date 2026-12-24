@@ -2,7 +2,7 @@
 "use client";
 
 import type { Message } from "@/types/User";
-import { apiFetch, getApiBaseUrl } from "@/utils/authSession";
+import { apiFetch, getApiBaseUrl, getUploadApiBaseUrl } from "@/utils/authSession";
 
 const getBaseUrl = () => getApiBaseUrl();
 
@@ -159,7 +159,7 @@ export const sendMessage = async (
     formData.append("message", message);
     if (replyTo) formData.append("replyTo", replyTo);
     formData.append("file", file);
-    const response = await apiFetch(`${getBaseUrl()}/messenger/sendMessage`, {
+    const response = await apiFetch(`${getUploadApiBaseUrl()}/messenger/sendMessage`, {
       method: "POST",
       body: formData,
     });

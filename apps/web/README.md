@@ -143,8 +143,9 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 Create a `.env.local` file in the root directory:
 
 ```env
-NEXT_PUBLIC_API_URL=http://localhost:5000
+BACKEND_ORIGIN=http://localhost:5000
 NEXT_PUBLIC_SOCKET_URL=http://localhost:5000
+NEXT_PUBLIC_UPLOAD_URL=http://localhost:5000
 NEXT_PUBLIC_GOOGLE_CLIENT_ID=your_google_client_id
 NEXT_PUBLIC_PEER_HOST=your_peer_host
 NEXT_PUBLIC_PEER_PORT=443

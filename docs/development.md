@@ -29,7 +29,7 @@ Never commit `.env*` files. The gateway loads `apps/gateway/.env` and then overr
 | `MONGODB_URI` | MongoDB connection string |
 | `JWT_SECRET` | JWT signing secret |
 | `FRONTEND_URL`, `ALLOWED_ORIGINS` | Allowed browser origins (CORS + OAuth redirects) |
-| `GOOGLE_APP_ID`, `GOOGLE_APP_SECRET`, `GOOGLE_REDIRECT_URI` | Google OAuth (redirect default: `<host>/api/auth/google/callback`) |
+| `GOOGLE_APP_ID`, `GOOGLE_APP_SECRET`, `GOOGLE_CALLBACK_URL` | Google OAuth (production default `https://imagelyfe.vercel.app/api/auth/google/callback`; dev default `<host>/api/auth/google/callback`) |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | Optional TURN/ICE credentials (falls back to public STUN) |
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Group call SFU (optional fallback providers via `LIVEKIT_FALLBACK_*`) |
 | `IMAGEKIT_URL_ENDPOINT_1..3`, `IMAGEKIT_PUBLIC_KEY_1..3`, `IMAGEKIT_PRIVATE_KEY_1..3` | Image upload pools |
@@ -40,9 +40,9 @@ Never commit `.env*` files. The gateway loads `apps/gateway/.env` and then overr
 
 | Key | Purpose |
 | --- | --- |
-| `NEXT_PUBLIC_API_URL` | Public gateway origin used by browser data calls (local: `http://localhost:5000`) |
+| `BACKEND_ORIGIN` | Server-only gateway origin used by the Next.js `/api/:path*` rewrite and SSR metadata (local: `http://localhost:5000`) |
+| `NEXT_PUBLIC_UPLOAD_URL` | Optional direct gateway origin for large multipart uploads (local: `http://localhost:5000`; falls back to `NEXT_PUBLIC_SOCKET_URL`) |
 | `NEXT_PUBLIC_SOCKET_URL` | Socket.IO origin (local: `http://localhost:5000`) |
-| `BACKEND_INTERNAL_URL` | Server-side gateway origin used by Next rewrites/SSR (local: `http://localhost:5000`) |
 | `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SITE_NAME` | Canonical site URL and brand name for SEO metadata |
 | `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`, `NEXT_PUBLIC_BING_SITE_VERIFICATION`, `NEXT_PUBLIC_YANDEX_VERIFICATION` | Optional SEO verification tags |
 | `NEXT_PUBLIC_MEDIA_HOSTS`, `NEXT_PUBLIC_MEDIA_ORIGINS` | Extra allowed media hosts/origins |
@@ -83,8 +83,11 @@ Starts MongoDB (`127.0.0.1:27017`, volume `mongo-data`), the gateway (`:5000`) a
 ```bash
 ALLOWED_ORIGINS=http://localhost:3000 FRONTEND_URL=http://localhost:3000 \
 JWT_SECRET=change-me MONGODB_URI=mongodb://mongo:27017/imagelyfe \
+GOOGLE_CALLBACK_URL=http://localhost:3000/api/auth/google/callback \
 docker compose up --build
 ```
+
+Local browser API/auth calls use relative `/api/*` (Next rewrite to `BACKEND_ORIGIN=http://gateway:5000`); uploads use `NEXT_PUBLIC_UPLOAD_URL=http://localhost:5000` and Socket.IO uses `NEXT_PUBLIC_SOCKET_URL=http://localhost:5000`.
 
 Docker is intended for local runs only; deployments are described in [deploy.md](deploy.md).
 

@@ -5,7 +5,7 @@ import type { User } from "@/types/User";
 // In-memory-only Access Token & Session Store (Facebook / OAuth2 BFF pattern):
 // - Access Token (1h) lives ONLY in RAM — never written to localStorage/sessionStorage.
 // - Refresh Token (24h, sliding rotation) lives ONLY in an HttpOnly SameSite=Lax first-party cookie (`ig_rt`)
-//   proxied via Next.js `/api/v1/*`, rotated on every refresh with reuse detection.
+//   proxied via same-origin `/api/*`, rotated on every refresh with reuse detection.
 
 const USER_AVATAR_CACHE_KEY = "ig_user_avatar_url";
 
@@ -161,32 +161,33 @@ function installCrossTabAndWakeup(): void {
   }
 }
 
-function resolveDirectApiOrigin(): string {
+function resolveDirectUploadOrigin(): string {
   const raw = (
-    typeof window !== "undefined"
-      ? process.env.NEXT_PUBLIC_API_URL || ""
-      : process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || ""
+    process.env.NEXT_PUBLIC_UPLOAD_URL ||
+    process.env.NEXT_PUBLIC_SOCKET_URL ||
+    ""
   ).trim();
   if (!raw) return "";
   const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
   return withProto.replace(/\/+$/, "");
 }
 
-// Same-origin proxy strictly for Auth endpoints so HttpOnly refresh cookies (`ig_rt`)
-// stay first-party (fixes iOS Safari ITP & enables Edge middleware session checks).
+// Same-origin `/api/*` rewrite (Next.js -> gateway) keeps the gateway origin out of browser traffic
+// and keeps HttpOnly refresh cookies (`ig_rt`) first-party (fixes iOS Safari ITP).
 export function getAuthApiBaseUrl(): string {
-  if (typeof window !== "undefined") {
-    return "/api/v1/auth";
-  }
-  const origin = resolveDirectApiOrigin();
-  return origin ? `${origin}/api/auth` : "/api/v1/auth";
+  return "/api/auth";
 }
 
-// Direct backend API base URL for data endpoints (authenticated via RAM Bearer token —
-// avoids adding an unnecessary Vercel proxy hop on feed, Reels, Story, Profile, and Messenger calls).
+// Relative API base for normal REST endpoints; Next.js proxies `/api/*` to the gateway.
 export function getApiBaseUrl(): string {
-  const origin = resolveDirectApiOrigin();
-  return origin ? `${origin}/api` : "/api/v1";
+  return "/api";
+}
+
+// Large multipart uploads bypass the Vercel rewrite (4.5MB body limit) and hit the gateway directly.
+// Falls back to same-origin `/api` when no direct upload/socket origin is configured (local dev).
+export function getUploadApiBaseUrl(): string {
+  const origin = resolveDirectUploadOrigin();
+  return origin ? `${origin}/api` : "/api";
 }
 
 export function purgeSensitiveLocalStorage(): void {

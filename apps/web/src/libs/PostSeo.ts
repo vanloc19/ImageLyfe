@@ -74,12 +74,11 @@ export interface PublicFeedPreviewItem {
   createdAt?: string | null;
 }
 
+// Server-only upstream origin; production api traffic is normally proxied by Next `/api/*` rewrite.
+const DEFAULT_BACKEND_ORIGIN = "https://social-api-xwub.onrender.com";
+
 function getBackendApiBaseUrl(): string {
-  const raw = (
-    Env.NODE_ENV === "production"
-      ? Env.BACKEND_INTERNAL_URL || Env.NEXT_PUBLIC_API_URL
-      : Env.NEXT_PUBLIC_API_URL || Env.BACKEND_INTERNAL_URL
-  ).trim();
+  const raw = (Env.BACKEND_ORIGIN || DEFAULT_BACKEND_ORIGIN).trim();
   if (!raw) return "";
   const withProtocol = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
   return withProtocol.replace(/\/+$/, "");
