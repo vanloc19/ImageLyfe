@@ -64,3 +64,18 @@ test('sitemap omits unknown lastmod, video sitemap declared in robots, ambient f
   assert.match(postSeo, /staleHitRate/);
   assert.match(postSeo, /state\.cache\.delete\(key\)/);
 });
+
+test('video sitemap omits player_loc, requires content_loc, and keeps full video metadata', () => {
+  const route = read('app/video-sitemap.xml/route.ts');
+  // Search Console rejects player_loc that points at the HTML watch page.
+  assert.doesNotMatch(route, /<video:player_loc>/);
+  // The comment mentions player_loc, so only assert it is not inside an emitted XML line.
+  assert.doesNotMatch(route, /`[^`]*<video:player_loc>/);
+  assert.match(route, /filter\(\(v\) => v\.thumbnailUrl && v\.videoUrl\)/);
+  assert.match(route, /<video:content_loc>\$\{xmlEscape\(contentUrl\)\}<\/video:content_loc>/);
+  assert.match(route, /<video:thumbnail_loc>/);
+  assert.match(route, /<video:title>/);
+  assert.match(route, /<video:description>/);
+  assert.match(route, /<video:duration>/);
+  assert.match(route, /<loc>\$\{xmlEscape\(pageUrl\)\}<\/loc>/);
+});
