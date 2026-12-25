@@ -8,7 +8,7 @@ interface AmbientGlowProps {
   src?: string;
   type?: "image" | "video";
   videoElement?: HTMLVideoElement | null;
-  variant?: "feed" | "reels" | "modal" | "outerModal" | "story";
+  variant?: "feed" | "reels" | "modal" | "story";
   active?: boolean;
 }
 
@@ -140,13 +140,15 @@ function updateSmoothLightBuffer(
   outData: Uint8ClampedArray,
   blend: number,
   beatPulse: number,
-  variant: "feed" | "reels" | "modal" | "outerModal" | "story"
+  variant: "feed" | "reels" | "modal" | "story"
 ): void {
   const variantGain =
-    variant === "story" || variant === "reels"
+    variant === "story"
       ? 0.96
-      : variant === "modal" || variant === "outerModal"
+      : variant === "modal"
       ? 0.92
+      : variant === "reels"
+      ? 0.88
       : 0.86;
 
   for (let i = 0; i < raw.length; i += 4) {
@@ -253,7 +255,7 @@ function renderContinuousAmbient(
   sourceCanvas: HTMLCanvasElement,
   w: number,
   h: number,
-  variant: "feed" | "reels" | "modal" | "outerModal" | "story",
+  variant: "feed" | "reels" | "modal" | "story",
   fracX: number,
   fracY: number,
   beatPulse: number
@@ -271,14 +273,15 @@ function renderContinuousAmbient(
     // Stretch continuously across all 4 sides + corners of the vertical/square video
     drawW = w * clamp(fracX * 1.24 * pulseExpand, 0.8, 0.98);
     drawH = h * clamp(fracY * 0.98 * pulseExpand, 0.92, 0.99);
-  } else if (variant === "modal" || variant === "outerModal") {
+  } else if (variant === "modal") {
     drawW = w * clamp(fracX * 1.28 * pulseExpand, 0.84, 0.98);
     drawH = h * clamp(fracY * 0.98 * pulseExpand, 0.92, 0.99);
-  } else if (variant === "story" || variant === "reels") {
-    // Story & Reels share expansive 3D backdrop: wide lateral throw + lush corner cinema wash
+  } else if (variant === "story") {
+    // Story viewer keeps the expansive 3D backdrop: wide lateral throw + lush corner cinema wash
     drawW = w * clamp(0.92 * pulseExpand, 0.88, 0.98);
     drawH = h * clamp(0.95 * pulseExpand, 0.9, 0.99);
   } else {
+    // Reels (and default): balanced continuous aura around the centered 9:16 video
     drawW = w * clamp(0.88 * pulseExpand, 0.84, 0.97);
     drawH = h * clamp(0.92 * pulseExpand, 0.88, 0.98);
   }
@@ -303,7 +306,7 @@ function renderDirectAmbient(
   video: HTMLVideoElement,
   w: number,
   h: number,
-  variant: "feed" | "reels" | "modal" | "outerModal" | "story",
+  variant: "feed" | "reels" | "modal" | "story",
   sx: number,
   sy: number,
   sw: number,
@@ -320,10 +323,10 @@ function renderDirectAmbient(
   if (variant === "feed") {
     drawW = w * clamp(fracX * 1.24 * pulseExpand, 0.8, 0.98);
     drawH = h * clamp(fracY * 0.98 * pulseExpand, 0.92, 0.99);
-  } else if (variant === "modal" || variant === "outerModal") {
+  } else if (variant === "modal") {
     drawW = w * clamp(fracX * 1.28 * pulseExpand, 0.84, 0.98);
     drawH = h * clamp(fracY * 0.98 * pulseExpand, 0.92, 0.99);
-  } else if (variant === "story" || variant === "reels") {
+  } else if (variant === "story") {
     drawW = w * clamp(0.92 * pulseExpand, 0.88, 0.98);
     drawH = h * clamp(0.95 * pulseExpand, 0.9, 0.99);
   } else {
@@ -654,8 +657,6 @@ export default function AmbientGlow({
       ? styles.story
       : variant === "modal"
       ? styles.modal
-      : variant === "outerModal"
-      ? styles.outerModal
       : variant === "reels"
       ? styles.reels
       : styles.feed;

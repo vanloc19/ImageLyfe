@@ -78,6 +78,8 @@ interface VideoPlayerProps {
   onMuteChange?: (muted: boolean) => void;
   onVideoElement?: (el: HTMLVideoElement | null) => void;
   autoPlay?: boolean;
+  /** Temporarily pause/resume playback (e.g. while Reels is scrolling) without releasing the shared pool. */
+  suspended?: boolean;
   loop?: boolean;
   muted?: boolean;
   playsInline?: boolean;
@@ -109,6 +111,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       onMuteChange,
       onVideoElement,
       autoPlay = false,
+      suspended = false,
       loop = true,
       muted: mutedProp,
       playsInline = true,
@@ -136,6 +139,8 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     const policyMutedRef = useRef(false);
     const lastPolicyUnlockAtRef = useRef(0);
     const userPausedRef = useRef(false);
+    const suspendedRef = useRef(suspended);
+    suspendedRef.current = suspended;
 
     const [currentTime, setCurrentTime] = useState(0);
     const [duration, setDuration] = useState(0);
@@ -298,7 +303,12 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           if (!video.paused) video.pause();
           return;
         }
-        if (!autoPlay || userPausedRef.current || video.dataset.userPaused)
+        if (
+          !autoPlay ||
+          suspendedRef.current ||
+          userPausedRef.current ||
+          video.dataset.userPaused
+        )
           return;
 
         const baseDesiredMuted =
@@ -677,6 +687,26 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       primarySrc,
       src,
     ]);
+
+    // Pause/resume without releasing the shared pool or remounting the <video> (mobile Reels swipe).
+    useEffect(() => {
+      if (!shouldUseSharedPool) return;
+      const video = getActiveVideo();
+      if (!video) return;
+      if (suspended) {
+        if (!video.paused) video.pause();
+        return;
+      }
+      if (
+        autoPlay &&
+        !userPausedRef.current &&
+        !video.dataset.userPaused &&
+        !isActiveCallMediaLocked() &&
+        (isModalPlayer || !isVideoModalLocked())
+      ) {
+        attemptPlay(video);
+      }
+    }, [suspended, shouldUseSharedPool, autoPlay, attemptPlay, getActiveVideo]);
 
     // Run autoplay / pause for non-pooled videos whenever visibility or source changes
     useEffect(() => {
