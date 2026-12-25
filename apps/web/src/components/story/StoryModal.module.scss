@@ -836,7 +836,77 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  
+}
+
+/* Matched to the rendered landscape/square media box so top/bottom glows use true edge colors */
+.innerAmbientStage {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  width: 100%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+}
+
+.innerAmbientTop,
+.innerAmbientBottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: 104px;
+  max-width: none;
+  max-height: none;
+  object-fit: cover;
+  filter: blur(30px) saturate(1.18) brightness(0.65);
+  opacity: 0.62;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Note: scaleY(-1) flips mask coordinates too, so start at local TOP (0%) to keep glow against the media top edge */
+.innerAmbientTop {
+  bottom: calc(100% - 2px);
+  object-position: center top;
+  transform: scaleX(1.14) scaleY(-1);
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.92) 0%,
+    rgba(0, 0, 0, 0.5) 30%,
+    rgba(0, 0, 0, 0.14) 64%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.92) 0%,
+    rgba(0, 0, 0, 0.5) 30%,
+    rgba(0, 0, 0, 0.14) 64%,
+    transparent 100%
+  );
+}
+
+/* Note: scaleY(-1) flips mask coordinates too, so start at local BOTTOM (0%) to keep glow against the media bottom edge */
+.innerAmbientBottom {
+  top: calc(100% - 2px);
+  object-position: center bottom;
+  transform: scaleX(1.14) scaleY(-1);
+  mask-image: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.92) 0%,
+    rgba(0, 0, 0, 0.5) 30%,
+    rgba(0, 0, 0, 0.14) 64%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.92) 0%,
+    rgba(0, 0, 0, 0.5) 30%,
+    rgba(0, 0, 0, 0.14) 64%,
+    transparent 100%
+  );
 }
 
 .input {
