@@ -152,20 +152,32 @@ const StoryUi: React.FC<StoryUiProps> = ({
   const [mediaDims, setMediaDims] = React.useState<
     Record<string, { w: number; h: number }>
   >({});
-  const [sideCoverFits, setSideCoverFits] = React.useState<
-    Record<string, "cover" | "contain">
-  >({});
-  const recordSideCoverFit = React.useCallback(
-    (authorId: string, width: number, height: number) => {
-      if (!width || !height) return;
-      const fit: "cover" | "contain" = width / height > 0.85 ? "contain" : "cover";
-      setSideCoverFits((prev) =>
-        prev[authorId] === fit ? prev : { ...prev, [authorId]: fit }
+  const mediaDimsRef = React.useRef<Record<string, { w: number; h: number }>>({});
+  const recordStoryImageDims = React.useCallback(
+    (storyId: string, width: number, height: number) => {
+      if (!storyId || width <= 0 || height <= 0) return;
+      const existing = mediaDimsRef.current[storyId];
+      if (existing && existing.w === width && existing.h === height) return;
+      const dim = { w: width, h: height };
+      mediaDimsRef.current[storyId] = dim;
+      setMediaDims((prev) =>
+        prev[storyId]?.w === width && prev[storyId]?.h === height
+          ? prev
+          : { ...prev, [storyId]: dim }
+      );
+      const determinedFit = getStoryMediaFit(
+        width,
+        height,
+        typeof window !== "undefined" ? window.innerWidth <= 768 : false
+      );
+      setStoryFitStyles((prevStyles) =>
+        prevStyles[storyId] === determinedFit
+          ? prevStyles
+          : { ...prevStyles, [storyId]: determinedFit }
       );
     },
-    []
+    [setStoryFitStyles]
   );
-  const mediaDimsRef = React.useRef<Record<string, { w: number; h: number }>>({});
   const authorIdRef = React.useRef<string>(author._id);
   authorIdRef.current = author._id;
   const pointerDownRef = React.useRef<{
@@ -813,80 +825,16 @@ const StoryUi: React.FC<StoryUiProps> = ({
                     }
                   }}
                 >
-                  {itemCover &&
-                    (sideCoverFits[item.author._id] === "contain" ? (
-                      <>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={itemCover}
-                          alt=""
-                          aria-hidden="true"
-                          className={styles.sideBgBlur}
-                          draggable={false}
-                        />
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          ref={(img) => {
-                            if (
-                              img &&
-                              img.complete &&
-                              img.naturalWidth > 0 &&
-                              !sideCoverFits[item.author._id]
-                            ) {
-                              recordSideCoverFit(
-                                item.author._id,
-                                img.naturalWidth,
-                                img.naturalHeight
-                              );
-                            }
-                          }}
-                          src={itemCover}
-                          alt={item.author.username}
-                          data-side-thumb-fit="contain"
-                          className={styles.sideBgContain}
-                          draggable={false}
-                          onLoad={(e) => {
-                            const img = e.currentTarget;
-                            recordSideCoverFit(
-                              item.author._id,
-                              img.naturalWidth,
-                              img.naturalHeight
-                            );
-                          }}
-                        />
-                      </>
-                    ) : (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        ref={(img) => {
-                          if (
-                            img &&
-                            img.complete &&
-                            img.naturalWidth > 0 &&
-                            !sideCoverFits[item.author._id]
-                          ) {
-                            recordSideCoverFit(
-                              item.author._id,
-                              img.naturalWidth,
-                              img.naturalHeight
-                            );
-                          }
-                        }}
-                        src={itemCover}
-                        alt={item.author.username}
-                        data-side-thumb-fit="cover"
-                        className={styles.sideBg}
-                        draggable={false}
-                        onLoad={(e) => {
-                          const img = e.currentTarget;
-                          recordSideCoverFit(
-                            item.author._id,
-                            img.naturalWidth,
-                            img.naturalHeight
-                          );
-                        }}
-                      />
-                    ))}
+                  {itemCover && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={itemCover}
+                      alt={item.author.username}
+                      data-side-thumb-fit="cover"
+                      className={styles.sideBg}
+                      draggable={false}
+                    />
+                  )}
                   <div className={styles.sideScrim} />
                   <div className={styles.sideContent}>
                     <div
@@ -1333,6 +1281,20 @@ const StoryUi: React.FC<StoryUiProps> = ({
                                 causes WebKit repaint stalls and off-snap scroll positions. */}
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
+                              ref={(img) => {
+                                if (
+                                  img &&
+                                  img.complete &&
+                                  img.naturalWidth > 0 &&
+                                  img.naturalHeight > 0
+                                ) {
+                                  recordStoryImageDims(
+                                    s._id,
+                                    img.naturalWidth,
+                                    img.naturalHeight
+                                  );
+                                }
+                              }}
                               src={s.mediaUrl}
                               alt={s.caption || "story"}
                               draggable={false}
@@ -1344,26 +1306,11 @@ const StoryUi: React.FC<StoryUiProps> = ({
                                   img.naturalWidth > 0 &&
                                   img.naturalHeight > 0
                                 ) {
-                                  const dim = {
-                                    w: img.naturalWidth,
-                                    h: img.naturalHeight,
-                                  };
-                                  mediaDimsRef.current[s._id] = dim;
-                                  setMediaDims((prev) =>
-                                    prev[s._id]?.w === dim.w &&
-                                    prev[s._id]?.h === dim.h
-                                      ? prev
-                                      : { ...prev, [s._id]: dim }
-                                  );
-                                  const determinedFit = getStoryMediaFit(
+                                  recordStoryImageDims(
+                                    s._id,
                                     img.naturalWidth,
-                                    img.naturalHeight,
-                                    window.innerWidth <= 768
+                                    img.naturalHeight
                                   );
-                                  setStoryFitStyles((prevStyles) => ({
-                                    ...prevStyles,
-                                    [s._id]: determinedFit,
-                                  }));
                                 }
                               }}
                               className={`w-full h-full ${fitClassForThisSlide} select-none pointer-events-none`}
@@ -1386,9 +1333,36 @@ const StoryUi: React.FC<StoryUiProps> = ({
                         <div className="w-full h-full flex items-center justify-center relative select-none">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
+                            ref={(img) => {
+                              if (
+                                img &&
+                                img.complete &&
+                                img.naturalWidth > 0 &&
+                                img.naturalHeight > 0
+                              ) {
+                                recordStoryImageDims(
+                                  s._id,
+                                  img.naturalWidth,
+                                  img.naturalHeight
+                                );
+                              }
+                            }}
                             src={s.mediaUrl}
                             alt=""
                             draggable={false}
+                            onLoad={(e) => {
+                              const img = e.currentTarget;
+                              if (
+                                img.naturalWidth > 0 &&
+                                img.naturalHeight > 0
+                              ) {
+                                recordStoryImageDims(
+                                  s._id,
+                                  img.naturalWidth,
+                                  img.naturalHeight
+                                );
+                              }
+                            }}
                             className={`w-full h-full ${fitClassForThisSlide} pointer-events-none`}
                           />
                         </div>

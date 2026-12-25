@@ -312,6 +312,14 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
           });
         }
       }
+
+      // On desktop, also warm author at -2 so both left side preview cards display their first story thumbnail
+      if (!mobile) {
+        const prevAuthor2 = queue[idx - 2];
+        if (prevAuthor2?._id) {
+          void warmSingleAuthor(prevAuthor2, 1);
+        }
+      }
     },
     [warmSingleAuthor]
   );
@@ -506,9 +514,10 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         ? "video"
         : "image";
       const rawMedia = firstPrefetched?.mediaUrl || firstRaw?.media || "";
+      const rawPoster = firstPrefetched?.posterUrl || firstRaw?.posterUrl || null;
       const coverUrl =
         mediaType === "video"
-          ? getVideoPosterUrl(rawMedia) || a.profilePicture || ""
+          ? getVideoPosterUrl(rawMedia, rawPoster) || a.profilePicture || ""
           : rawMedia || a.profilePicture || "";
       return {
         author: a,
