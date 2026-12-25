@@ -15,7 +15,7 @@
 
 <br />
 
-<img src="docs/images/desktop-home-feed.jpeg" alt="ImageLyfe Desktop Home Feed" width="100%" />
+<img src="https://cdn.jsdelivr.net/gh/vanloc19/ImageLyfe@main/docs/images/desktop-home-feed.jpeg" alt="ImageLyfe Desktop Home Feed" width="100%" />
 
 </div>
 
@@ -34,28 +34,28 @@ The repository is organized as an npm-workspaces monorepo: a Next.js client (`ap
 ### Stories, Highlights & Adaptive Viewer
 
 <div align="center">
-  <img src="docs/images/stories-highlights-viewer.jpeg" alt="Stories and Highlights Full-Screen Viewer" width="100%" />
+  <img src="https://cdn.jsdelivr.net/gh/vanloc19/ImageLyfe@main/docs/images/stories-highlights-viewer.jpeg" alt="Stories and Highlights Full-Screen Viewer" width="100%" />
   <p><strong>Immersive Stories &amp; Highlights Stage</strong><br /><sub>Multi-album Highlights carousel, adaptive ambient backdrop, synced background audio, owner viewer analytics, and direct Story replies &amp; heart reactions into Messenger.</sub></p>
 </div>
 
 ### Real-Time Direct Messenger & 24h Notes
 
 <div align="center">
-  <img src="docs/images/direct-messenger-notes.jpeg" alt="Direct Messenger Inbox with 24-Hour Notes and Call History" width="100%" />
+  <img src="https://cdn.jsdelivr.net/gh/vanloc19/ImageLyfe@main/docs/images/direct-messenger-notes.jpeg" alt="Direct Messenger Inbox with 24-Hour Notes and Call History" width="100%" />
   <p><strong>Direct &amp; Group Messaging Hub</strong><br /><sub>24-hour Notes tray, online presence &amp; Story rings, message recall/reply/media attachments, WebRTC call records, and cursor-paginated inbox caching.</sub></p>
 </div>
 
 ### Modern Dark Authentication
 
 <div align="center">
-  <img src="docs/images/auth-login-screen.jpeg" alt="Dark Split-Screen Login and Google OAuth" width="100%" />
+  <img src="https://cdn.jsdelivr.net/gh/vanloc19/ImageLyfe@main/docs/images/auth-login-screen.jpeg" alt="Dark Split-Screen Login and Google OAuth" width="100%" />
   <p><strong>Split-Screen Sign-In &amp; Onboarding</strong><br /><sub>JWT session lifecycle, Google OAuth integration, and dark-first authentication experience.</sub></p>
 </div>
 
 ### Mobile Web Experience (iOS Safari)
 
 <div align="center">
-  <img src="docs/images/mobile-ios-home-feed.jpeg" alt="Mobile Feed on iOS Safari" width="320" />
+  <img src="https://cdn.jsdelivr.net/gh/vanloc19/ImageLyfe@main/docs/images/mobile-ios-home-feed.jpeg" alt="Mobile Feed on iOS Safari" width="320" />
   <p><strong>Responsive Mobile Parity</strong><br /><sub>Auto-hiding header &amp; bottom navigation bar, edge-to-edge feed media, Stories tray, and native-feel swipe navigation.</sub></p>
 </div>
 

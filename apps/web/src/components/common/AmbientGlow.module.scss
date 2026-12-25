@@ -16,8 +16,15 @@
   transition: opacity 420ms ease;
 }
 
-/* Reels & Story viewer: share expansive 3D cinematic aura + responsive 2K/4K lateral/corner spread */
-.reels,
+/* Reels: balanced continuous cinematic 3D aura around the centered 9:16 vertical video */
+.reels {
+  inset: -115px -155px;
+  filter: blur(48px);
+  opacity: 0.98;
+  transition: opacity 420ms ease;
+}
+
+/* Story viewer: expansive dark backdrop allows wider lateral spread + deeper bottom/corner cinema wash */
 .story {
   inset: -130px -200px -160px -200px;
   filter: blur(56px);
@@ -41,24 +48,6 @@
   filter: blur(42px);
   opacity: 0.96;
   transition: opacity 420ms ease;
-}
-
-/* Outer halo layer rendered outside the clipping modal card so full-frame media still radiates beyond the card edge */
-.outerModal {
-  inset: -64px -72px;
-  filter: blur(52px);
-  opacity: 0.92;
-  transition: opacity 420ms ease;
-
-  @media (min-width: 1920px) {
-    inset: -84px -96px;
-    filter: blur(64px);
-  }
-
-  @media (min-width: 2400px) {
-    inset: -104px -120px;
-    filter: blur(76px);
-  }
 }
 
 .glowCanvas {
@@ -93,20 +82,12 @@
   .reels,
   .story,
   .modal,
-  .outerModal,
   .glowCanvas {
     transition: none;
   }
 }
 
 :global(html[data-theme="light"]) {
-  .outerModal {
-    .glowCanvas {
-      mix-blend-mode: multiply;
-      opacity: 0.66 !important;
-    }
-  }
-
   .directVideoGlow {
     opacity: 0.6 !important;
   }
@@ -128,7 +109,7 @@
   }
 
   .reels {
-    filter: blur(60px) saturate(1.95) contrast(1.1);
+    filter: blur(48px) saturate(1.95) contrast(1.1);
     opacity: 1;
 
     .glowCanvas {

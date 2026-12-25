@@ -275,7 +275,8 @@ export const ReelSlideCard = memo(function ReelSlideCard({
             <VideoPlayer
               src={videoUrl}
               posterUrl={reel.posterUrl}
-              autoPlay={isActive && !isScrolling}
+              autoPlay={isActive}
+              suspended={isScrolling}
               preload={isActive || preloadVideo ? "auto" : "none"}
               loop
               playsInline

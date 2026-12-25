@@ -24,7 +24,10 @@ test('reels scroll activity pauses playback before the debounced activeIndex com
 });
 
 test('reel slide card gates autoplay and fallback audio on scroll activity and stale retries', () => {
-  assert.match(slideCard, /autoPlay=\{isActive && !isScrolling\}/);
+  // Scroll activity pauses playback via `suspended` so the shared <video> pool is NOT released mid-swipe.
+  assert.match(slideCard, /autoPlay=\{isActive\}/);
+  assert.match(slideCard, /suspended=\{isScrolling\}/);
+  assert.doesNotMatch(slideCard, /autoPlay=\{isActive && !isScrolling\}/);
   assert.match(slideCard, /\}, \[isActive, isScrolling\]\);/);
   assert.ok(slideCard.includes('isActive &&\n      !isScrolling &&\n      !pausedByOverlay'));
   assert.match(slideCard, /if \(cancelled \|\| retryBound\) return;/);
