@@ -57,6 +57,14 @@
     display: block;
   }
 
+  /* Mobile comment sheet open: keep top header out of the sheet/backdrop */
+  :global(html.ig-mobile-comment-open) & {
+    @media (max-width: 768px) {
+      transform: translateY(-100%);
+      pointer-events: none;
+    }
+  }
+
   :global(html[data-theme="light"]) & {
     background-color: rgba(255, 255, 255, 0.9);
     backdrop-filter: blur(14px);

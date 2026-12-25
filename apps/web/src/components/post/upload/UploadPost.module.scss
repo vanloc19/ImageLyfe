@@ -169,6 +169,15 @@
       transform: translateY(-50%) scale(1.04);
     }
 
+    // Crop step: dialog height follows the crop frame aspect ratio instead of a fixed tall sheet
+    &.stepCrop {
+      height: auto;
+
+      .stepStage {
+        flex: 0 0 auto;
+      }
+    }
+
     &.modalVisible {
       transform: translateY(-50%) scale(1);
     }
