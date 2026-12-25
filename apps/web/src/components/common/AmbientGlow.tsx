@@ -8,7 +8,7 @@ interface AmbientGlowProps {
   src?: string;
   type?: "image" | "video";
   videoElement?: HTMLVideoElement | null;
-  variant?: "feed" | "reels" | "modal" | "story";
+  variant?: "feed" | "reels" | "modal" | "outerModal" | "story";
   active?: boolean;
 }
 
@@ -140,12 +140,12 @@ function updateSmoothLightBuffer(
   outData: Uint8ClampedArray,
   blend: number,
   beatPulse: number,
-  variant: "feed" | "reels" | "modal" | "story"
+  variant: "feed" | "reels" | "modal" | "outerModal" | "story"
 ): void {
   const variantGain =
     variant === "story" || variant === "reels"
       ? 0.96
-      : variant === "modal"
+      : variant === "modal" || variant === "outerModal"
       ? 0.92
       : 0.86;
 
@@ -253,7 +253,7 @@ function renderContinuousAmbient(
   sourceCanvas: HTMLCanvasElement,
   w: number,
   h: number,
-  variant: "feed" | "reels" | "modal" | "story",
+  variant: "feed" | "reels" | "modal" | "outerModal" | "story",
   fracX: number,
   fracY: number,
   beatPulse: number
@@ -271,7 +271,7 @@ function renderContinuousAmbient(
     // Stretch continuously across all 4 sides + corners of the vertical/square video
     drawW = w * clamp(fracX * 1.24 * pulseExpand, 0.8, 0.98);
     drawH = h * clamp(fracY * 0.98 * pulseExpand, 0.92, 0.99);
-  } else if (variant === "modal") {
+  } else if (variant === "modal" || variant === "outerModal") {
     drawW = w * clamp(fracX * 1.28 * pulseExpand, 0.84, 0.98);
     drawH = h * clamp(fracY * 0.98 * pulseExpand, 0.92, 0.99);
   } else if (variant === "story" || variant === "reels") {
@@ -289,6 +289,56 @@ function renderContinuousAmbient(
   ctx.drawImage(sourceCanvas, dx, dy, drawW, drawH);
 
   // Separable 4-side soft-rectangle feather mask -> smooth glow on top, bottom, left, right & all 4 corners
+  applyFourSideFeatherMask(ctx, w, h);
+}
+
+/**
+ * Taint-safe fallback for cross-origin videos without ACAO headers (e.g. pub-*.r2.dev):
+ * draws the live frame straight into the output canvas. drawImage + destination-in gradients
+ * are allowed on a tainted canvas (only readback is blocked), and `mix-blend-mode: screen`
+ * lets black pixels drop out while CSS filter restores the saturation lift.
+ */
+function renderDirectAmbient(
+  ctx: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  w: number,
+  h: number,
+  variant: "feed" | "reels" | "modal" | "outerModal" | "story",
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+  fracX: number,
+  fracY: number,
+  nowMs: number
+) {
+  const beatPulse = 0.08 * (0.5 + 0.5 * Math.sin(nowMs * 0.0028));
+  const pulseExpand = 1 + beatPulse * 0.04;
+
+  let drawW: number;
+  let drawH: number;
+  if (variant === "feed") {
+    drawW = w * clamp(fracX * 1.24 * pulseExpand, 0.8, 0.98);
+    drawH = h * clamp(fracY * 0.98 * pulseExpand, 0.92, 0.99);
+  } else if (variant === "modal" || variant === "outerModal") {
+    drawW = w * clamp(fracX * 1.28 * pulseExpand, 0.84, 0.98);
+    drawH = h * clamp(fracY * 0.98 * pulseExpand, 0.92, 0.99);
+  } else if (variant === "story" || variant === "reels") {
+    drawW = w * clamp(0.92 * pulseExpand, 0.88, 0.98);
+    drawH = h * clamp(0.95 * pulseExpand, 0.9, 0.99);
+  } else {
+    drawW = w * clamp(0.88 * pulseExpand, 0.84, 0.97);
+    drawH = h * clamp(0.92 * pulseExpand, 0.88, 0.98);
+  }
+
+  const dx = (w - drawW) / 2;
+  const dy = (h - drawH) / 2;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.globalCompositeOperation = "source-over";
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "low";
+  ctx.drawImage(video, sx, sy, sw, sh, dx, dy, drawW, drawH);
   applyFourSideFeatherMask(ctx, w, h);
 }
 
@@ -314,10 +364,14 @@ export default function AmbientGlow({
   const hasDrawnOnceRef = useRef(false);
   const [hasLiveFrame, setHasLiveFrame] = useState(false);
   const [useCssImageFallback, setUseCssImageFallback] = useState(false);
+  const [useDirectVideoDraw, setUseDirectVideoDraw] = useState(false);
 
   useEffect(() => {
     setHasLiveFrame(false);
     setUseCssImageFallback(false);
+    setUseDirectVideoDraw(false);
+    // A canvas tainted by a non-CORS video stays tainted; drop the probe so the new source starts clean
+    probeCanvasRef.current = null;
     hasDrawnOnceRef.current = false;
     prevFrameRef.current = null;
     smoothPixelsRef.current = null;
@@ -453,16 +507,46 @@ export default function AmbientGlow({
 
     let rafId = 0;
     let lastSample = 0;
+    // Latched per effect run: set when the video is cross-origin with no ACAO (R2) and
+    // canvas readback throws SecurityError. Direct draw never reads pixels back.
+    let tainted = false;
 
     const sampleAndRender = (instant = false, nowMs = performance.now()) => {
       if (videoElement.readyState >= 2 && videoElement.videoWidth > 0) {
-        try {
-          const hostEl = wrapperRef.current?.parentElement || null;
-          const { sx, sy, sw, sh, fracX, fracY } = getVisibleVideoGeometry(
-            videoElement,
-            hostEl
-          );
+        const hostEl = wrapperRef.current?.parentElement || null;
+        const { sx, sy, sw, sh, fracX, fracY } = getVisibleVideoGeometry(
+          videoElement,
+          hostEl
+        );
 
+        if (tainted) {
+          try {
+            renderDirectAmbient(
+              ctx,
+              videoElement,
+              canvas.width,
+              canvas.height,
+              variant,
+              sx,
+              sy,
+              sw,
+              sh,
+              fracX,
+              fracY,
+              nowMs
+            );
+            if (!hasDrawnOnceRef.current) {
+              hasDrawnOnceRef.current = true;
+              setHasLiveFrame(true);
+              setUseDirectVideoDraw(true);
+            }
+          } catch {
+            // Ignore decode errors before the first frame
+          }
+          return;
+        }
+
+        try {
           probeCtx.drawImage(
             videoElement,
             sx,
@@ -523,7 +607,10 @@ export default function AmbientGlow({
           hasDrawnOnceRef.current = true;
           setHasLiveFrame(true);
         } catch {
-          // Ignore transient CORS or decode errors
+          // Cross-origin video without ACAO (e.g. pub-*.r2.dev) taints the probe canvas so
+          // getImageData throws SecurityError. Fall back to taint-safe direct drawing.
+          tainted = true;
+          sampleAndRender(true, nowMs);
         }
       }
     };
@@ -558,7 +645,7 @@ export default function AmbientGlow({
       videoElement.removeEventListener("timeupdate", onFrameEvent);
       videoElement.removeEventListener("seeked", onFrameEvent);
     };
-  }, [type, videoElement, active, variant]);
+  }, [type, videoElement, active, variant, src]);
 
   if ((type !== "video" && type !== "image") || (!src && !videoElement)) return null;
 
@@ -567,6 +654,8 @@ export default function AmbientGlow({
       ? styles.story
       : variant === "modal"
       ? styles.modal
+      : variant === "outerModal"
+      ? styles.outerModal
       : variant === "reels"
       ? styles.reels
       : styles.feed;
@@ -590,7 +679,9 @@ export default function AmbientGlow({
           ref={canvasRef}
           width={160}
           height={220}
-          className={styles.glowCanvas}
+          className={`${styles.glowCanvas} ${
+            useDirectVideoDraw ? styles.directVideoGlow : ""
+          }`}
           style={{ opacity: hasLiveFrame ? 1 : 0 }}
         />
       )}

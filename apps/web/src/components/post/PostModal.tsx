@@ -246,19 +246,44 @@ export default function PostModal({
   const desktopGeometry = useMemo(() => {
     if (viewport.w <= 768) return null;
 
-    const sidebarOffset = detail ? 72 : 0;
-    const rightPanelW =
-      viewport.w >= 1360 ? 500 : viewport.w <= 1140 ? 420 : 480;
-    const horizPad = detail ? 56 : 104;
-    const vertPad = detail ? 64 : 56;
+    const isLarge = viewport.w >= 1920;
+    const isUltra = viewport.w >= 2400;
+    // Collapsed sidebar width (see global.css main[data-page="post"] margins)
+    const sidebarOffset = isUltra
+      ? 104
+      : viewport.w >= 1680
+        ? 88
+        : detail
+          ? 72
+          : 0;
+    const rightPanelW = isUltra
+      ? 680
+      : isLarge
+        ? 600
+        : viewport.w >= 1360
+          ? 500
+          : viewport.w <= 1140
+            ? 420
+            : 480;
+    const horizPad = isUltra ? 96 : isLarge ? 72 : detail ? 56 : 104;
+    const vertPad = isUltra ? 80 : isLarge ? 72 : detail ? 64 : 56;
+    const totalWCap = isUltra ? 2160 : isLarge ? 1720 : 1260;
+    const modalHCap = isUltra ? 1060 : isLarge ? 940 : 820;
+    const mediaAspectCap = isUltra ? 1.08 : isLarge ? 1.02 : 0.9;
     const maxTotalW = Math.min(
-      1260,
+      totalWCap,
       Math.max(rightPanelW + 380, viewport.w - sidebarOffset - horizPad),
     );
     const maxMediaW = Math.max(380, maxTotalW - rightPanelW);
-    const baseModalH = Math.min(820, Math.max(520, viewport.h - vertPad));
+    const baseModalH = Math.min(
+      modalHCap,
+      Math.max(520, viewport.h - vertPad),
+    );
 
-    const mediaW = Math.min(maxMediaW, Math.round(baseModalH * 0.9));
+    const mediaW = Math.min(
+      maxMediaW,
+      Math.round(baseModalH * mediaAspectCap),
+    );
 
     return {
       mediaW,
@@ -391,6 +416,35 @@ export default function PostModal({
   };
 
   const isMobileViewport = viewport.w <= 768;
+
+  // Outer halo rendered in .ambientShell (outside the card's overflow: hidden) so media that
+  // fills the whole media frame can still radiate glow beyond the modal card edges.
+  const outerGlowSrc = activeMediaItem?.url || currentPost.fileUrl;
+  const outerGlowNode =
+    desktopGeometry && outerGlowSrc ? (
+      <div
+        className={styles.outerGlowAnchor}
+        style={
+          {
+            width: `${desktopGeometry.mediaW}px`,
+            height: `${desktopGeometry.modalH}px`,
+            // Shift the anchor so it centers on the media column, not the whole card
+            "--outer-glow-shift": `${Math.round(
+              (desktopGeometry.totalW - desktopGeometry.mediaW) / 2,
+            )}px`,
+          } as React.CSSProperties
+        }
+        aria-hidden="true"
+      >
+        <AmbientGlow
+          src={outerGlowSrc}
+          type={activeGlowType}
+          videoElement={showVideoAmbient ? activeVideoEl : null}
+          variant="outerModal"
+          active
+        />
+      </div>
+    ) : null;
 
   const renderContent = () => {
     const mediaAspect =
@@ -713,7 +767,10 @@ export default function PostModal({
   if (detail) {
     return (
       <>
-        <div className={styles.ambientShell}>{renderContent()}</div>
+        <div className={styles.ambientShell}>
+          {outerGlowNode}
+          {renderContent()}
+        </div>
         {mobileCommentPortal}
         {showSettings && (
           <PostSetting
@@ -798,6 +855,7 @@ export default function PostModal({
         </button>
       )}
       <div className={styles.ambientShell}>
+        {outerGlowNode}
         <div
           className={styles.modalContent}
           style={
