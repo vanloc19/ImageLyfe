@@ -13,7 +13,8 @@ test('ambient glow no longer draws a dark shadow canvas or obsidian aura', () =>
   assert.doesNotMatch(ambientGlow, /darkShadowCanvas|shadowCanvasRef|shadowCtx/);
   assert.doesNotMatch(ambientGlow, /obsidian|darkFactor|darkAlpha|sceneDarkness/);
   assert.doesNotMatch(ambientScss, /darkShadowCanvas/);
-  assert.match(ambientGlow, /className=\{styles\.glowCanvas\}/);
+  assert.match(ambientGlow, /styles\.glowCanvas/);
+  assert.match(ambientGlow, /styles\.directVideoGlow/);
 });
 
 // PR #10 mobile animations caused Reels scroll jank and Story slide flashes; keep them out.
