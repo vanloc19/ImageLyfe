@@ -21,10 +21,14 @@ export async function GET() {
   const siteUrl = getSiteUrl();
   const videos = await fetchPublicSitemapPosts(500, 300, { type: "video" });
 
+  // Google requires content_loc (direct video file) when player_loc is absent.
+  // We intentionally do NOT emit player_loc: it used to point at the HTML watch page URL,
+  // which Search Console flags as an invalid video player URL.
   const entries = videos
-    .filter((v) => v.thumbnailUrl)
+    .filter((v) => v.thumbnailUrl && v.videoUrl)
     .map((v) => {
       const pageUrl = `${siteUrl}/reels/${encodeURIComponent(v._id)}`;
+      const contentUrl = String(v.videoUrl || "");
       const title = trimText(v.caption || "", `Video Reels của @${v.authorUsername || "imagelyfe"}`, 100);
       const description = trimText(
         v.caption || "",
@@ -37,8 +41,7 @@ export async function GET() {
         `      <video:thumbnail_loc>${xmlEscape(v.thumbnailUrl)}</video:thumbnail_loc>`,
         `      <video:title>${xmlEscape(title)}</video:title>`,
         `      <video:description>${xmlEscape(description)}</video:description>`,
-        v.videoUrl ? `      <video:content_loc>${xmlEscape(v.videoUrl)}</video:content_loc>` : "",
-        `      <video:player_loc>${xmlEscape(pageUrl)}</video:player_loc>`,
+        `      <video:content_loc>${xmlEscape(contentUrl)}</video:content_loc>`,
         typeof v.duration === "number" && v.duration > 0
           ? `      <video:duration>${Math.round(v.duration)}</video:duration>`
           : "",
