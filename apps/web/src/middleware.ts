@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { isAuthRoute, isPublicContentRoute } from "@/utils/RouteConfig";
+import {
+  isLegacyVirtualPostId,
+  toVirtualPostPublicId,
+} from "@/utils/virtualPostIds";
 
 export function middleware(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
@@ -22,6 +26,21 @@ export function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL("/", request.url));
     }
     return NextResponse.next();
+  }
+
+  // Permanent 301 for legacy virtual post IDs (`vpost_*`) on both watch pages and plural alias.
+  const legacyPostMatch = /^\/(reels|post|posts)\/([^/]+)$/.exec(pathname);
+  if (legacyPostMatch) {
+    const [, prefix, rawId] = legacyPostMatch;
+    const id = decodeURIComponent(rawId);
+    if (isLegacyVirtualPostId(id)) {
+      const publicId = toVirtualPostPublicId(id);
+      const targetPrefix = prefix === "reels" ? "reels" : "post";
+      return NextResponse.redirect(
+        new URL(`/${targetPrefix}/${encodeURIComponent(publicId)}`, request.url),
+        301,
+      );
+    }
   }
 
   // Canonicalize plural /posts/<id> to /post/<id> with a clean HTTP 308 permanent redirect
