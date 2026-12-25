@@ -32,21 +32,20 @@ test("StoryViewer renders full-bleed dimmed cover side-card thumbnails without b
   assert.match(scss, /\.sideBg\s*\{[\s\S]*?object-fit:\s*cover;/);
 });
 
-test("Story navigation arrows stay pinned to the left and right edges instead of tracking --active-w", () => {
-  const navHost = scss.match(/\.navArrowHost\s*\{([\s\S]*?)\n\}/);
-  assert.ok(navHost, ".navArrowHost rule must exist");
-  assert.doesNotMatch(navHost[1], /--active-w/);
-  assert.match(navHost[1], /inset:\s*0;/);
-  assert.match(scss, /\.navPrev\s*\{\s*left:\s*24px;/);
-  assert.match(scss, /\.navNext\s*\{\s*right:\s*24px;/);
+test("desktop Story keeps steady portrait card width and fits landscape media with object-contain", () => {
+  assert.match(source, /const wideDesktop = false;/);
+  assert.match(source, /const isLandscapeOnDesktop = false;/);
+  assert.doesNotMatch(source, /landscapeStageStyle|stageCssVars/);
+  assert.match(source, /getStoryMediaFit\(/);
+  assert.match(source, /storyFitStyles\[s\._id\]\s*\|\|\s*\(isMobile\s*\?\s*"object-contain"\s*:\s*"object-cover"\)/);
 });
 
-test("desktop Story landscape fit follows the active video's measured dimensions", () => {
-  assert.match(source, /activeRatio\s*>\s*1\.12/);
-  assert.match(source, /mediaDimsRef\.current\[s\._id\]\s*=\s*dim/);
-  assert.match(source, /getStoryMediaFit\(\s*video\.videoWidth,\s*video\.videoHeight,/);
-  assert.match(source, /storyFitStyles\[s\._id\]\s*\|\|\s*\(isMobile\s*\?\s*"object-contain"\s*:\s*"object-cover"\)/);
-  assert.match(source, /style=\{stageCssVars\}/);
+test("Story navigation arrows stay docked symmetrically beside the steady active card", () => {
+  const navHost = scss.match(/\.navArrowHost\s*\{([\s\S]*?)\n\}/);
+  assert.ok(navHost, ".navArrowHost rule must exist");
+  assert.match(navHost[1], /width:\s*var\(--active-w\);/);
+  assert.match(scss, /\.navPrev\s*\{\s*left:\s*calc\(-1 \* var\(--arrow-offset\)\);/);
+  assert.match(scss, /\.navNext\s*\{\s*right:\s*calc\(-1 \* var\(--arrow-offset\)\);/);
 });
 
 test("Story image slides measure natural dimensions on both active and inactive nodes including cached refs", () => {
@@ -57,7 +56,7 @@ test("Story image slides measure natural dimensions on both active and inactive 
   assert.equal(completeGuards.length, 2, "expected img.complete guards on both active and inactive image slides");
 });
 
-test("carousel side-card offsets resolve on .carouselStage so wide --active-w pushes neighbors out", () => {
+test("carousel side-card offsets resolve on .carouselStage", () => {
   const rootMatch = scss.match(/\.storyRoot\s*\{([\s\S]*?)\n\}/);
   const stageMatch = scss.match(/\.carouselStage\s*\{([\s\S]*?)\n\}/);
   assert.ok(rootMatch, ".storyRoot rule must exist");
