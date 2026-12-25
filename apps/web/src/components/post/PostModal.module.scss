@@ -366,6 +366,15 @@
   :global(html[data-theme="light"]) & {
     border-bottom-color: var(--ig-separator);
   }
+
+  /* Mobile comment sheet open: keep post header out of the sheet/backdrop */
+  :global(html.ig-mobile-comment-open) & {
+    @media (max-width: 768px) {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+  }
 }
 
 .userInfo {

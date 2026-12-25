@@ -67,6 +67,14 @@
       -webkit-transform: translate3d(0, 0, 0);
       pointer-events: auto;
     }
+
+    /* Mobile comment sheet open: always hide bottom nav (including iOS standalone) */
+    :global(html.ig-mobile-comment-open) &,
+    :global(html.ios.pwa-standalone.ig-mobile-comment-open) &.mobileHidden {
+      transform: translate3d(0, 100%, 0);
+      -webkit-transform: translate3d(0, 100%, 0);
+      pointer-events: none;
+    }
   }
 }
 

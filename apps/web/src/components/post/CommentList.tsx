@@ -96,6 +96,16 @@ export default function Comment({
   const scrolledTargetKeyRef = useRef<string | null>(null);
   const autoLoadPagesRef = useRef(0);
 
+  // Hide mobile top header + bottom nav while the mobile comment sheet is mounted
+  const mobileSheetOpen = Boolean(onClose);
+  useEffect(() => {
+    if (!mobileSheetOpen || typeof document === "undefined") return;
+    document.documentElement.classList.add("ig-mobile-comment-open");
+    return () => {
+      document.documentElement.classList.remove("ig-mobile-comment-open");
+    };
+  }, [mobileSheetOpen]);
+
   // Sync mobile comment sheet with iOS Safari / Android visualViewport so opening the virtual keyboard
   // docks the comment composer flush above the keyboard with zero background video peeking through.
   useEffect(() => {

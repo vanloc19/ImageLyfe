@@ -611,6 +611,21 @@
   }
 }
 
+// Mobile: crop stage height follows the active grid aspect ratio (no dark dead bands)
+@media (max-width: 768px) {
+  .cropContent {
+    flex: 0 0 auto;
+    height: auto;
+    aspect-ratio: var(--crop-aspect, 1);
+    max-height: calc(100dvh - 32px - var(--upload-header-h, 42px));
+  }
+
+  // Wide ratios (16:9) have short stages; compact rows so the ratio popover still fits above the button
+  .ratioPopover button {
+    height: 38px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ratioPopover,
   .zoomPopover,

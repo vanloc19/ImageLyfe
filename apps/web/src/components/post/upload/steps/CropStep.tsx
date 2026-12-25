@@ -586,6 +586,7 @@ export default function CropStep({
   return (
     <div
       className={`${styles.cropContent} ${isInteracting ? styles.interacting : ""}`}
+      style={{ "--crop-aspect": String(targetAspect) } as React.CSSProperties}
       onMouseDown={() => {
         if (openTool) setOpenTool(null);
       }}
