@@ -67,6 +67,17 @@ test("carousel side-card offsets resolve on .carouselStage", () => {
   assert.match(stageMatch[1], /--x-3\s*:/);
 });
 
+test("landscape Story slides render soft edge-matched top and bottom inner glows inside the steady portrait card", () => {
+  assert.match(source, /const showInnerAmbient = Boolean\(/);
+  assert.match(source, /slideDim\.w \/ slideDim\.h > 0\.85/);
+  assert.match(source, /styles\.innerAmbientStage/);
+  assert.match(source, /styles\.innerAmbientTop/);
+  assert.match(source, /styles\.innerAmbientBottom/);
+  assert.match(scss, /\.innerAmbientTop\s*\{[\s\S]*?object-position:\s*center top;/);
+  assert.match(scss, /\.innerAmbientBottom\s*\{[\s\S]*?object-position:\s*center bottom;/);
+  assert.match(scss, /filter:\s*blur\(/);
+});
+
 test("a pooled video claim reports already-loaded source dimensions to its new Story", () => {
   assert.match(host, /video\.videoWidth\s*>\s*0\s*&&\s*video\.videoHeight\s*>\s*0/);
   assert.match(host, /if \(video\.videoWidth > 0 && video\.videoHeight > 0\)\s*\{\s*onLoadedMetadataRef\.current\(video\);\s*\}/);

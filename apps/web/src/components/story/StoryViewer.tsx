@@ -1141,43 +1141,82 @@ const StoryUi: React.FC<StoryUiProps> = ({
                   const posterSrc = isVideoSlide
                     ? getVideoPosterUrl(s.mediaUrl, s.posterUrl)
                     : "";
+                  const slideDim = mediaDimsRef.current[s._id];
+                  const showInnerAmbient = Boolean(
+                    fitClassForThisSlide === "object-contain" &&
+                      slideDim &&
+                      slideDim.h > 0 &&
+                      slideDim.w / slideDim.h > 0.85
+                  );
+                  const innerAmbientSrc = isVideoSlide ? posterSrc : s.mediaUrl;
+                  const innerAmbientStage =
+                    showInnerAmbient && innerAmbientSrc && slideDim ? (
+                      <div
+                        aria-hidden="true"
+                        className={styles.innerAmbientStage}
+                        style={{ aspectRatio: `${slideDim.w} / ${slideDim.h}` }}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={innerAmbientSrc}
+                          alt=""
+                          draggable={false}
+                          className={styles.innerAmbientTop}
+                        />
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={innerAmbientSrc}
+                          alt=""
+                          draggable={false}
+                          className={styles.innerAmbientBottom}
+                        />
+                      </div>
+                    ) : null;
 
                   return (
                     <div
                       key={`${author._id}-${s._id}-slide-${idx}`}
                       className={styles.storyTrackSlide}
-                      style={{ backgroundColor: slideBackgroundColor }}
+                      style={{
+                        backgroundColor: showInnerAmbient
+                          ? "#0c1014"
+                          : slideBackgroundColor,
+                      }}
                     >
                       {idx === current ? (
                         isVideoSlide ? (
-                          <div className="w-full h-full flex items-center justify-center bg-black relative select-none">
-                            <StoryPooledVideoHost
-                              key={s._id}
-                              storyId={s._id}
-                              src={getCompatibleVideoUrl(s.mediaUrl)}
-                              poster={posterSrc}
-                              autoPlay={isPlaying}
-                              muted={
-                                s.audioUrl
-                                  ? s.muteOriginalAudio !== false
-                                  : isMuted
-                              }
-                              fitClass={fitClassForThisSlide}
-                              setVideoRef={setVideoRef}
-                              onLoadedMetadata={(video) => {
-                                recordStoryImageDims(
-                                  s._id,
-                                  video.videoWidth,
-                                  video.videoHeight
-                                );
-                              }}
-                              onEnded={() => {
-                                nextStory();
-                              }}
-                            />
+                          <div className="w-full h-full flex items-center justify-center bg-[#0c1014] relative select-none overflow-hidden">
+                            {innerAmbientStage}
+                            <div className="relative z-[1] w-full h-full">
+                              <StoryPooledVideoHost
+                                key={s._id}
+                                storyId={s._id}
+                                src={getCompatibleVideoUrl(s.mediaUrl)}
+                                poster={posterSrc}
+                                autoPlay={isPlaying}
+                                muted={
+                                  s.audioUrl
+                                    ? s.muteOriginalAudio !== false
+                                    : isMuted
+                                }
+                                fitClass={fitClassForThisSlide}
+                                setVideoRef={setVideoRef}
+                                onLoadedMetadata={(video) => {
+                                  recordStoryImageDims(
+                                    s._id,
+                                    video.videoWidth,
+                                    video.videoHeight
+                                  );
+                                }}
+                                onEnded={() => {
+                                  nextStory();
+                                }}
+                              />
+                            </div>
                           </div>
                         ) : (
                           <div className="w-full h-full flex items-center justify-center relative select-none overflow-hidden">
+                            {innerAmbientStage}
                             {/* Same plain <img> structure as neighbor slides: swapping markup mid-scroll
                                 causes WebKit repaint stalls and off-snap scroll positions. */}
                             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1214,24 +1253,26 @@ const StoryUi: React.FC<StoryUiProps> = ({
                                   );
                                 }
                               }}
-                              className={`w-full h-full ${fitClassForThisSlide} select-none pointer-events-none`}
+                              className={`relative z-[1] w-full h-full ${fitClassForThisSlide} select-none pointer-events-none`}
                             />
                           </div>
                         )
                       ) : isVideoSlide ? (
-                        <div className="w-full h-full flex items-center justify-center bg-black relative select-none">
+                        <div className="w-full h-full flex items-center justify-center bg-[#0c1014] relative select-none overflow-hidden">
+                          {innerAmbientStage}
                           {posterSrc && (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img
                               src={posterSrc}
                               alt=""
                               draggable={false}
-                              className={`w-full h-full ${fitClassForThisSlide} pointer-events-none`}
+                              className={`relative z-[1] w-full h-full ${fitClassForThisSlide} pointer-events-none`}
                             />
                           )}
                         </div>
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center relative select-none">
+                        <div className="w-full h-full flex items-center justify-center relative select-none overflow-hidden">
+                          {innerAmbientStage}
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             ref={(img) => {
@@ -1264,7 +1305,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                                 );
                               }
                             }}
-                            className={`w-full h-full ${fitClassForThisSlide} pointer-events-none`}
+                            className={`relative z-[1] w-full h-full ${fitClassForThisSlide} pointer-events-none`}
                           />
                         </div>
                       )}
