@@ -2,7 +2,7 @@
 
 import { Post } from "@/types/Home";
 import Image from "next/image";
-import { useState, useRef, useEffect, useMemo, memo } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback, memo } from "react";
 import styles from "./HomeFeed.module.scss";
 import InteractionButton from "./InteractionButton";
 import CommentInput from "@/components/post/CommentInput";
@@ -109,6 +109,8 @@ SkeletonPost.displayName = "SkeletonPost";
 
 // Persist measured video aspect ratios across virtualizer unmount/remount to prevent scroll-yank
 const videoAspectCache = new Map<string, number>();
+// Persist per-slide aspect ratios for multi-media carousels so mixed landscape/portrait posts keep a locked height
+const postMediaRatiosCache = new Map<string, Record<number, number>>();
 
 const PostItem = memo(
   ({
@@ -147,7 +149,23 @@ const PostItem = memo(
     shouldPreloadVideo?: boolean;
   }) => {
     const isVisible = visiblePosts.includes(post._id);
-    const mediaItems = getPostMediaItems(post);
+    const mediaItems = useMemo(
+      () =>
+        getPostMediaItems({
+          fileUrl: post.fileUrl,
+          type: post.type,
+          media: post.media,
+        }),
+      [post.fileUrl, post.type, post.media],
+    );
+    const isMultiMedia = mediaItems.length > 1;
+    const mediaProbeKey = useMemo(
+      () =>
+        mediaItems
+          .map((m) => `${m.type}:${m.posterUrl || ""}:${m.url}`)
+          .join("|"),
+      [mediaItems],
+    );
     const [activeMedia, setActiveMedia] = useState<PostMediaItem | null>(
       mediaItems[0] || null,
     );
@@ -158,14 +176,74 @@ const PostItem = memo(
     const [videoAspect, setVideoAspect] = useState<number | null>(
       () => videoAspectCache.get(aspectCacheKey) ?? null,
     );
+    const [mediaRatios, setMediaRatios] = useState<Record<number, number>>(
+      () => ({ ...(postMediaRatiosCache.get(aspectCacheKey) || {}) }),
+    );
+
+    const recordSlideRatio = useCallback(
+      (idx: number, width: number, height: number) => {
+        if (width <= 0 || height <= 0) return;
+        const ratio = width / height;
+        const cached = postMediaRatiosCache.get(aspectCacheKey) || {};
+        const prevRatio = cached[idx];
+        if (prevRatio !== undefined && Math.abs(prevRatio - ratio) < 0.005) {
+          return;
+        }
+        const next = { ...cached, [idx]: ratio };
+        postMediaRatiosCache.set(aspectCacheKey, next);
+        setMediaRatios((prev) => {
+          const cur = prev[idx];
+          if (cur !== undefined && Math.abs(cur - ratio) < 0.005) return prev;
+          return { ...prev, [idx]: ratio };
+        });
+      },
+      [aspectCacheKey],
+    );
 
     useEffect(() => {
       setVideoAspect(videoAspectCache.get(aspectCacheKey) ?? null);
+      setMediaRatios({ ...(postMediaRatiosCache.get(aspectCacheKey) || {}) });
     }, [aspectCacheKey]);
 
-    // Probe image or Cloudinary video poster dimensions immediately so Feed frames size naturally without forced parent cropping
+    // Probe all slides for multi-media posts so mixed landscape/portrait carousels reserve the tallest frame upfront
     useEffect(() => {
-      if (videoAspect !== null) return;
+      if (!isMultiMedia || typeof window === "undefined") return;
+      let cancelled = false;
+      const probes: HTMLImageElement[] = [];
+      mediaItems.forEach((item, idx) => {
+        const probeUrl =
+          item.type === "video"
+            ? getVideoPosterUrl(item.url, item.posterUrl)
+            : getOptimizedImageUrl(item.url);
+        if (!probeUrl) return;
+        const probe = new window.Image();
+        probe.onload = () => {
+          if (cancelled || probe.naturalWidth <= 0 || probe.naturalHeight <= 0) {
+            return;
+          }
+          recordSlideRatio(idx, probe.naturalWidth, probe.naturalHeight);
+          if (idx === 0) {
+            const ratio = probe.naturalWidth / probe.naturalHeight;
+            videoAspectCache.set(aspectCacheKey, ratio);
+            setVideoAspect((prev) =>
+              prev !== null && Math.abs(prev - ratio) < 0.005 ? prev : ratio,
+            );
+          }
+        };
+        probe.src = probeUrl;
+        probes.push(probe);
+      });
+      return () => {
+        cancelled = true;
+        probes.forEach((p) => {
+          p.onload = null;
+        });
+      };
+    }, [isMultiMedia, mediaProbeKey, mediaItems, aspectCacheKey, recordSlideRatio]);
+
+    // Probe single-media image or video poster dimensions immediately so Feed frames size naturally without forced parent cropping
+    useEffect(() => {
+      if (isMultiMedia || videoAspect !== null) return;
       const probeUrl =
         post.type === "video"
           ? getVideoPosterUrl(post.fileUrl, post.posterUrl)
@@ -187,7 +265,15 @@ const PostItem = memo(
       return () => {
         cancelled = true;
       };
-    }, [post.type, post.fileUrl, mediaItems, aspectCacheKey, videoAspect]);
+    }, [
+      isMultiMedia,
+      post.type,
+      post.fileUrl,
+      post.posterUrl,
+      mediaItems,
+      aspectCacheKey,
+      videoAspect,
+    ]);
 
     // Ensure natural aspect ratio is always captured and cached even if metadata loaded before event binding
     useEffect(() => {
@@ -195,10 +281,12 @@ const PostItem = memo(
       const syncAspect = () => {
         if (activeVideoEl.videoWidth > 0 && activeVideoEl.videoHeight > 0) {
           const ratio = activeVideoEl.videoWidth / activeVideoEl.videoHeight;
-          videoAspectCache.set(aspectCacheKey, ratio);
-          setVideoAspect((prev) =>
-            prev !== null && Math.abs(prev - ratio) < 0.005 ? prev : ratio,
-          );
+          if (!isMultiMedia) {
+            videoAspectCache.set(aspectCacheKey, ratio);
+            setVideoAspect((prev) =>
+              prev !== null && Math.abs(prev - ratio) < 0.005 ? prev : ratio,
+            );
+          }
         }
       };
       syncAspect();
@@ -208,7 +296,7 @@ const PostItem = memo(
         activeVideoEl.removeEventListener("loadedmetadata", syncAspect);
         activeVideoEl.removeEventListener("resize", syncAspect);
       };
-    }, [activeVideoEl, aspectCacheKey]);
+    }, [activeVideoEl, aspectCacheKey, isMultiMedia]);
 
     const glowSrc = activeMedia?.url || post.fileUrl;
     const glowType: "image" | "video" =
@@ -224,6 +312,40 @@ const PostItem = memo(
           ? Math.max(0.65, naturalMediaAspect)
           : naturalMediaAspect
         : 0.65;
+
+    // Multi-media carousel: lock frame height to the tallest slide so switching between landscape and portrait never jumps.
+    const carouselRatioValues = Object.values(mediaRatios).filter(
+      (r) => Number.isFinite(r) && r > 0,
+    );
+    const minCarouselRatio =
+      carouselRatioValues.length > 0 ? Math.min(...carouselRatioValues) : null;
+    const maxCarouselRatio =
+      carouselRatioValues.length > 0 ? Math.max(...carouselRatioValues) : null;
+    const hasMixedCarouselAspect = Boolean(
+      isMultiMedia &&
+        minCarouselRatio !== null &&
+        maxCarouselRatio !== null &&
+        maxCarouselRatio / minCarouselRatio > 1.08,
+    );
+    const clampedMinCarouselRatio =
+      minCarouselRatio !== null
+        ? Math.max(0.45, Math.min(2.4, minCarouselRatio))
+        : null;
+    const carouselAspect = isMobileView
+      ? clampedMinCarouselRatio !== null
+        ? clampedMinCarouselRatio < 1
+          ? Math.max(0.5625, clampedMinCarouselRatio)
+          : clampedMinCarouselRatio
+        : naturalMediaAspect
+          ? naturalMediaAspect < 1
+            ? "0.5625"
+            : String(naturalMediaAspect)
+          : "1"
+      : clampedMinCarouselRatio !== null
+        ? clampedMinCarouselRatio < 1
+          ? Math.max(0.65, clampedMinCarouselRatio)
+          : clampedMinCarouselRatio
+        : desktopDisplayAspect;
 
     const buildVideoMatchFrameStyle = (
       includeAspectRatio = true,
@@ -365,42 +487,39 @@ const PostItem = memo(
             <div className="relative z-[1] w-full flex items-center justify-center bg-transparent">
               <div
                 className="relative w-full bg-transparent"
-                style={buildVideoMatchFrameStyle(false)}
+                style={
+                  hasMixedCarouselAspect
+                    ? { width: "100%" }
+                    : buildVideoMatchFrameStyle(false)
+                }
               >
                 <div
-                  className="w-full [&>div>div:first-child]:[aspect-ratio:var(--carousel-aspect)]"
+                  className={
+                    hasMixedCarouselAspect
+                      ? "w-full [&>div>div:first-child]:[aspect-ratio:var(--carousel-aspect)] [&>div>div:first-child]:[max-height:var(--carousel-max-h)]"
+                      : "w-full [&>div>div:first-child]:[aspect-ratio:var(--carousel-aspect)]"
+                  }
                   style={
                     {
-                      "--carousel-aspect": isMobileView
-                        ? naturalMediaAspect
-                          ? naturalMediaAspect < 1
-                            ? "0.5625"
-                            : String(naturalMediaAspect)
-                          : "1"
-                        : String(desktopDisplayAspect),
+                      "--carousel-aspect": String(carouselAspect),
+                      "--carousel-max-h": isMobileView
+                        ? "min(calc(100vw * 1.45), 620px)"
+                        : "min(88svh, var(--home-video-max-h, 740px))",
                     } as React.CSSProperties
                   }
                 >
                   <MediaCarousel
                     items={mediaItems}
                     alt={post.caption || post.author.username}
-                    objectFit="cover"
+                    objectFit={hasMixedCarouselAspect ? "contain" : "cover"}
                     rounded
                     dotsPlacement="below"
                     autoPlayVideo={isVisible}
                     videoRef={(el) => {
                       videoRefs.current[post._id] = el;
                     }}
-                    onActiveMediaDimensions={({ width, height }) => {
-                      if (width > 0 && height > 0) {
-                        const ratio = width / height;
-                        videoAspectCache.set(aspectCacheKey, ratio);
-                        setVideoAspect((prev) =>
-                          prev !== null && Math.abs(prev - ratio) < 0.005
-                            ? prev
-                            : ratio,
-                        );
-                      }
+                    onMediaDimensions={(idx, { width, height }) => {
+                      recordSlideRatio(idx, width, height);
                     }}
                     onActiveIndexChange={(_idx, item) =>
                       setActiveMedia((prev) =>

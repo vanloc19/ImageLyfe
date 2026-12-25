@@ -33,6 +33,10 @@ interface MediaCarouselProps {
   onImageLoad?: (e: React.SyntheticEvent<HTMLImageElement>) => void;
   onVideoLoadedMetadata?: (e: React.SyntheticEvent<HTMLVideoElement>) => void;
   onActiveMediaDimensions?: (dims: { width: number; height: number }) => void;
+  onMediaDimensions?: (
+    index: number,
+    dims: { width: number; height: number },
+  ) => void;
   onActiveIndexChange?: (index: number, item: PostMediaItem) => void;
   onActiveVideoElement?: (el: HTMLVideoElement | null) => void;
   hasPrevBoundary?: boolean;
@@ -100,6 +104,7 @@ export default function MediaCarousel({
   onImageLoad,
   onVideoLoadedMetadata,
   onActiveMediaDimensions,
+  onMediaDimensions,
   onActiveIndexChange,
   onActiveVideoElement,
   hasPrevBoundary = false,
@@ -141,6 +146,8 @@ export default function MediaCarousel({
   onActiveVideoElementRef.current = onActiveVideoElement;
   const onActiveMediaDimensionsRef = useRef(onActiveMediaDimensions);
   onActiveMediaDimensionsRef.current = onActiveMediaDimensions;
+  const onMediaDimensionsRef = useRef(onMediaDimensions);
+  onMediaDimensionsRef.current = onMediaDimensions;
 
   // Reset slide index & dimension cache smoothly when the carousel receives a different post
   useEffect(() => {
@@ -196,6 +203,7 @@ export default function MediaCarousel({
   const recordDimensions = (idx: number, width: number, height: number) => {
     if (width <= 0 || height <= 0) return;
     dimsByIndexRef.current[idx] = { width, height };
+    onMediaDimensionsRef.current?.(idx, { width, height });
     if (idx === safeIndex) {
       onActiveMediaDimensionsRef.current?.({ width, height });
     }
@@ -423,6 +431,17 @@ export default function MediaCarousel({
                 />
               ) : (
                 <Image
+                  ref={(img) => {
+                    if (
+                      img &&
+                      img.complete &&
+                      img.naturalWidth > 0 &&
+                      img.naturalHeight > 0 &&
+                      !dimsByIndexRef.current[idx]
+                    ) {
+                      recordDimensions(idx, img.naturalWidth, img.naturalHeight);
+                    }
+                  }}
                   src={item.url}
                   alt={
                     hasMultiple ? `${alt} (${idx + 1}/${items.length})` : alt

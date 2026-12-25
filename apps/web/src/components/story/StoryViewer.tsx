@@ -135,12 +135,6 @@ const StoryUi: React.FC<StoryUiProps> = ({
     typeof window !== "undefined" ? window.innerWidth <= 768 : false
   );
   const [isMounted, setIsMounted] = React.useState(false);
-  const [viewportWidth, setViewportWidth] = React.useState(() =>
-    typeof window !== "undefined" ? window.innerWidth : 1440
-  );
-  const [viewportHeight, setViewportHeight] = React.useState(() =>
-    typeof window !== "undefined" ? window.innerHeight : 900
-  );
 
   React.useEffect(() => {
     const raf = window.requestAnimationFrame(() => setIsMounted(true));
@@ -149,23 +143,26 @@ const StoryUi: React.FC<StoryUiProps> = ({
   const [viewersByStory, setViewersByStory] = React.useState<
     Record<string, Viewer[]>
   >({});
-  const [mediaDims, setMediaDims] = React.useState<
-    Record<string, { w: number; h: number }>
-  >({});
-  const [sideCoverFits, setSideCoverFits] = React.useState<
-    Record<string, "cover" | "contain">
-  >({});
-  const recordSideCoverFit = React.useCallback(
-    (authorId: string, width: number, height: number) => {
-      if (!width || !height) return;
-      const fit: "cover" | "contain" = width / height > 0.85 ? "contain" : "cover";
-      setSideCoverFits((prev) =>
-        prev[authorId] === fit ? prev : { ...prev, [authorId]: fit }
+  const mediaDimsRef = React.useRef<Record<string, { w: number; h: number }>>({});
+  const recordStoryImageDims = React.useCallback(
+    (storyId: string, width: number, height: number) => {
+      if (!storyId || width <= 0 || height <= 0) return;
+      const existing = mediaDimsRef.current[storyId];
+      if (existing && existing.w === width && existing.h === height) return;
+      mediaDimsRef.current[storyId] = { w: width, h: height };
+      const determinedFit = getStoryMediaFit(
+        width,
+        height,
+        typeof window !== "undefined" ? window.innerWidth <= 768 : false
+      );
+      setStoryFitStyles((prevStyles) =>
+        prevStyles[storyId] === determinedFit
+          ? prevStyles
+          : { ...prevStyles, [storyId]: determinedFit }
       );
     },
-    []
+    [setStoryFitStyles]
   );
-  const mediaDimsRef = React.useRef<Record<string, { w: number; h: number }>>({});
   const authorIdRef = React.useRef<string>(author._id);
   authorIdRef.current = author._id;
   const pointerDownRef = React.useRef<{
@@ -183,8 +180,6 @@ const StoryUi: React.FC<StoryUiProps> = ({
     const checkMobile = () => {
       const nextMobile = window.innerWidth <= 768;
       setIsMobile(nextMobile);
-      setViewportWidth(window.innerWidth);
-      setViewportHeight(window.innerHeight);
       // Re-evaluate portrait full-height fit whenever viewport crosses responsive breakpoint
       const entries = Object.entries(mediaDimsRef.current);
       if (entries.length > 0) {
@@ -488,69 +483,10 @@ const StoryUi: React.FC<StoryUiProps> = ({
   };
 
   const isVideoStory = story?.mediaType === "video";
-  const activeDims = story?._id ? mediaDims[story._id] : undefined;
-  const activeRatio =
-    activeDims && activeDims.h > 0 ? activeDims.w / activeDims.h : null;
-  const isLandscapeOnDesktop = Boolean(
-    !isMobile && activeRatio && activeRatio > 1.12
-  );
-  const wideDesktop = isLandscapeOnDesktop;
+  // Keep steady Instagram portrait card width for all stories; landscape media uses object-contain inside it.
+  const isLandscapeOnDesktop = false;
+  const wideDesktop = false;
   const useDesktopSidePanel = !isMobile;
-
-  const landscapeStageStyle = React.useMemo<React.CSSProperties | undefined>(() => {
-    if (!wideDesktop || !activeRatio) return undefined;
-    const clampedRatio = Math.max(1.2, Math.min(2.15, activeRatio));
-    // Keep horizontal stories crisp inside a safe resolution-aware ceiling so low/mid-res videos never upscale & pixelate on large monitors
-    const viewportCap =
-      viewportWidth >= 2400
-        ? canShowViewers
-          ? Math.min(860, Math.max(520, viewportWidth - 780))
-          : Math.min(
-              980,
-              Math.round(viewportWidth * 0.56),
-              Math.max(520, viewportWidth - 260)
-            )
-        : viewportWidth >= 1920
-        ? canShowViewers
-          ? Math.min(720, Math.max(460, viewportWidth - 660))
-          : Math.min(
-              780,
-              Math.round(viewportWidth * 0.56),
-              Math.max(460, viewportWidth - 200)
-            )
-        : canShowViewers
-        ? Math.min(620, Math.max(420, viewportWidth - 560))
-        : Math.min(
-            680,
-            Math.round(viewportWidth * 0.56),
-            Math.max(420, viewportWidth - 160)
-          );
-    const nativeSafeWidth = activeDims?.w
-      ? Math.max(
-          viewportWidth >= 2400 ? 640 : viewportWidth >= 1920 ? 520 : 440,
-          Math.round(activeDims.w)
-        )
-      : viewportCap;
-    const maxCardWidth = Math.min(viewportCap, nativeSafeWidth);
-    const cardHeight =
-      viewportWidth >= 2400
-        ? Math.min(1380, Math.max(520, viewportHeight - 80))
-        : viewportWidth >= 1920
-        ? Math.min(1060, Math.max(460, viewportHeight - 56))
-        : Math.min(860, Math.max(420, viewportHeight - 28));
-    const availableMediaHeight = Math.max(240, cardHeight - 160);
-    const nativeSafeHeight = activeDims?.h
-      ? Math.max(260, Math.round(activeDims.h * 1.05))
-      : availableMediaHeight;
-    const safeMediaHeight = Math.min(availableMediaHeight, nativeSafeHeight);
-    const idealWidth = Math.round(safeMediaHeight * clampedRatio);
-    const minCardWidth = Math.min(420, maxCardWidth);
-    const cardWidth = Math.max(minCardWidth, Math.min(idealWidth, maxCardWidth));
-    return {
-      width: `${cardWidth}px`,
-      maxWidth: `${maxCardWidth}px`,
-    };
-  }, [wideDesktop, activeRatio, activeDims?.w, activeDims?.h, canShowViewers, viewportWidth, viewportHeight]);
 
   // Track active slide from native horizontal CSS scroll-snap track (zero JS touchmove fighting!)
   const onTrackIndexCommitRef = React.useRef(onTrackIndexCommit);
@@ -661,13 +597,6 @@ const StoryUi: React.FC<StoryUiProps> = ({
     effectiveCarousel.findIndex((c) => c.author._id === author._id)
   );
 
-  const stageCssVars = React.useMemo<React.CSSProperties | undefined>(() => {
-    if (!landscapeStageStyle?.width) return undefined;
-    return {
-      "--active-w": String(landscapeStageStyle.width),
-    } as React.CSSProperties;
-  }, [landscapeStageStyle]);
-
   return (
     <div
       className={`fixed inset-0 z-[1150] flex items-center justify-center w-screen h-[100dvh] overflow-hidden ${
@@ -713,7 +642,6 @@ const StoryUi: React.FC<StoryUiProps> = ({
       {/* Persistent Physical 5-Card Morphing Stage */}
       <div
         onClick={handleBackdropClick}
-        style={stageCssVars}
         className={`${styles.carouselStage} ${
           isMounted ? styles.carouselStageVisible : ""
         } ${canShowViewers && useDesktopSidePanel ? styles.viewersOpen : ""}`}
@@ -813,80 +741,16 @@ const StoryUi: React.FC<StoryUiProps> = ({
                     }
                   }}
                 >
-                  {itemCover &&
-                    (sideCoverFits[item.author._id] === "contain" ? (
-                      <>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={itemCover}
-                          alt=""
-                          aria-hidden="true"
-                          className={styles.sideBgBlur}
-                          draggable={false}
-                        />
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          ref={(img) => {
-                            if (
-                              img &&
-                              img.complete &&
-                              img.naturalWidth > 0 &&
-                              !sideCoverFits[item.author._id]
-                            ) {
-                              recordSideCoverFit(
-                                item.author._id,
-                                img.naturalWidth,
-                                img.naturalHeight
-                              );
-                            }
-                          }}
-                          src={itemCover}
-                          alt={item.author.username}
-                          data-side-thumb-fit="contain"
-                          className={styles.sideBgContain}
-                          draggable={false}
-                          onLoad={(e) => {
-                            const img = e.currentTarget;
-                            recordSideCoverFit(
-                              item.author._id,
-                              img.naturalWidth,
-                              img.naturalHeight
-                            );
-                          }}
-                        />
-                      </>
-                    ) : (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        ref={(img) => {
-                          if (
-                            img &&
-                            img.complete &&
-                            img.naturalWidth > 0 &&
-                            !sideCoverFits[item.author._id]
-                          ) {
-                            recordSideCoverFit(
-                              item.author._id,
-                              img.naturalWidth,
-                              img.naturalHeight
-                            );
-                          }
-                        }}
-                        src={itemCover}
-                        alt={item.author.username}
-                        data-side-thumb-fit="cover"
-                        className={styles.sideBg}
-                        draggable={false}
-                        onLoad={(e) => {
-                          const img = e.currentTarget;
-                          recordSideCoverFit(
-                            item.author._id,
-                            img.naturalWidth,
-                            img.naturalHeight
-                          );
-                        }}
-                      />
-                    ))}
+                  {itemCover && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={itemCover}
+                      alt={item.author.username}
+                      data-side-thumb-fit="cover"
+                      className={styles.sideBg}
+                      draggable={false}
+                    />
+                  )}
                   <div className={styles.sideScrim} />
                   <div className={styles.sideContent}>
                     <div
@@ -1301,26 +1165,11 @@ const StoryUi: React.FC<StoryUiProps> = ({
                               fitClass={fitClassForThisSlide}
                               setVideoRef={setVideoRef}
                               onLoadedMetadata={(video) => {
-                                const dim = {
-                                  w: video.videoWidth,
-                                  h: video.videoHeight,
-                                };
-                                mediaDimsRef.current[s._id] = dim;
-                                setMediaDims((prev) =>
-                                  prev[s._id]?.w === dim.w &&
-                                  prev[s._id]?.h === dim.h
-                                    ? prev
-                                    : { ...prev, [s._id]: dim }
-                                );
-                                const determinedFit = getStoryMediaFit(
+                                recordStoryImageDims(
+                                  s._id,
                                   video.videoWidth,
-                                  video.videoHeight,
-                                  window.innerWidth <= 768
+                                  video.videoHeight
                                 );
-                                setStoryFitStyles((prevStyles) => ({
-                                  ...prevStyles,
-                                  [s._id]: determinedFit,
-                                }));
                               }}
                               onEnded={() => {
                                 nextStory();
@@ -1333,6 +1182,20 @@ const StoryUi: React.FC<StoryUiProps> = ({
                                 causes WebKit repaint stalls and off-snap scroll positions. */}
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
+                              ref={(img) => {
+                                if (
+                                  img &&
+                                  img.complete &&
+                                  img.naturalWidth > 0 &&
+                                  img.naturalHeight > 0
+                                ) {
+                                  recordStoryImageDims(
+                                    s._id,
+                                    img.naturalWidth,
+                                    img.naturalHeight
+                                  );
+                                }
+                              }}
                               src={s.mediaUrl}
                               alt={s.caption || "story"}
                               draggable={false}
@@ -1344,26 +1207,11 @@ const StoryUi: React.FC<StoryUiProps> = ({
                                   img.naturalWidth > 0 &&
                                   img.naturalHeight > 0
                                 ) {
-                                  const dim = {
-                                    w: img.naturalWidth,
-                                    h: img.naturalHeight,
-                                  };
-                                  mediaDimsRef.current[s._id] = dim;
-                                  setMediaDims((prev) =>
-                                    prev[s._id]?.w === dim.w &&
-                                    prev[s._id]?.h === dim.h
-                                      ? prev
-                                      : { ...prev, [s._id]: dim }
-                                  );
-                                  const determinedFit = getStoryMediaFit(
+                                  recordStoryImageDims(
+                                    s._id,
                                     img.naturalWidth,
-                                    img.naturalHeight,
-                                    window.innerWidth <= 768
+                                    img.naturalHeight
                                   );
-                                  setStoryFitStyles((prevStyles) => ({
-                                    ...prevStyles,
-                                    [s._id]: determinedFit,
-                                  }));
                                 }
                               }}
                               className={`w-full h-full ${fitClassForThisSlide} select-none pointer-events-none`}
@@ -1386,9 +1234,36 @@ const StoryUi: React.FC<StoryUiProps> = ({
                         <div className="w-full h-full flex items-center justify-center relative select-none">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
+                            ref={(img) => {
+                              if (
+                                img &&
+                                img.complete &&
+                                img.naturalWidth > 0 &&
+                                img.naturalHeight > 0
+                              ) {
+                                recordStoryImageDims(
+                                  s._id,
+                                  img.naturalWidth,
+                                  img.naturalHeight
+                                );
+                              }
+                            }}
                             src={s.mediaUrl}
                             alt=""
                             draggable={false}
+                            onLoad={(e) => {
+                              const img = e.currentTarget;
+                              if (
+                                img.naturalWidth > 0 &&
+                                img.naturalHeight > 0
+                              ) {
+                                recordStoryImageDims(
+                                  s._id,
+                                  img.naturalWidth,
+                                  img.naturalHeight
+                                );
+                              }
+                            }}
                             className={`w-full h-full ${fitClassForThisSlide} pointer-events-none`}
                           />
                         </div>
