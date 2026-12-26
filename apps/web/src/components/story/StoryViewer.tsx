@@ -514,46 +514,22 @@ const StoryUi: React.FC<StoryUiProps> = ({
     let settleTimer: number | null = null;
     let cubeRaf: number | null = null;
 
-    // Facebook-style cube: the outgoing and incoming faces rotate around
-    // their shared edge while the fixed chrome fades out, swaps at the
-    // halfway point, then fades back in. Mobile only; desktop keeps its
-    // carousel. Transforms are compositor-only and cleared on settle.
-    const applyCubeTransform = () => {
+    // Flat native swipe (the old smooth feel): only fade the fixed chrome
+    // out mid-swipe so header/caption/reply swap at halfway without ghosting.
+    const applyChromeFade = () => {
       cubeRaf = null;
       if (window.innerWidth > 768) return;
       const w = track.clientWidth;
       if (w <= 0) return;
       const pos = track.scrollLeft / w;
-      const nearest = Math.round(pos);
-      const distance = Math.min(0.5, Math.abs(pos - nearest));
-      const lastIdx = leadOffset + stories.length - 1 + Number(hasNextSentinel);
-      const onSentinel =
-        (hasPrevSentinel && nearest === 0) ||
-        (hasNextSentinel && nearest === lastIdx);
+      const distance = Math.min(0.5, Math.abs(pos - Math.round(pos)));
       cardEl?.style.setProperty(
         "--story-chrome-opacity",
-        onSentinel ? "0" : String(Math.max(0, 1 - distance * 2))
+        String(Math.max(0, 1 - distance * 2))
       );
-      track.style.transform = `scale(${1 - 0.07 * Math.sin(Math.PI * distance)})`;
-      Array.from(track.children).forEach((child, i) => {
-        const el = child as HTMLElement;
-        const offset = i - pos;
-        if (Math.abs(offset) > 1.2) {
-          el.style.transform = "";
-          el.style.borderRadius = "";
-          return;
-        }
-        const clamped = Math.max(-1, Math.min(1, offset));
-        el.style.transformOrigin = offset >= 0 ? "left center" : "right center";
-        el.style.transform = `rotateY(${clamped * 68}deg)`;
-        el.style.borderRadius = `${Math.min(22, Math.abs(offset) * 30)}px`;
-        el.style.zIndex = String(10 - Math.round(Math.abs(offset) * 5));
-        const shade = el.querySelector<HTMLElement>("[data-story-cube-shade]");
-        if (shade) shade.style.opacity = String(Math.abs(clamped) * 0.38);
-      });
     };
     const scheduleCubeTransform = () => {
-      if (cubeRaf === null) cubeRaf = window.requestAnimationFrame(applyCubeTransform);
+      if (cubeRaf === null) cubeRaf = window.requestAnimationFrame(applyChromeFade);
     };
 
     const commitCurrentScroll = () => {
@@ -566,16 +542,12 @@ const StoryUi: React.FC<StoryUiProps> = ({
     const onScroll = () => {
       scheduleCubeTransform();
       const w = track.clientWidth;
-      // Start the incoming slide's playback at the halfway point, but let an
-      // author sentinel finish its cube rotation before switching author;
-      // committing it halfway remounted the track and cut the transition.
+      // Commit at the halfway point so the incoming slide starts playing
+      // while the flat swipe finishes.
       if (w > 0) {
         const last = leadOffset + stories.length - 1 + Number(hasNextSentinel);
         const targetIdx = Math.max(0, Math.min(last, Math.round(track.scrollLeft / w)));
-        const isSentinel =
-          (hasPrevSentinel && targetIdx === 0) ||
-          (hasNextSentinel && targetIdx === last);
-        if (!isSentinel && targetIdx !== currentTrackIdxRef.current) {
+        if (targetIdx !== currentTrackIdxRef.current) {
           onTrackIndexCommitRef.current(targetIdx);
         }
       }
@@ -602,13 +574,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
       if (cubeRaf !== null) window.cancelAnimationFrame(cubeRaf);
       track.removeEventListener("scroll", onScroll);
       track.removeEventListener("scrollend", onScrollEnd);
-      track.style.transform = "";
       cardEl?.style.removeProperty("--story-chrome-opacity");
-      Array.from(track.children).forEach((child) => {
-        const el = child as HTMLElement;
-        el.style.transform = "";
-        el.style.borderRadius = "";
-      });
     };
   }, [trackRef, author._id, hasPrevSentinel, hasNextSentinel, leadOffset, stories.length]);
 
@@ -1182,7 +1148,6 @@ const StoryUi: React.FC<StoryUiProps> = ({
                     className={styles.storyTrackSlide}
                     style={{ backgroundColor: "#0c1014" }}
                   >
-                    <div data-story-cube-shade className={styles.storyCubeShade} />
                     <div className="w-full h-full flex items-center justify-center bg-[#0c1014] relative select-none">
                       {prevAuthorPreview?.story && (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -1257,8 +1222,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                           : slideBackgroundColor,
                       }}
                     >
-                      <div data-story-cube-shade className={styles.storyCubeShade} />
-                      {idx === current ? (
+                        {idx === current ? (
                         isVideoSlide ? (
                           <div className="w-full h-full flex items-center justify-center bg-[#0c1014] relative select-none overflow-hidden">
                             {innerAmbientStage}
@@ -1404,7 +1368,6 @@ const StoryUi: React.FC<StoryUiProps> = ({
                     className={styles.storyTrackSlide}
                     style={{ backgroundColor: "#0c1014" }}
                   >
-                    <div data-story-cube-shade className={styles.storyCubeShade} />
                     <div className="w-full h-full flex items-center justify-center bg-[#0c1014] relative select-none">
                       {nextAuthorPreview?.story && (
                         // eslint-disable-next-line @next/next/no-img-element

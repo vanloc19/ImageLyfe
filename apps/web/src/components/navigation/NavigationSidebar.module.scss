@@ -68,11 +68,9 @@
       pointer-events: auto;
     }
 
-    /* Mobile comment sheet open: always hide bottom nav (including iOS standalone) */
-    :global(html.ig-mobile-comment-open) &,
-    :global(html.ios.pwa-standalone.ig-mobile-comment-open) &.mobileHidden {
-      transform: translate3d(0, 100%, 0);
-      -webkit-transform: translate3d(0, 100%, 0);
+    /* Mobile comment sheet open: bottom nav stays in place under the
+       backdrop (translating it away/back made it flash on close) */
+    :global(html.ig-mobile-comment-open) & {
       pointer-events: none;
     }
   }

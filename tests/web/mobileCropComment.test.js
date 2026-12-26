@@ -25,16 +25,27 @@ test('root class ig-mobile-comment-open toggles for mobile sheet mount only', ()
   assert.match(tsx, /classList\.remove\("ig-mobile-comment-open"\)/);
 });
 
-test('mobile header, bottom nav and post header hide under ig-mobile-comment-open', () => {
+test('mobile header, bottom nav and post header stay in place under comment backdrop', () => {
   const header = read('components/feed/HomeClient.module.scss');
-  assert.match(header, /:global\(html\.ig-mobile-comment-open\) &\s*\{\s*@media \(max-width: 768px\)\s*\{[^}]*transform:\s*translateY\(-100%\)/);
-
   const nav = read('components/navigation/NavigationSidebar.module.scss');
-  assert.match(nav, /:global\(html\.ig-mobile-comment-open\) &[\s\S]*?transform:\s*translate3d\(0,\s*100%,\s*0\)/);
-  assert.match(nav, /:global\(html\.ios\.pwa-standalone\.ig-mobile-comment-open\) &\.mobileHidden/);
-
   const post = read('components/post/PostModal.module.scss');
-  assert.match(post, /\.postHeader\s*\{[\s\S]*?:global\(html\.ig-mobile-comment-open\) &[\s\S]*?visibility:\s*hidden/);
+  // No translate/visibility hide: returning chrome flashed on sheet close.
+  assert.doesNotMatch(header, /ig-mobile-comment-open[\s\S]{0,200}translateY\(-100%\)/);
+  assert.doesNotMatch(nav, /ig-mobile-comment-open[\s\S]{0,200}translate3d\(0,\s*100%/);
+  assert.doesNotMatch(post, /ig-mobile-comment-open[\s\S]{0,200}visibility:\s*hidden/);
+  assert.match(header, /ig-mobile-comment-open[\s\S]{0,200}pointer-events:\s*none/);
+  assert.match(nav, /ig-mobile-comment-open[\s\S]{0,200}pointer-events:\s*none/);
+});
+
+test('mobile comment backdrop is a light dim and scroll-lock events cannot flip chrome', () => {
+  const home = read('components/feed/HomeClient.tsx');
+  const postModal = read('components/post/PostModal.tsx');
+  const reels = read('components/reels/ReelsView.tsx');
+  for (const src of [home, postModal, reels]) {
+    assert.match(src, /backgroundColor: "rgba\(0, 0, 0, 0\.38\)"/);
+    assert.doesNotMatch(src, /rgba\((?:12, 16, 20|0, 0, 0), 0\.(?:84|88|94)\)/);
+  }
+  assert.match(home, /classList\.contains\("ig-mobile-comment-open"\)/);
 });
 
 test('post header anchors avatar to top so caption expansion does not shift it', () => {

@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
 import { Post, User, Comment, StoryMusic, VirtualInteraction } from '@imagelyfe/db';
-import { VIRTUAL_HOME_FEED, VIRTUAL_REELS_FEED, buildPostMatchQuery, findSeedCommentBaseLikes, getPostBaseLikes, getSeedCommentSummaryForPost, getSeedCommentsSliceForPost, getVirtualPostById, getVirtualPostsByUsername, getVirtualUserByIdentifier, isVanlocPost, isVirtualCommentId, isVirtualPostId, getCache, setCache, invalidateFeedCaches, invalidateUserCaches, parseFeedSeed, seededShuffle, ENGAGEMENT_POINTS, isPostIndexWorthy, normalizeQualityCaptionKey, pingPublicPaths } from '@imagelyfe/common';
+import { VIRTUAL_HOME_FEED, VIRTUAL_REELS_FEED, buildPostMatchQuery, findSeedCommentBaseLikes, getPostBaseLikes, getSeedCommentSummaryForPost, getSeedCommentsSliceForPost, getVirtualPostById, getVirtualPostsByUsername, getVirtualUserByIdentifier, isVanlocPost, isVirtualCommentId, isVirtualPostId, getCache, setCache, getOrSetCache, invalidateFeedCaches, invalidateUserCaches, parseFeedSeed, seededShuffle, ENGAGEMENT_POINTS, isPostIndexWorthy, normalizeQualityCaptionKey, pingPublicPaths } from '@imagelyfe/common';
 import { uploadImage, uploadVideo, deleteMedia } from '@imagelyfe/media';
 import {
   createCommentForPost,
@@ -1462,18 +1462,17 @@ function stableHashIndex(str, mod) {
 }
 
 async function getCachedRealVideoPosts() {
-  const cached = getCache("reels:realVideos");
-  if (cached !== undefined) return cached;
-  const rows = await Post.find({
-    $or: [{ type: "video" }, { "media.type": "video" }],
-  })
-    .populate(
-      "author",
-      "username fullName profilePicture checkMark isPrivate email isFake isVirtual"
-    )
-    .sort({ createdAt: -1 })
-    .lean();
-  return setCache("reels:realVideos", rows, 30_000);
+  return getOrSetCache("reels:realVideos", 60_000, () =>
+    Post.find({
+      $or: [{ type: "video" }, { "media.type": "video" }],
+    })
+      .populate(
+        "author",
+        "username fullName profilePicture checkMark isPrivate email isFake isVirtual"
+      )
+      .sort({ createdAt: -1 })
+      .lean()
+  );
 }
 
 function isBotVideoAuthor(author) {
@@ -1514,13 +1513,12 @@ function spaceAdjacentReelCreators(list) {
 }
 
 async function getCachedExploreRealPosts() {
-  const cached = getCache("explore:realPosts");
-  if (cached !== undefined) return cached;
-  const rows = await Post.find()
-    .populate("author", "username fullName profilePicture checkMark isPrivate")
-    .sort({ createdAt: -1 })
-    .lean();
-  return setCache("explore:realPosts", rows, 30_000);
+  return getOrSetCache("explore:realPosts", 60_000, () =>
+    Post.find()
+      .populate("author", "username fullName profilePicture checkMark isPrivate")
+      .sort({ createdAt: -1 })
+      .lean()
+  );
 }
 
 // Lấy danh sách Reels (chỉ các bài viết dạng video, ưu tiên video thật tải lên + xoay ngẫu nhiên theo phiên)

@@ -41,7 +41,7 @@ export default function Suggestions() {
   useEffect(() => {
     const fetchSuggestions = async () => {
       try {
-        const data = await suggestUsers();
+        const data = await suggestUsers(1, 5);
         setSuggestedUsers(data.users);
 
         // Khởi tạo trạng thái follow cho các user được gợi ý
@@ -71,7 +71,23 @@ export default function Suggestions() {
     }
   };
 
-  const handleToggleViewAll = () => {
+  const handleToggleViewAll = async () => {
+    if (!showAll && suggestedUsers.length <= 5) {
+      try {
+        const data = await suggestUsers(1, 20);
+        setSuggestedUsers(data.users);
+        data.users.forEach((user: UserSuggestion) => {
+          dispatch(
+            initializeFollowStatusForUser({
+              userId: user._id,
+              isFollowing: user.isFollowing || false,
+            })
+          );
+        });
+      } catch {
+        // handled silently
+      }
+    }
     setShowAll(!showAll);
   };
 
@@ -156,7 +172,7 @@ export default function Suggestions() {
         <div className={styles.suggestionsHeader}>
           <span className={styles.suggestionsTitle}>Gợi ý cho bạn</span>
           {/* Chỉ hiển thị nút "Xem tất cả" khi có nhiều hơn 5 người và chưa showAll */}
-          {filteredSuggestedUsers.length > 5 && !showAll && (
+          {!showAll && (
             <button
               className={styles.seeAllButton}
               onClick={handleToggleViewAll}

@@ -28,6 +28,7 @@ export default function StoryUserHome() {
   const { openStory, prefetchStoryAuthors } = useStory();
   const { stories, loading, error } = useAppSelector((state) => state.story);
   const [showCreateStory, setShowCreateStory] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(15);
   const [canSlidePrev, setCanSlidePrev] = useState(false);
   const [canSlideNext, setCanSlideNext] = useState(false);
   const swiperRef = useRef<SwiperCore | null>(null);
@@ -42,12 +43,20 @@ export default function StoryUserHome() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const syncNavArrows = useCallback((swiper?: SwiperCore | null) => {
-    const inst = swiper || swiperRef.current;
-    if (!inst) return;
-    setCanSlidePrev(!inst.isBeginning);
-    setCanSlideNext(!inst.isEnd);
-  }, []);
+  const syncNavArrows = useCallback(
+    (swiper?: SwiperCore | null) => {
+      const inst = swiper || swiperRef.current;
+      if (!inst) return;
+      setCanSlidePrev(!inst.isBeginning);
+      setCanSlideNext(!inst.isEnd || visibleCount < stories.length);
+      // Render the tray in windows of 15 instead of mounting every author
+      // (and every priority avatar image) on first load.
+      if (inst.activeIndex > visibleCount - 7 && visibleCount < stories.length) {
+        setVisibleCount((c) => Math.min(stories.length, c + 15));
+      }
+    },
+    [stories.length, visibleCount]
+  );
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -141,7 +150,7 @@ export default function StoryUserHome() {
             <AddStoryItem onClick={() => setShowCreateStory(true)} />
           </SwiperSlide>
 
-          {stories.map((grouped) => (
+          {stories.slice(0, visibleCount).map((grouped, idx) => (
             <SwiperSlide key={grouped.author._id} className="!w-auto">
               <StoryAvatar
                 author={grouped.author}
@@ -149,6 +158,8 @@ export default function StoryUserHome() {
                 hasViewed={Boolean(grouped.allViewed)}
                 size="medium"
                 showUsername={true}
+                priority={idx < 8}
+                onPrefetch={() => prefetchStoryAuthors([grouped.author], 1)}
                 onClick={() => handleStoryClick(grouped.author, 0)}
               />
             </SwiperSlide>

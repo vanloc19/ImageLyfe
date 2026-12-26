@@ -720,7 +720,11 @@ export default function HomeUi({
   }, [storyGroups]);
 
   const handleAvatarClick = async (author: AuthorType) => {
-    await openStory(author, 0);
+    await openStory(
+      author,
+      0,
+      storyGroups.map((g) => g.author)
+    );
   };
 
   const postIdsKey = useMemo(() => posts.map((p) => p._id).join(","), [posts]);

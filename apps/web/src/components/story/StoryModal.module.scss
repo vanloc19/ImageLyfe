@@ -856,18 +856,8 @@
   }
 
   @media (max-width: 768px) {
-    perspective: 1100px;
     background: #000;
   }
-}
-
-.storyCubeShade {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  background: #000;
-  opacity: 0;
-  pointer-events: none;
 }
 
 .storyTrackSlide {
@@ -884,10 +874,6 @@
   align-items: center;
   justify-content: center;
 
-  @media (max-width: 768px) {
-    backface-visibility: hidden;
-    will-change: transform;
-  }
 }
 
 /* Matched to the rendered landscape/square media box so top/bottom glows use true edge colors */
