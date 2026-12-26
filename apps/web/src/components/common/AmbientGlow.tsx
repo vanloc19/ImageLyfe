@@ -312,7 +312,7 @@ function renderContinuousAmbient(
 }
 
 /**
- * Taint-safe fallback for cross-origin videos without ACAO headers (e.g. pub-*.r2.dev):
+ * Taint-safe fallback for cross-origin videos without ACAO headers:
  * draws the live frame straight into the output canvas. drawImage + destination-in gradients
  * are allowed on a tainted canvas (only readback is blocked), and `mix-blend-mode: screen`
  * lets black pixels drop out while CSS filter restores the saturation lift.
@@ -630,7 +630,7 @@ export default function AmbientGlow({
           hasDrawnOnceRef.current = true;
           setHasLiveFrame(true);
         } catch {
-          // Cross-origin video without ACAO (e.g. pub-*.r2.dev) taints the probe canvas so
+          // Cross-origin video without ACAO taints the probe canvas so
           // getImageData throws SecurityError. Fall back to taint-safe direct drawing.
           tainted = true;
           sampleAndRender(true, nowMs);

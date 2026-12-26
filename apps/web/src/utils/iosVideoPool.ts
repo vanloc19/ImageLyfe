@@ -66,13 +66,30 @@ export function isMobileVideoEnvironment(): boolean {
   return isIOSWebKit() || window.innerWidth <= 768;
 }
 
-// R2 public buckets (pub-*.r2.dev) return no Access-Control-Allow-Origin header, and setting
-// crossOrigin="anonymous" on a non-CORS response makes desktop browsers reject playback entirely.
-// Only request CORS mode for hosts known to send ACAO (legacy Cloudinary, ImageKit, Mixkit stock).
+// ImageLyfe's three R2 buckets now return Access-Control-Allow-Origin for
+// imagelyfe.vercel.app and localhost:3000. Keep their public origins in
+// NEXT_PUBLIC_MEDIA_ORIGINS so only those verified R2 hosts enter CORS mode;
+// an arbitrary pub-*.r2.dev bucket may still omit ACAO, and setting
+// crossOrigin="anonymous" on a non-CORS response can make desktop browsers
+// reject playback entirely.
+const CORS_MEDIA_HOSTS = new Set(
+  (process.env.NEXT_PUBLIC_MEDIA_ORIGINS || "")
+    .split(",")
+    .map((origin) => {
+      try {
+        return new URL(origin.trim()).hostname.toLowerCase();
+      } catch {
+        return "";
+      }
+    })
+    .filter(Boolean)
+);
+
 export function isVideoCorsHost(url?: string | null): boolean {
   if (!url || !/^https?:\/\//i.test(url)) return false;
   try {
-    return !new URL(url).hostname.toLowerCase().endsWith(".r2.dev");
+    const hostname = new URL(url).hostname.toLowerCase();
+    return !hostname.endsWith(".r2.dev") || CORS_MEDIA_HOSTS.has(hostname);
   } catch {
     return false;
   }
