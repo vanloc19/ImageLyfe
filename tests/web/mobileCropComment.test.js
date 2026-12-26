@@ -36,3 +36,8 @@ test('mobile header, bottom nav and post header hide under ig-mobile-comment-ope
   const post = read('components/post/PostModal.module.scss');
   assert.match(post, /\.postHeader\s*\{[\s\S]*?:global\(html\.ig-mobile-comment-open\) &[\s\S]*?visibility:\s*hidden/);
 });
+
+test('post header anchors avatar to top so caption expansion does not shift it', () => {
+  const post = read('components/post/PostModal.module.scss');
+  assert.match(post, /\.userInfo\s*\{[^}]*align-items:\s*flex-start/);
+});
