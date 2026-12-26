@@ -10,7 +10,8 @@
 }
 
 .storyRoot {
-  --card-h: min(880px, calc(100dvh - 36px));
+  /* Reserve room under the desktop card for the external reply dock */
+  --card-h: min(880px, calc(100dvh - 132px));
   --card-w: min(495px, calc(var(--card-h) * 9 / 16), 94vw);
   --active-w: var(--card-w);
   --side-scale: 0.41;
@@ -671,6 +672,7 @@
 }
 
 .progressBar {
+  opacity: var(--story-chrome-opacity, 1);
   position: absolute;
   top: 0;
   left: 0;
@@ -683,6 +685,7 @@
 }
 
 .header {
+  opacity: var(--story-chrome-opacity, 1);
   position: absolute;
   top: 20px;
   left: 0;
@@ -737,20 +740,50 @@
   }
 }
 
-/* Floating reply bar inside bottom of full-height Story card */
+/* Desktop reply dock: input + heart outside/below the video card */
+.desktopReplyDock {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  z-index: 40;
+  width: var(--active-w);
+  max-width: 94vw;
+  transform: translateX(calc(-50% + var(--stage-shift-x)));
+
+  input {
+    min-height: 48px;
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.22);
+    font-size: 15px;
+  }
+
+  @media (max-width: 768px) {
+    display: none;
+  }
+}
+
+/* Mobile floating reply bar docked at the bottom inside the Story card */
 .bottomReplyOverlay {
+  opacity: var(--story-chrome-opacity, 1);
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
   z-index: 26;
-  padding: 24px 12px 12px 12px;
+  padding: 28px 12px calc(14px + env(safe-area-inset-bottom)) 12px;
   background: linear-gradient(
     to top,
     rgba(0, 0, 0, 0.78) 0%,
     rgba(0, 0, 0, 0.36) 62%,
     transparent 100%
   );
+
+  @media (max-width: 768px) {
+    input {
+      min-height: 44px;
+      font-size: 16px; /* prevents iOS Safari focus zoom */
+    }
+  }
 }
 
 @keyframes tapPlayPop {
@@ -821,6 +854,20 @@
   &::-webkit-scrollbar {
     display: none;
   }
+
+  @media (max-width: 768px) {
+    perspective: 1100px;
+    background: #000;
+  }
+}
+
+.storyCubeShade {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .storyTrackSlide {
@@ -836,6 +883,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
+
+  @media (max-width: 768px) {
+    backface-visibility: hidden;
+    will-change: transform;
+  }
 }
 
 /* Matched to the rendered landscape/square media box so top/bottom glows use true edge colors */
@@ -919,7 +971,7 @@
 
 @media (min-width: 1920px) {
   .storyRoot {
-    --card-h: min(1060px, calc(100dvh - 56px), calc(30vw * 16 / 9));
+    --card-h: min(1060px, calc(100dvh - 152px), calc(30vw * 16 / 9));
     --card-w: calc(var(--card-h) * 9 / 16);
     --side-scale: 0.43;
     --side-inv-scale: 2.326;
@@ -990,7 +1042,7 @@
 
 @media (min-width: 2400px) {
   .storyRoot {
-    --card-h: min(1380px, calc(100dvh - 80px), calc(30vw * 16 / 9));
+    --card-h: min(1380px, calc(100dvh - 176px), calc(30vw * 16 / 9));
     --card-w: calc(var(--card-h) * 9 / 16);
     --side-scale: 0.45;
     --side-inv-scale: 2.222;
