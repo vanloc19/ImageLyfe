@@ -1143,7 +1143,8 @@ const StoryUi: React.FC<StoryUiProps> = ({
                     : "";
                   const slideDim = mediaDimsRef.current[s._id];
                   const showInnerAmbient = Boolean(
-                    fitClassForThisSlide === "object-contain" &&
+                    !(isMobile && isVideoSlide) &&
+                      fitClassForThisSlide === "object-contain" &&
                       slideDim &&
                       slideDim.h > 0 &&
                       slideDim.w / slideDim.h > 0.85

@@ -36,6 +36,7 @@ interface VideoGeometry {
   // Rendered video footprint fraction relative to the ambient host box (<= 1 when centered vertically)
   fracX: number;
   fracY: number;
+  coveredFully: boolean;
 }
 
 /**
@@ -44,7 +45,8 @@ interface VideoGeometry {
  */
 function getVisibleVideoGeometry(
   video: HTMLVideoElement,
-  hostEl: HTMLElement | null
+  hostEl: HTMLElement | null,
+  glowEl: HTMLElement | null
 ): VideoGeometry {
   const vw = video.videoWidth;
   const vh = video.videoHeight;
@@ -53,7 +55,7 @@ function getVisibleVideoGeometry(
   const rh = vRect.height || vh;
 
   if (vw <= 0 || vh <= 0 || rw <= 0 || rh <= 0) {
-    return { sx: 0, sy: 0, sw: vw, sh: vh, fracX: 1, fracY: 1 };
+    return { sx: 0, sy: 0, sw: vw, sh: vh, fracX: 1, fracY: 1, coveredFully: false };
   }
 
   const hostRect = hostEl?.getBoundingClientRect();
@@ -90,6 +92,19 @@ function getVisibleVideoGeometry(
     }
   }
 
+  const glowRect = glowEl?.getBoundingClientRect();
+  const contentLeft = vRect.left + (rw - renderedW) / 2;
+  const contentTop = vRect.top + (rh - renderedH) / 2;
+  const coveredFully = Boolean(
+    glowRect &&
+      glowRect.width > 0 &&
+      glowRect.height > 0 &&
+      contentLeft <= glowRect.left + 0.5 &&
+      contentTop <= glowRect.top + 0.5 &&
+      contentLeft + renderedW >= glowRect.right - 0.5 &&
+      contentTop + renderedH >= glowRect.bottom - 0.5
+  );
+
   return {
     sx,
     sy,
@@ -97,6 +112,7 @@ function getVisibleVideoGeometry(
     sh,
     fracX: clamp(renderedW / hostW, 0.38, 1),
     fracY: clamp(renderedH / hostH, 0.45, 1),
+    coveredFully,
   };
 }
 
@@ -517,10 +533,14 @@ export default function AmbientGlow({
     const sampleAndRender = (instant = false, nowMs = performance.now()) => {
       if (videoElement.readyState >= 2 && videoElement.videoWidth > 0) {
         const hostEl = wrapperRef.current?.parentElement || null;
-        const { sx, sy, sw, sh, fracX, fracY } = getVisibleVideoGeometry(
-          videoElement,
-          hostEl
-        );
+        const { sx, sy, sw, sh, fracX, fracY, coveredFully } =
+          getVisibleVideoGeometry(videoElement, hostEl, wrapperRef.current);
+        if (coveredFully) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          hasDrawnOnceRef.current = false;
+          setHasLiveFrame(false);
+          return true;
+        }
 
         if (tainted) {
           try {
@@ -546,7 +566,7 @@ export default function AmbientGlow({
           } catch {
             // Ignore decode errors before the first frame
           }
-          return;
+          return false;
         }
 
         try {
@@ -616,30 +636,53 @@ export default function AmbientGlow({
           sampleAndRender(true, nowMs);
         }
       }
+      return false;
     };
 
+    let rafRunning = false;
     const tick = (now: number) => {
+      rafRunning = false;
       if (now - lastSample >= 65) {
         lastSample = now;
         if (videoElement.readyState >= 2 && !videoElement.paused) {
-          sampleAndRender(false, now);
+          if (sampleAndRender(false, now)) return;
         }
       }
+      rafRunning = true;
       rafId = window.requestAnimationFrame(tick);
+    };
+    const restartIfVisible = () => {
+      if (!rafRunning && !sampleAndRender(true)) {
+        rafRunning = true;
+        rafId = window.requestAnimationFrame(tick);
+      }
     };
 
     const onFrameEvent = () => sampleAndRender(!hasDrawnOnceRef.current);
 
-    sampleAndRender(true);
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(restartIfVisible)
+        : null;
+    if (wrapperRef.current) resizeObserver?.observe(wrapperRef.current);
+    resizeObserver?.observe(videoElement);
+    window.addEventListener("resize", restartIfVisible);
+    videoElement.addEventListener("resize", restartIfVisible);
+    if (!sampleAndRender(true)) {
+      rafRunning = true;
+      rafId = window.requestAnimationFrame(tick);
+    }
     videoElement.addEventListener("loadeddata", onFrameEvent);
     videoElement.addEventListener("canplay", onFrameEvent);
     videoElement.addEventListener("play", onFrameEvent);
     videoElement.addEventListener("playing", onFrameEvent);
     videoElement.addEventListener("timeupdate", onFrameEvent);
     videoElement.addEventListener("seeked", onFrameEvent);
-    rafId = window.requestAnimationFrame(tick);
 
     return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", restartIfVisible);
+      videoElement.removeEventListener("resize", restartIfVisible);
       window.cancelAnimationFrame(rafId);
       videoElement.removeEventListener("loadeddata", onFrameEvent);
       videoElement.removeEventListener("canplay", onFrameEvent);
