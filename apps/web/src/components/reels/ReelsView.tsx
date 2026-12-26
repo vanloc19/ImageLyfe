@@ -39,7 +39,7 @@ import {
   resetSessionFeedSeed,
   writeSWR,
 } from "@/utils/fastCache";
-import { prefetchReelsWindow } from "@/utils/mediaPrefetch";
+import { cancelGroupPrefetch, prefetchReelsWindow } from "@/utils/mediaPrefetch";
 import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
 import { hasClientAuthSession } from "@/utils/authSession";
 import { warmSharedVideoUrl } from "@/utils/iosVideoPool";
@@ -639,7 +639,7 @@ export default function ReelsView({
           syncFromScroll();
         }
         endScroll();
-      }, 85);
+      }, 35);
     };
 
     const observer = new IntersectionObserver(
@@ -716,21 +716,44 @@ export default function ReelsView({
     };
   }, [reelsIdsKey, reels.length, loading]);
 
-  // TikTok-style sliding-window media prefetch + pre-warm activeIndex + 1 in standby iOS video pool slot
+  // Prefetch only activeIndex + 1, and never while the active video is buffering.
   useEffect(() => {
     if (reels.length === 0) return;
-    prefetchReelsWindow(reels, activeIndex, 9);
-
-    const nextReel = reels[activeIndex + 1];
-    if (nextReel) {
-      const nextMediaVid = Array.isArray(nextReel.media)
-        ? nextReel.media.find((m) => m?.type === "video" && m?.url)?.url
-        : undefined;
-      const nextRawUrl = nextMediaVid || nextReel.fileUrl;
-      if (nextRawUrl) {
-        warmSharedVideoUrl(getCompatibleVideoUrl(nextRawUrl));
+    const startPrefetch = () => {
+      prefetchReelsWindow(reels, activeIndex, 1);
+      const nextReel = reels[activeIndex + 1];
+      if (nextReel) {
+        const nextMediaVid = Array.isArray(nextReel.media)
+          ? nextReel.media.find((m) => m?.type === "video" && m?.url)?.url
+          : undefined;
+        const nextRawUrl = nextMediaVid || nextReel.fileUrl;
+        if (nextRawUrl) {
+          warmSharedVideoUrl(getCompatibleVideoUrl(nextRawUrl));
+        }
       }
+    };
+    const activeVideo =
+      slideRefs.current[activeIndex]?.querySelector<HTMLVideoElement>("video") || null;
+    if (!activeVideo) {
+      startPrefetch();
+      return;
     }
+    const isBuffering = () =>
+      !activeVideo.paused && !activeVideo.ended && activeVideo.readyState < 3;
+    const onWaiting = () => cancelGroupPrefetch("reels");
+    const onReady = () => {
+      if (!isBuffering()) startPrefetch();
+    };
+    activeVideo.addEventListener("waiting", onWaiting);
+    activeVideo.addEventListener("canplay", onReady);
+    activeVideo.addEventListener("playing", onReady);
+    if (isBuffering()) cancelGroupPrefetch("reels");
+    else startPrefetch();
+    return () => {
+      activeVideo.removeEventListener("waiting", onWaiting);
+      activeVideo.removeEventListener("canplay", onReady);
+      activeVideo.removeEventListener("playing", onReady);
+    };
   }, [activeIndex, reels]);
 
   // Preload next API page early (when <= 7 Reels remain) so the prefetch buffer always stays full

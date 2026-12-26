@@ -1,6 +1,6 @@
 // Client-side video optimization for uploads: <=720p H.264/AAC MP4 with faststart (moov first),
 // plus poster frame capture. Uses WebCodecs + mp4-muxer (no server transcode, no Cloudinary transforms).
-// Falls back to the original file when the browser cannot encode (old browsers, unsupported codecs).
+// Only an already-compliant MP4 may pass through unencoded; unsafe raw uploads are rejected.
 
 const MAX_LONG_EDGE = 1280;
 const MAX_SHORT_EDGE = 720;
@@ -349,7 +349,9 @@ export async function optimizeVideoForUpload(
       width: srcW,
       height: srcH,
     };
-    if (!width || !height) return fallback;
+    if (!width || !height) {
+      throw new Error("Không đọc được kích thước video nên chưa thể tải lên an toàn.");
+    }
 
     // Poster capture works even when the encoder is unavailable.
     const posterTime = trimStart + Math.min(0.5, Math.max(0, (trimEnd - trimStart) * 0.1));
@@ -357,16 +359,18 @@ export async function optimizeVideoForUpload(
 
     const alreadySmall = Math.max(srcW, srcH) <= MAX_LONG_EDGE && Math.min(srcW, srcH) <= MAX_SHORT_EDGE;
     const needsEdit = trimStart > 0.1 || (rawEnd > 0 && rawEnd < srcDuration - 0.1) || muteAudio || Boolean(cropArea);
+    const rawIsCompliant =
+      alreadySmall && !needsEdit && /video\/mp4/i.test(file.type) && file.size < 25 * 1024 * 1024;
     // Already compliant source with no edits: skip re-encode (poster still captured above).
-    if (alreadySmall && !needsEdit && /video\/mp4/i.test(file.type) && file.size < 25 * 1024 * 1024) {
-      return fallback;
-    }
-    if (!(await canEncodeH264(width, height))) {
-      return fallback;
-    }
+    if (rawIsCompliant) return fallback;
+    const unsafeRawError = () =>
+      new Error(
+        "Trình duyệt không nén được video này xuống H.264 720p nên hệ thống không tải file gốc lên. Hãy thử Chrome/Edge mới hoặc xuất video MP4 H.264 tối đa 720p rồi tải lại."
+      );
+    if (!(await canEncodeH264(width, height))) throw unsafeRawError();
     const blob = await muxWithMp4Muxer(video, file, { trimStart, trimEnd, muteAudio, cropArea }, width, height);
-    if (!blob || blob.size < 1024) return fallback;
-    if (!needsEdit && blob.size > file.size * 1.2) return fallback;
+    if (!blob || blob.size < 1024) throw unsafeRawError();
+    if (!needsEdit && blob.size > file.size * 1.2 && rawIsCompliant) return fallback;
 
     const outFile = new File([blob], file.name.replace(/\.[^.]+$/, "") + ".mp4", {
       type: "video/mp4",
@@ -380,14 +384,10 @@ export async function optimizeVideoForUpload(
       width,
       height,
     };
-  } catch {
-    return {
-      file,
-      optimized: false,
-      duration: 0,
-      width: 0,
-      height: 0,
-    };
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("không nén được video")) throw error;
+    if (error instanceof Error && error.message.includes("Không đọc được kích thước")) throw error;
+    throw new Error("Không xử lý được video để tải lên an toàn. Hãy thử MP4 H.264 tối đa 720p.");
   } finally {
     if (video) {
       unloadVideo(video);

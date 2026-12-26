@@ -325,6 +325,15 @@ function cancelGroupOutside(group: string, keepUrls: Set<string>): void {
   }
 }
 
+export function cancelGroupPrefetch(group: string): void {
+  const timer = iosGraceTimers.get(group);
+  if (timer !== undefined) {
+    window.clearTimeout(timer);
+    iosGraceTimers.delete(group);
+  }
+  cancelGroupOutside(group, new Set());
+}
+
 function scheduleIosBlobPrefetch(group: string, urls: string[]): void {
   const prevTimer = iosGraceTimers.get(group);
   if (prevTimer !== undefined) {
@@ -409,10 +418,8 @@ export interface PrefetchableReel {
   fallbackAudio?: { url?: string } | null;
 }
 
-// TikTok-style Reels sliding window:
-// - Desktop/Android: preloads opening chunks for +1..+4 plus posters/avatars up to +9.
-// - iOS WebKit: warms posters for +1..+3 immediately, then downloads +1 & +2 into RAM Blob URLs
-//   after 320ms grace window so the active Reel has 100% bandwidth and the next Reel opens in 0ms!
+// Reels prefetch is deliberately narrow: only active + 1. Wider windows compete
+// with the active video on constrained networks and rarely survive a fast flick.
 export function prefetchReelsWindow(
   reels: PrefetchableReel[],
   activeIndex: number,
@@ -423,8 +430,7 @@ export function prefetchReelsWindow(
   }
 
   const ios = isIOSWebKit();
-  const effectiveLookahead =
-    ios || isMobileViewport() ? Math.min(lookahead, 3) : lookahead;
+  const effectiveLookahead = Math.min(Math.max(lookahead, 0), 1);
 
   const keepUrls = new Set<string>();
   const iosNextBlobUrls: string[] = [];
@@ -467,7 +473,7 @@ export function prefetchReelsWindow(
 
     if (reel.fallbackAudio?.url) {
       keepUrls.add(reel.fallbackAudio.url);
-      if (i > activeIndex && i <= activeIndex + 5) {
+      if (i === activeIndex + 1) {
         prefetchAudioChunk(reel.fallbackAudio.url, "reels");
       }
     }
