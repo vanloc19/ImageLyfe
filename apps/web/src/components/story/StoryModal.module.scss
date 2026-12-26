@@ -10,8 +10,7 @@
 }
 
 .storyRoot {
-  /* Reserve room under the desktop card for the external reply dock */
-  --card-h: min(880px, calc(100dvh - 132px));
+  --card-h: min(880px, calc(100dvh - 36px));
   --card-w: min(495px, calc(var(--card-h) * 9 / 16), 94vw);
   --active-w: var(--card-w);
   --side-scale: 0.41;
@@ -740,21 +739,23 @@
   }
 }
 
-/* Desktop reply dock: input + heart outside/below the video card */
+/* Desktop reply dock: input + heart + send outside, to the right of the
+   full-height video card (card height stays as before). */
 .desktopReplyDock {
   position: absolute;
-  left: 50%;
-  bottom: 22px;
+  left: calc(50% + var(--active-w) * 0.5 + 20px + var(--stage-shift-x));
+  bottom: 28px;
   z-index: 40;
-  width: var(--active-w);
-  max-width: 94vw;
-  transform: translateX(calc(-50% + var(--stage-shift-x)));
+  width: 264px;
+  max-width: 30vw;
 
   input {
-    min-height: 48px;
+    min-height: 40px;
+    padding-top: 8px;
+    padding-bottom: 8px;
     background: rgba(255, 255, 255, 0.08);
     border-color: rgba(255, 255, 255, 0.22);
-    font-size: 15px;
+    font-size: 14px;
   }
 
   @media (max-width: 768px) {
@@ -957,7 +958,7 @@
 
 @media (min-width: 1920px) {
   .storyRoot {
-    --card-h: min(1060px, calc(100dvh - 152px), calc(30vw * 16 / 9));
+    --card-h: min(1060px, calc(100dvh - 56px), calc(30vw * 16 / 9));
     --card-w: calc(var(--card-h) * 9 / 16);
     --side-scale: 0.43;
     --side-inv-scale: 2.326;
@@ -1028,7 +1029,7 @@
 
 @media (min-width: 2400px) {
   .storyRoot {
-    --card-h: min(1380px, calc(100dvh - 176px), calc(30vw * 16 / 9));
+    --card-h: min(1380px, calc(100dvh - 80px), calc(30vw * 16 / 9));
     --card-w: calc(var(--card-h) * 9 / 16);
     --side-scale: 0.45;
     --side-inv-scale: 2.222;
