@@ -37,7 +37,7 @@ test("desktop Story keeps steady portrait card width and fits landscape media wi
   assert.match(source, /const isLandscapeOnDesktop = false;/);
   assert.doesNotMatch(source, /landscapeStageStyle|stageCssVars/);
   assert.match(source, /getStoryMediaFit\(/);
-  assert.match(source, /storyFitStyles\[s\._id\]\s*\|\|\s*\(isMobile\s*\?\s*"object-contain"\s*:\s*"object-cover"\)/);
+  assert.match(source, /storyFitStyles\[s\._id\]\s*\|\|\s*"object-cover"/);
 });
 
 test("Story navigation arrows stay docked symmetrically beside the steady active card", () => {
@@ -51,9 +51,9 @@ test("Story navigation arrows stay docked symmetrically beside the steady active
 test("Story image slides measure natural dimensions on both active and inactive nodes including cached refs", () => {
   assert.match(source, /const recordStoryImageDims = React\.useCallback/);
   const calls = source.match(/recordStoryImageDims\(\s*s\._id,\s*img\.naturalWidth,\s*img\.naturalHeight\s*\)/g) || [];
-  assert.equal(calls.length, 4, "expected ref and onLoad measurement on both active and inactive image slides");
+  assert.equal(calls.length, 5, "expected ref and onLoad measurement on active/inactive image slides and inactive video poster");
   const completeGuards = source.match(/img\.complete\s*&&\s*img\.naturalWidth\s*>\s*0\s*&&\s*img\.naturalHeight\s*>\s*0/g) || [];
-  assert.equal(completeGuards.length, 2, "expected img.complete guards on both active and inactive image slides");
+  assert.equal(completeGuards.length, 2, "expected img.complete guards on active/inactive image slides and inactive video poster");
 });
 
 test("carousel side-card offsets resolve on .carouselStage", () => {
@@ -90,4 +90,21 @@ test("desktop Story click toggles pause/resume without navigating, mobile tap st
   );
   assert.match(source, /Mobile quick tap navigates like Instagram Stories/);
   assert.match(source, /if \(relX < 0\.5\) \{[\s\S]*?prevStory\(\);[\s\S]*?nextStory\(\);/);
+});
+
+test("mobile portrait story media fills screen, landscape stays contained", async () => {
+  const types = await readFile(
+    new URL("../../apps/web/src/components/story/StoryTypes.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(types, /if \(isMobileViewport\) return ratio < 1 \? "object-cover" : "object-contain";/);
+});
+
+test("mobile story swipe uses Facebook-style cube faces and delayed author switch", () => {
+  assert.match(source, /rotateY\(\$\{clamped \* 68\}deg\)/);
+  assert.match(source, /--story-chrome-opacity/);
+  assert.match(source, /data-story-cube-shade/);
+  assert.match(source, /if \(!isSentinel && targetIdx !== currentTrackIdxRef\.current\)/);
+  assert.match(scss, /perspective: 1100px;/);
+  assert.match(scss, /\.storyCubeShade/);
 });

@@ -509,8 +509,53 @@ const StoryUi: React.FC<StoryUiProps> = ({
   React.useEffect(() => {
     const track = trackRef.current;
     if (!track) return;
+    const cardEl = mediaWrapRef.current?.parentElement || null;
 
     let settleTimer: number | null = null;
+    let cubeRaf: number | null = null;
+
+    // Facebook-style cube: the outgoing and incoming faces rotate around
+    // their shared edge while the fixed chrome fades out, swaps at the
+    // halfway point, then fades back in. Mobile only; desktop keeps its
+    // carousel. Transforms are compositor-only and cleared on settle.
+    const applyCubeTransform = () => {
+      cubeRaf = null;
+      if (window.innerWidth > 768) return;
+      const w = track.clientWidth;
+      if (w <= 0) return;
+      const pos = track.scrollLeft / w;
+      const nearest = Math.round(pos);
+      const distance = Math.min(0.5, Math.abs(pos - nearest));
+      const lastIdx = leadOffset + stories.length - 1 + Number(hasNextSentinel);
+      const onSentinel =
+        (hasPrevSentinel && nearest === 0) ||
+        (hasNextSentinel && nearest === lastIdx);
+      cardEl?.style.setProperty(
+        "--story-chrome-opacity",
+        onSentinel ? "0" : String(Math.max(0, 1 - distance * 2))
+      );
+      track.style.transform = `scale(${1 - 0.07 * Math.sin(Math.PI * distance)})`;
+      Array.from(track.children).forEach((child, i) => {
+        const el = child as HTMLElement;
+        const offset = i - pos;
+        if (Math.abs(offset) > 1.2) {
+          el.style.transform = "";
+          el.style.borderRadius = "";
+          return;
+        }
+        const clamped = Math.max(-1, Math.min(1, offset));
+        el.style.transformOrigin = offset >= 0 ? "left center" : "right center";
+        el.style.transform = `rotateY(${clamped * 68}deg)`;
+        el.style.borderRadius = `${Math.min(22, Math.abs(offset) * 30)}px`;
+        el.style.zIndex = String(10 - Math.round(Math.abs(offset) * 5));
+        const shade = el.querySelector<HTMLElement>("[data-story-cube-shade]");
+        if (shade) shade.style.opacity = String(Math.abs(clamped) * 0.38);
+      });
+    };
+    const scheduleCubeTransform = () => {
+      if (cubeRaf === null) cubeRaf = window.requestAnimationFrame(applyCubeTransform);
+    };
+
     const commitCurrentScroll = () => {
       const w = track.clientWidth;
       if (w <= 0) return;
@@ -519,12 +564,18 @@ const StoryUi: React.FC<StoryUiProps> = ({
     };
 
     const onScroll = () => {
+      scheduleCubeTransform();
       const w = track.clientWidth;
-      // Cut playback at the halfway point for slides and author sentinels alike.
+      // Start the incoming slide's playback at the halfway point, but let an
+      // author sentinel finish its cube rotation before switching author;
+      // committing it halfway remounted the track and cut the transition.
       if (w > 0) {
         const last = leadOffset + stories.length - 1 + Number(hasNextSentinel);
         const targetIdx = Math.max(0, Math.min(last, Math.round(track.scrollLeft / w)));
-        if (targetIdx !== currentTrackIdxRef.current) {
+        const isSentinel =
+          (hasPrevSentinel && targetIdx === 0) ||
+          (hasNextSentinel && targetIdx === last);
+        if (!isSentinel && targetIdx !== currentTrackIdxRef.current) {
           onTrackIndexCommitRef.current(targetIdx);
         }
       }
@@ -545,10 +596,19 @@ const StoryUi: React.FC<StoryUiProps> = ({
 
     track.addEventListener("scroll", onScroll, { passive: true });
     track.addEventListener("scrollend", onScrollEnd, { passive: true });
+    scheduleCubeTransform();
     return () => {
       if (settleTimer !== null) window.clearTimeout(settleTimer);
+      if (cubeRaf !== null) window.cancelAnimationFrame(cubeRaf);
       track.removeEventListener("scroll", onScroll);
       track.removeEventListener("scrollend", onScrollEnd);
+      track.style.transform = "";
+      cardEl?.style.removeProperty("--story-chrome-opacity");
+      Array.from(track.children).forEach((child) => {
+        const el = child as HTMLElement;
+        el.style.transform = "";
+        el.style.borderRadius = "";
+      });
     };
   }, [trackRef, author._id, hasPrevSentinel, hasNextSentinel, leadOffset, stories.length]);
 
@@ -1122,6 +1182,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                     className={styles.storyTrackSlide}
                     style={{ backgroundColor: "#0c1014" }}
                   >
+                    <div data-story-cube-shade className={styles.storyCubeShade} />
                     <div className="w-full h-full flex items-center justify-center bg-[#0c1014] relative select-none">
                       {prevAuthorPreview?.story && (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -1135,7 +1196,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                           }
                           alt=""
                           draggable={false}
-                          className={`w-full h-full ${isMobile ? "object-contain" : "object-cover"} pointer-events-none`}
+                          className="w-full h-full object-cover pointer-events-none"
                         />
                       )}
                     </div>
@@ -1144,7 +1205,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
 
                 {stories.map((s, idx) => {
                   const fitClassForThisSlide =
-                    storyFitStyles[s._id] || (isMobile ? "object-contain" : "object-cover");
+                    storyFitStyles[s._id] || "object-cover";
                   const slideBackgroundColor = getSlideBackground(
                     s._id,
                     s.mediaType
@@ -1196,6 +1257,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                           : slideBackgroundColor,
                       }}
                     >
+                      <div data-story-cube-shade className={styles.storyCubeShade} />
                       {idx === current ? (
                         isVideoSlide ? (
                           <div className="w-full h-full flex items-center justify-center bg-[#0c1014] relative select-none overflow-hidden">
@@ -1279,6 +1341,16 @@ const StoryUi: React.FC<StoryUiProps> = ({
                               src={posterSrc}
                               alt=""
                               draggable={false}
+                              onLoad={(e) => {
+                                const img = e.currentTarget;
+                                if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                                  recordStoryImageDims(
+                                    s._id,
+                                    img.naturalWidth,
+                                    img.naturalHeight
+                                  );
+                                }
+                              }}
                               className={`relative z-[1] w-full h-full ${fitClassForThisSlide} pointer-events-none`}
                             />
                           )}
@@ -1332,6 +1404,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                     className={styles.storyTrackSlide}
                     style={{ backgroundColor: "#0c1014" }}
                   >
+                    <div data-story-cube-shade className={styles.storyCubeShade} />
                     <div className="w-full h-full flex items-center justify-center bg-[#0c1014] relative select-none">
                       {nextAuthorPreview?.story && (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -1345,7 +1418,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                           }
                           alt=""
                           draggable={false}
-                          className={`w-full h-full ${isMobile ? "object-contain" : "object-cover"} pointer-events-none`}
+                          className="w-full h-full object-cover pointer-events-none"
                         />
                       )}
                     </div>
@@ -1427,15 +1500,16 @@ const StoryUi: React.FC<StoryUiProps> = ({
                             isOwner ? "bottom-16" : "bottom-[76px]"
                           }`
                     }
-                    style={
-                      story.captionPos
+                    style={{
+                      opacity: "var(--story-chrome-opacity, 1)",
+                      ...(story.captionPos
                         ? {
                             left: `${Math.min(90, Math.max(10, story.captionPos.x * 100))}%`,
                             top: `${Math.min(86, Math.max(14, story.captionPos.y * 100))}%`,
                             transform: "translate(-50%, -50%)",
                           }
-                        : undefined
-                    }
+                        : {}),
+                    }}
                   >
                     <span className="inline-block px-3.5 py-1.5 rounded-xl bg-black/55 backdrop-blur-sm text-white text-ig-meta sm:text-ig-body font-medium leading-ig-body shadow-md">
                       {story.caption}
@@ -1476,7 +1550,10 @@ const StoryUi: React.FC<StoryUiProps> = ({
                     </div>
                   }
                 >
-                  <div className="absolute bottom-0 left-0 w-full h-24 bg-gradient-to-t from-black/55 via-black/20 to-transparent z-10 pointer-events-none">
+                  <div
+                    className="absolute bottom-0 left-0 w-full h-24 bg-gradient-to-t from-black/55 via-black/20 to-transparent z-10 pointer-events-none"
+                    style={{ opacity: "var(--story-chrome-opacity, 1)" }}
+                  >
                     <ViewStory
                       uniqueViewerCount={uniqueViewerCount}
                       previewAvatars={viewers

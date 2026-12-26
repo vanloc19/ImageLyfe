@@ -671,6 +671,7 @@
 }
 
 .progressBar {
+  opacity: var(--story-chrome-opacity, 1);
   position: absolute;
   top: 0;
   left: 0;
@@ -683,6 +684,7 @@
 }
 
 .header {
+  opacity: var(--story-chrome-opacity, 1);
   position: absolute;
   top: 20px;
   left: 0;
@@ -739,6 +741,7 @@
 
 /* Floating reply bar inside bottom of full-height Story card */
 .bottomReplyOverlay {
+  opacity: var(--story-chrome-opacity, 1);
   position: absolute;
   left: 0;
   right: 0;
@@ -821,6 +824,20 @@
   &::-webkit-scrollbar {
     display: none;
   }
+
+  @media (max-width: 768px) {
+    perspective: 1100px;
+    background: #000;
+  }
+}
+
+.storyCubeShade {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .storyTrackSlide {
@@ -836,6 +853,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
+
+  @media (max-width: 768px) {
+    backface-visibility: hidden;
+    will-change: transform;
+  }
 }
 
 /* Matched to the rendered landscape/square media box so top/bottom glows use true edge colors */

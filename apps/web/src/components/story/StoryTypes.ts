@@ -53,8 +53,10 @@ export function getStoryMediaFit(
   height: number,
   isMobileViewport: boolean,
 ): "object-contain" | "object-cover" {
-  if (isMobileViewport) return "object-contain";
   if (!width || !height) return "object-cover";
   const ratio = width / height;
+  // Mobile portrait Story media fills the whole screen like Facebook;
+  // landscape/square media stays contained so nothing important is cropped.
+  if (isMobileViewport) return ratio < 1 ? "object-cover" : "object-contain";
   return ratio > 0.85 ? "object-contain" : "object-cover";
 }
