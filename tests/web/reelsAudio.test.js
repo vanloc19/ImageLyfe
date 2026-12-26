@@ -5,7 +5,7 @@ import fs from 'node:fs';
 const reelsView = fs.readFileSync(new URL('../../apps/web/src/components/reels/ReelsView.tsx', import.meta.url), 'utf8');
 const slideCard = fs.readFileSync(new URL('../../apps/web/src/components/reels/ReelSlideCard.tsx', import.meta.url), 'utf8');
 
-test('reels scroll activity pauses playback before the debounced activeIndex commit', () => {
+test('reels scroll activity commits the incoming slide early without pausing the outgoing video', () => {
   assert.match(reelsView, /const \[isScrolling, setIsScrolling\] = useState\(false\)/);
   assert.match(reelsView, /const beginScroll = \(\) => \{\s*setIsScrolling\(true\);/);
   assert.match(reelsView, /const endScroll = \(\) => \{\s*setIsScrolling\(false\);/);
@@ -24,9 +24,10 @@ test('reels scroll activity pauses playback before the debounced activeIndex com
 });
 
 test('reel slide card gates autoplay and fallback audio on scroll activity and stale retries', () => {
-  // Scroll activity pauses playback via `suspended` so the shared <video> pool is NOT released mid-swipe.
+  // TikTok keeps the outgoing Reel playing through the swipe; only fallback
+  // audio is gated on scroll activity.
   assert.match(slideCard, /autoPlay=\{isActive\}/);
-  assert.match(slideCard, /suspended=\{isScrolling\}/);
+  assert.match(slideCard, /suspended=\{false\}/);
   assert.doesNotMatch(slideCard, /autoPlay=\{isActive && !isScrolling\}/);
   assert.match(slideCard, /\}, \[isActive, isScrolling\]\);/);
   assert.ok(slideCard.includes('isActive &&\n      !isScrolling &&\n      !pausedByOverlay'));
