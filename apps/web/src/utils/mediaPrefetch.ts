@@ -367,7 +367,8 @@ export function prefetchVideoChunk(
   const compatible = getCompatibleVideoUrl(rawUrl);
   if (!compatible) return null;
 
-  // CORS-mode fetch() cannot read non-CORS hosts (R2 pub-*.r2.dev); let the <video> stream directly.
+  // CORS-mode fetch() cannot read hosts without ACAO. Configured ImageLyfe
+  // R2 origins send ACAO, so their Range chunks can warm the browser cache.
   if (!isVideoCorsHost(compatible)) return compatible;
 
   const priority = options.priority ?? "normal";

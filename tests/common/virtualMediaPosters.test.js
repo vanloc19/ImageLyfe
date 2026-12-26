@@ -68,13 +68,15 @@ test('virtual highlights and stories expose posterUrl for R2 videos', () => {
   assert.match(storiesSrc, /mediaType: "video",\s*\n\s*posterUrl: vid\.posterUrl \|\| null/);
 });
 
-test('frontend skips crossOrigin/CORS fetch for R2 public bucket hosts', () => {
+test('frontend enables CORS only for configured ImageLyfe R2 public bucket hosts', () => {
   const iosPool = fs.readFileSync(
     new URL('../../apps/web/src/utils/iosVideoPool.ts', import.meta.url),
     'utf8'
   );
   assert.match(iosPool, /export function isVideoCorsHost/);
-  assert.match(iosPool, /endsWith\("\.r2\.dev"\)/);
+  assert.match(iosPool, /process\.env\.NEXT_PUBLIC_MEDIA_ORIGINS/);
+  assert.match(iosPool, /CORS_MEDIA_HOSTS\.has\(hostname\)/);
+  assert.match(iosPool, /!hostname\.endsWith\("\.r2\.dev"\) \|\| CORS_MEDIA_HOSTS\.has\(hostname\)/);
   assert.match(iosPool, /if \(src !== undefined && !isVideoCorsHost\(src\)\) return false;/);
 
   const videoPlayer = fs.readFileSync(
