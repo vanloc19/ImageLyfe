@@ -108,3 +108,11 @@ test("mobile story swipe uses Facebook-style cube faces and delayed author switc
   assert.match(scss, /perspective: 1100px;/);
   assert.match(scss, /\.storyCubeShade/);
 });
+
+test("story reply dock sits inside bottom on mobile and outside video on desktop", () => {
+  assert.match(source, /\{isMobile && \(\s*<IsProfile/);
+  assert.match(source, /desktopReplyDock/);
+  assert.match(scss, /\.desktopReplyDock \{[\s\S]*?bottom: 22px;/);
+  assert.match(scss, /env\(safe-area-inset-bottom\)/);
+  assert.match(scss, /--card-h: min\(880px, calc\(100dvh - 132px\)\);/);
+});

@@ -1497,7 +1497,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                       story.captionPos
                         ? "absolute z-20 pointer-events-none max-w-[84%] text-center"
                         : `absolute left-4 right-4 z-20 pointer-events-none text-center ${
-                            isOwner ? "bottom-16" : "bottom-[76px]"
+                            isOwner ? "bottom-16" : "bottom-[92px]"
                           }`
                     }
                     style={{
@@ -1519,12 +1519,14 @@ const StoryUi: React.FC<StoryUiProps> = ({
 
                 {/* Feedback pill when heart or message sent */}
                 {feedbackToast && (
-                  <div className="absolute bottom-[112px] left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3.5 py-1.5 rounded-full bg-black/75 backdrop-blur-md border border-white/15 text-white text-ig-meta font-medium shadow-lg whitespace-nowrap">
+                  <div className="absolute bottom-[128px] left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3.5 py-1.5 rounded-full bg-black/75 backdrop-blur-md border border-white/15 text-white text-ig-meta font-medium shadow-lg whitespace-nowrap">
                     {feedbackToast}
                   </div>
                 )}
 
-                {/* Owner viewer count OR floating translucent Reply Bar inside the full-height Story card */}
+                {/* Mobile: reply + heart docked at the bottom inside the Story,
+                    like Facebook. Desktop renders it outside the video below. */}
+                {isMobile && (
                 <IsProfile
                   profileId={author.username}
                   fallback={
@@ -1566,6 +1568,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                     />
                   </div>
                 </IsProfile>
+                )}
 
                 {!useDesktopSidePanel && viewerSheet}
               </>
@@ -1576,6 +1579,47 @@ const StoryUi: React.FC<StoryUiProps> = ({
             </div>
           );
         })}
+
+        {/* Desktop: reply input + heart live outside/below the video card */}
+        {!isMobile && (
+          <div
+            className={styles.desktopReplyDock}
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+          >
+            <IsProfile
+              profileId={author.username}
+              fallback={
+                <InputStory
+                  message={message}
+                  setMessage={setMessage}
+                  handleSendMessage={handleSendMessage}
+                  handleKeyPress={handleKeyPress}
+                  isLiked={Boolean(story?._id && likedStories[story._id])}
+                  onHeartClick={handleHeartStory}
+                  onInputFocus={() => {
+                    ensureStoryAuth();
+                  }}
+                  placeholder={`Trả lời ${author.username}...`}
+                  sending={sending}
+                />
+              }
+            >
+              <ViewStory
+                inline
+                uniqueViewerCount={uniqueViewerCount}
+                previewAvatars={viewers
+                  .slice(0, 3)
+                  .map((v) => v.profilePicture)
+                  .filter((u): u is string => Boolean(u))}
+                onClick={() => {
+                  if (isOwner) setShowViewers((v) => !v);
+                }}
+              />
+            </IsProfile>
+          </div>
+        )}
 
         {useDesktopSidePanel && viewerSheet && (
           <div className={styles.sidePanelDock}>{viewerSheet}</div>
