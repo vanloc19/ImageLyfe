@@ -392,8 +392,9 @@ const StoryUi: React.FC<StoryUiProps> = ({
 
   // Native Instagram/TikTok Story gestures:
   // - Touch horizontal drag: 100% handled by native CSS scroll-snap (.storyTrack) with 120Hz grip
-  // - Press & hold (> 220ms without moving): silently pauses while held, resumes on release (no play icon)
-  // - Quick tap (< 220ms): left 28% -> prevStory(), right 72% -> nextStory() (smooth native glide)
+  // - Mobile press & hold (> 220ms without moving): pauses while held, resumes on release
+  // - Mobile quick tap (< 260ms): left half -> prevStory(), right half -> nextStory()
+  // - Desktop mouse click on the active Story: toggle pause/resume, never navigate
   // - Desktop mouse drag (> 45px): prevStory() / nextStory()
   const handleCardPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest("button, input, textarea, a")) return;
@@ -408,6 +409,9 @@ const StoryUi: React.FC<StoryUiProps> = ({
     };
     wasPausedByHoldRef.current = false;
     clearHoldPauseTimer();
+    // PC click is a pause/resume toggle handled on pointer-up; do not arm
+    // the mobile press-and-hold pause for a desktop mouse.
+    if (!isMobile && e.pointerType === "mouse") return;
     holdPauseTimerRef.current = window.setTimeout(() => {
       holdPauseTimerRef.current = null;
       if (pointerDownRef.current && isPlaying) {
@@ -456,7 +460,15 @@ const StoryUi: React.FC<StoryUiProps> = ({
     const absDy = Math.abs(e.clientY - start.y);
     const pressMs = Date.now() - start.time;
 
-    // Quick tap navigates like Instagram Stories: left half = previous,
+    // PC only: clicking the active Story pauses/resumes it in place.
+    // Navigation stays on the arrows, backdrop, keyboard, and mouse drag.
+    if (!isMobile && start.pointerType === "mouse" && absDx < 12 && absDy < 12) {
+      if (!isPlaying) primeStoryVideoOnGesture();
+      setIsPlaying((prev) => !prev);
+      return;
+    }
+
+    // Mobile quick tap navigates like Instagram Stories: left half = previous,
     // right half = next. When a direction is unavailable fall through to the
     // modal's end-of-author handling instead of swallowing the tap.
     if (absDx < 12 && absDy < 12 && pressMs < 260) {
