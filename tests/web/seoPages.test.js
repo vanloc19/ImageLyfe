@@ -79,3 +79,14 @@ test('video sitemap omits player_loc, requires content_loc, and keeps full video
   assert.match(route, /<video:duration>/);
   assert.match(route, /<loc>\$\{xmlEscape\(pageUrl\)\}<\/loc>/);
 });
+
+test('comment JSON-LD author includes encoded profile url on post and reel pages', () => {
+  for (const file of ['app/(main)/post/[id]/page.tsx', 'app/(main)/reels/[id]/page.tsx']) {
+    const src = read(file);
+    assert.match(src, /name:\s*comment\.authorUsername \|\| comment\.authorName/);
+    assert.match(
+      src,
+      /url:\s*`\$\{siteUrl\}\/\$\{encodeURIComponent\(comment\.authorUsername\)\}`/
+    );
+  }
+});

@@ -259,9 +259,11 @@ export default async function PostPageDetail({ params }: PostPageProps) {
                       : {}),
                     author: {
                       "@type": "Person",
-                      name: comment.authorName,
+                      name: comment.authorUsername || comment.authorName,
                       ...(comment.authorUsername
-                        ? { alternateName: `@${comment.authorUsername}` }
+                        ? {
+                            url: `${siteUrl}/${encodeURIComponent(comment.authorUsername)}`,
+                          }
                         : {}),
                     },
                   })),
