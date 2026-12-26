@@ -82,3 +82,12 @@ test("a pooled video claim reports already-loaded source dimensions to its new S
   assert.match(host, /video\.videoWidth\s*>\s*0\s*&&\s*video\.videoHeight\s*>\s*0/);
   assert.match(host, /if \(video\.videoWidth > 0 && video\.videoHeight > 0\)\s*\{\s*onLoadedMetadataRef\.current\(video\);\s*\}/);
 });
+test("desktop Story click toggles pause/resume without navigating, mobile tap still navigates", () => {
+  assert.match(source, /if \(!isMobile && e\.pointerType === "mouse"\) return;/);
+  assert.match(
+    source,
+    /if \(!isMobile && start\.pointerType === "mouse" && absDx < 12 && absDy < 12\) \{[\s\S]*?setIsPlaying\(\(prev\) => !prev\);[\s\S]*?return;/
+  );
+  assert.match(source, /Mobile quick tap navigates like Instagram Stories/);
+  assert.match(source, /if \(relX < 0\.5\) \{[\s\S]*?prevStory\(\);[\s\S]*?nextStory\(\);/);
+});

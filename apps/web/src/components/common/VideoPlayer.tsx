@@ -166,6 +166,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     const [hasFirstFrame, setHasFirstFrame] = useState(false);
     const [posterLoaded, setPosterLoaded] = useState(false);
     const [posterFailed, setPosterFailed] = useState(false);
+    const [posterDismissed, setPosterDismissed] = useState(false);
     const [fallbackStage, setFallbackStage] = useState<0 | 1 | 2>(0);
     const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const posterImgRef = useRef<HTMLImageElement>(null);
@@ -210,6 +211,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       setSharedFrameReady(false);
       setPosterLoaded(false);
       setPosterFailed(false);
+      setPosterDismissed(false);
       setFallbackStage(0);
       if (retryTimerRef.current) {
         clearTimeout(retryTimerRef.current);
@@ -230,6 +232,15 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         setPosterLoaded(true);
       }
     }, [posterSrc]);
+
+    const isVideoFrameVisibleForPoster = shouldUseSharedPool
+      ? sharedActive && sharedFrameReady
+      : hasFirstFrame;
+    useEffect(() => {
+      if (!isVideoFrameVisibleForPoster) return;
+      const timer = window.setTimeout(() => setPosterDismissed(true), 220);
+      return () => window.clearTimeout(timer);
+    }, [isVideoFrameVisibleForPoster]);
 
     useImperativeHandle(
       ref,
@@ -461,13 +472,41 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       const hasDecodedDims = (v: HTMLVideoElement) =>
         v.videoWidth > 0 && v.videoHeight > 0;
 
+      let presentedFrameScheduled = false;
+      const markPresentedFrame = () => {
+        if (!isCurrent() || !hasDecodedDims(video)) return;
+        setSharedFrameReady(true);
+        setHasFirstFrame(true);
+      };
+      const schedulePresentedFrame = () => {
+        if (presentedFrameScheduled || !hasDecodedDims(video)) return;
+        presentedFrameScheduled = true;
+        const rvfc = (
+          video as HTMLVideoElement & {
+            requestVideoFrameCallback?: (cb: () => void) => number;
+          }
+        ).requestVideoFrameCallback;
+        if (typeof rvfc === "function") {
+          rvfc.call(video, () => {
+            presentedFrameScheduled = false;
+            markPresentedFrame();
+          });
+          return;
+        }
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            presentedFrameScheduled = false;
+            markPresentedFrame();
+          });
+        });
+      };
+
       const handleTimeUpdate = () => {
         if (!isCurrent()) return;
         syncValidDuration(video);
         const t = Number.isFinite(video.currentTime) ? video.currentTime : 0;
         if (t > 0 && hasDecodedDims(video)) {
-          setSharedFrameReady(true);
-          setHasFirstFrame(true);
+          schedulePresentedFrame();
         }
         if (trackPlaybackTime) {
           setCurrentTime(t);
@@ -485,10 +524,6 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         if (initialTimeRef.current > 0 && video.currentTime < 0.1) {
           video.currentTime = initialTimeRef.current;
         }
-        if (video.readyState >= 2 && hasDecodedDims(video)) {
-          setSharedFrameReady(true);
-          setHasFirstFrame(true);
-        }
         onLoadedMetadataRef.current?.({
           nativeEvent: ev,
           currentTarget: video,
@@ -498,20 +533,13 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
       const handleVideoResize = () => {
         if (!isCurrent()) return;
-        if (video.readyState >= 2 && hasDecodedDims(video)) {
-          setSharedFrameReady(true);
-          setHasFirstFrame(true);
-        }
+        // Dimensions alone do not prove iOS has presented a clean frame.
       };
 
       const handleLoadedData = () => {
         if (!isCurrent()) return;
         syncValidDuration(video);
         setHasError(false);
-        if (hasDecodedDims(video)) {
-          setSharedFrameReady(true);
-          setHasFirstFrame(true);
-        }
         if (autoPlay && video.paused && !userPausedRef.current) {
           attemptPlay(video);
         }
@@ -521,10 +549,6 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         if (!isCurrent()) return;
         syncValidDuration(video);
         setHasError(false);
-        if (hasDecodedDims(video)) {
-          setSharedFrameReady(true);
-          setHasFirstFrame(true);
-        }
         if (autoPlay && video.paused && !userPausedRef.current) {
           attemptPlay(video);
         }
@@ -537,10 +561,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           return;
         }
         registerExclusiveVideoPlay(video);
-        if (hasDecodedDims(video)) {
-          setSharedFrameReady(true);
-          setHasFirstFrame(true);
-        }
+        schedulePresentedFrame();
         setIsPlayingState(true);
         if (!video.muted) {
           policyMutedRef.current = false;
@@ -1164,7 +1185,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           onLoadedData={() => {
             if (shouldUseSharedPool) return;
             setHasError(false);
-            setHasFirstFrame(true);
+            if (isModalPlayer) setHasFirstFrame(true);
             if (
               autoPlay &&
               localRef.current?.paused &&
@@ -1177,7 +1198,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           onCanPlay={() => {
             if (shouldUseSharedPool) return;
             setHasError(false);
-            setHasFirstFrame(true);
+            if (isModalPlayer) setHasFirstFrame(true);
             if (
               autoPlay &&
               localRef.current?.paused &&
@@ -1260,7 +1281,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         )}
 
         {/* Custom poster <img> overlay so mobile Safari/Chrome ALWAYS honor object-fit: cover before first frame decodes */}
-        {expectsPoster && !isVideoFrameVisible && !hasError && (
+        {expectsPoster && !posterDismissed && !hasError && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             ref={posterImgRef}
@@ -1270,8 +1291,9 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             draggable={false}
             onLoad={() => setPosterLoaded(true)}
             onError={() => setPosterFailed(true)}
+            fetchPriority={autoPlay ? "high" : "low"}
             className={`absolute inset-0 w-full h-full pointer-events-none select-none z-[2] transition-opacity duration-200 ${
-              posterLoaded ? "opacity-100" : "opacity-0"
+              posterLoaded && !isVideoFrameVisible ? "opacity-100" : "opacity-0"
             }`}
             style={{ objectFit }}
           />

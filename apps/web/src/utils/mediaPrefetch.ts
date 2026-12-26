@@ -1,8 +1,8 @@
 // TikTok-style sliding-window media prefetcher for Reels, Stories, Home feed, and Profiles.
 // - On Desktop & Android Chromium: warms the first ~1-1.5 MB HTTP Range into browser disk cache.
 // - On iOS Safari / WebKit (where CoreMedia <video> ignores fetch() HTTP cache): pre-downloads
-//   upcoming short videos (<= 6 MB) into a strictly bounded 3-slot in-memory Blob URL LRU (~6-10 MB RAM)
-//   after a short grace window so the active video keeps 100% startup bandwidth, giving 0ms swipe playback.
+//   the next three Reels into a bounded in-memory Blob URL LRU so a fast swipe can start from RAM
+//   instead of waiting for a fresh R2 request + decode.
 
 import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 import { isIOSWebKit, isVideoCorsHost } from "@/utils/iosVideoPool";
@@ -18,9 +18,11 @@ const MOBILE_NORMAL_BYTES = 384 * 1024; // ~384 KB
 const AUDIO_PREFETCH_BYTES = 256 * 1024; // ~256 KB (~8-10s MP3)
 
 // Strictly bounded in-memory Blob URL cache for iOS WebKit CoreMedia 0ms playback
-const IOS_MAX_BLOB_ENTRIES = 3;
-const IOS_MAX_BLOB_BYTES = 6 * 1024 * 1024; // 6 MB ceiling per video
+const IOS_MAX_BLOB_ENTRIES = 4;
+const IOS_MAX_BLOB_BYTES = 14 * 1024 * 1024; // most catalog Reels fit; larger files stream normally
+const IOS_MAX_BLOB_TOTAL_BYTES = 28 * 1024 * 1024;
 const IOS_PREFETCH_GRACE_MS = 320;
+const IOS_REELS_PREFETCH_GRACE_MS = 0;
 
 function isMobileViewport(): boolean {
   return typeof window !== "undefined" && window.innerWidth <= 768;
@@ -44,13 +46,17 @@ let runningCount = 0;
 
 // iOS Blob URL LRU (compatibleHttpsUrl -> objectUrl)
 const videoBlobCache = new Map<string, string>();
+const videoBlobSizes = new Map<string, number>();
 const pinnedVideoUrls = new Map<string, number>();
 const skippedBlobUrls = new Set<string>();
 const iosGraceTimers = new Map<string, number>();
 
 function getMaxConcurrency(): number {
   if (typeof window === "undefined") return 1;
-  return isIOSWebKit() || window.innerWidth <= 768 ? 1 : 2;
+  // Two iOS downloads keep +1/+2 moving during a fast swipe; nearest task is
+  // always dequeued first, and Data Saver still disables prefetch entirely.
+  if (isIOSWebKit()) return 2;
+  return window.innerWidth <= 768 ? 1 : 2;
 }
 
 function isDataSaverEnabled(): boolean {
@@ -72,12 +78,23 @@ function trimSet(set: Set<string>, max: number): void {
   }
 }
 
+function totalBlobBytes(): number {
+  let total = 0;
+  for (const bytes of videoBlobSizes.values()) total += bytes;
+  return total;
+}
+
 function evictBlobCacheIfNeeded(): void {
-  if (videoBlobCache.size <= IOS_MAX_BLOB_ENTRIES) return;
   for (const [key, blobUrl] of videoBlobCache.entries()) {
-    if (videoBlobCache.size <= IOS_MAX_BLOB_ENTRIES) break;
+    if (
+      videoBlobCache.size <= IOS_MAX_BLOB_ENTRIES &&
+      totalBlobBytes() <= IOS_MAX_BLOB_TOTAL_BYTES
+    ) {
+      break;
+    }
     if ((pinnedVideoUrls.get(key) || 0) > 0) continue;
     videoBlobCache.delete(key);
+    videoBlobSizes.delete(key);
     prefetchedMedia.delete(key);
     try {
       URL.revokeObjectURL(blobUrl);
@@ -87,7 +104,11 @@ function evictBlobCacheIfNeeded(): void {
   }
 }
 
-function storeVideoBlobUrl(compatibleUrl: string, blobUrl: string): void {
+function storeVideoBlobUrl(
+  compatibleUrl: string,
+  blobUrl: string,
+  byteLength: number
+): void {
   const existing = videoBlobCache.get(compatibleUrl);
   if (existing && existing !== blobUrl) {
     try {
@@ -98,6 +119,7 @@ function storeVideoBlobUrl(compatibleUrl: string, blobUrl: string): void {
   }
   videoBlobCache.delete(compatibleUrl);
   videoBlobCache.set(compatibleUrl, blobUrl);
+  videoBlobSizes.set(compatibleUrl, byteLength);
   evictBlobCacheIfNeeded();
 }
 
@@ -147,6 +169,7 @@ export function invalidateVideoBlobUrl(compatibleUrl: string): void {
   const existing = videoBlobCache.get(compatibleUrl);
   if (existing) {
     videoBlobCache.delete(compatibleUrl);
+    videoBlobSizes.delete(compatibleUrl);
     prefetchedMedia.delete(compatibleUrl);
     try {
       URL.revokeObjectURL(existing);
@@ -223,7 +246,7 @@ function pumpQueue(): void {
         if (!res.ok && res.status !== 206) return;
 
         if (task.blobMode) {
-          // Guard iPhone RAM: skip files larger than 6 MB before buffering body
+          // Guard iPhone RAM: skip files larger than the per-video ceiling before buffering body
           const clHeader = res.headers.get("Content-Length");
           const expectedBytes = clHeader ? Number(clHeader) : 0;
           if (expectedBytes > IOS_MAX_BLOB_BYTES) {
@@ -242,7 +265,7 @@ function pumpQueue(): void {
           // Explicit video/mp4 MIME type is required by iOS AVFoundation for Blob URLs
           const blob = new Blob([buf], { type: "video/mp4" });
           const blobUrl = URL.createObjectURL(blob);
-          storeVideoBlobUrl(task.url, blobUrl);
+          storeVideoBlobUrl(task.url, blobUrl, buf.byteLength);
           prefetchedMedia.add(task.url);
           trimSet(prefetchedMedia, MAX_PREFETCHED_URL_SET);
           return;
@@ -334,7 +357,11 @@ export function cancelGroupPrefetch(group: string): void {
   cancelGroupOutside(group, new Set());
 }
 
-function scheduleIosBlobPrefetch(group: string, urls: string[]): void {
+function scheduleIosBlobPrefetch(
+  group: string,
+  urls: string[],
+  graceMs = IOS_PREFETCH_GRACE_MS
+): void {
   const prevTimer = iosGraceTimers.get(group);
   if (prevTimer !== undefined) {
     window.clearTimeout(prevTimer);
@@ -347,7 +374,7 @@ function scheduleIosBlobPrefetch(group: string, urls: string[]): void {
     urls.forEach((url, idx) => {
       enqueueMediaFetch(url, 0, idx === 0 ? "high" : "normal", group, true);
     });
-  }, IOS_PREFETCH_GRACE_MS);
+  }, graceMs);
   iosGraceTimers.set(group, timer);
 }
 
@@ -419,8 +446,9 @@ export interface PrefetchableReel {
   fallbackAudio?: { url?: string } | null;
 }
 
-// Reels prefetch is deliberately narrow: only active + 1. Wider windows compete
-// with the active video on constrained networks and rarely survive a fast flick.
+// Reels prefetch keeps the next three slides warm. Active+1 alone cannot
+// survive the roughly one-second swipe cadence in the user's iPhone recording:
+// by the time +2 becomes +1, its download has not even started.
 export function prefetchReelsWindow(
   reels: PrefetchableReel[],
   activeIndex: number,
@@ -431,7 +459,7 @@ export function prefetchReelsWindow(
   }
 
   const ios = isIOSWebKit();
-  const effectiveLookahead = Math.min(Math.max(lookahead, 0), 1);
+  const effectiveLookahead = Math.min(Math.max(lookahead, 0), 3);
 
   const keepUrls = new Set<string>();
   const iosNextBlobUrls: string[] = [];
@@ -460,13 +488,17 @@ export function prefetchReelsWindow(
       if (i > activeIndex) {
         const distance = i - activeIndex;
         if (ios) {
-          if (distance <= 2 && compatible) {
+          if (distance <= 3 && compatible && isVideoCorsHost(compatible)) {
             iosNextBlobUrls.push(compatible);
           }
-        } else if (distance <= 4) {
-          const priority = distance <= 2 ? "high" : "normal";
+        } else if (distance <= 3) {
+          const priority = distance === 1 ? "high" : "normal";
           const bytes =
-            distance <= 2 ? DEFAULT_HIGH_PRIORITY_BYTES : DEFAULT_NORMAL_BYTES;
+            distance === 1
+              ? DEFAULT_HIGH_PRIORITY_BYTES
+              : distance === 2
+                ? DEFAULT_NORMAL_BYTES
+                : MOBILE_NORMAL_BYTES;
           prefetchVideoChunk(rawVideo, { bytes, priority, group: "reels" });
         }
       }
@@ -482,7 +514,11 @@ export function prefetchReelsWindow(
 
   cancelGroupOutside("reels", keepUrls);
   if (ios) {
-    scheduleIosBlobPrefetch("reels", iosNextBlobUrls);
+    scheduleIosBlobPrefetch(
+      "reels",
+      iosNextBlobUrls,
+      IOS_REELS_PREFETCH_GRACE_MS
+    );
   }
 }
 

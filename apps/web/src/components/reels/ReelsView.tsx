@@ -39,7 +39,7 @@ import {
   resetSessionFeedSeed,
   writeSWR,
 } from "@/utils/fastCache";
-import { cancelGroupPrefetch, prefetchReelsWindow } from "@/utils/mediaPrefetch";
+import { prefetchReelsWindow } from "@/utils/mediaPrefetch";
 import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
 import { hasClientAuthSession } from "@/utils/authSession";
 import { warmSharedVideoUrl } from "@/utils/iosVideoPool";
@@ -639,13 +639,13 @@ export default function ReelsView({
           syncFromScroll();
         }
         endScroll();
-      }, 35);
+      }, 16);
     };
 
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.isIntersecting && entry.intersectionRatio >= 0.8) {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.55) {
             const idx = Number((entry.target as HTMLElement).dataset.reelIndex);
             // Debounce snap-index commits until scrolling settles so fast flicks never
             // thrash the single shared <video> through intermediate slides.
@@ -654,7 +654,7 @@ export default function ReelsView({
           }
         }
       },
-      { root, threshold: [0.8] },
+      { root, threshold: [0.55] },
     );
 
     slideRefs.current.forEach((el) => {
@@ -716,44 +716,22 @@ export default function ReelsView({
     };
   }, [reelsIdsKey, reels.length, loading]);
 
-  // Prefetch only activeIndex + 1, and never while the active video is buffering.
+  // Keep active+1/+2/+3 warm immediately. Waiting for the active video to
+  // finish buffering, or cancelling on `waiting`, makes every fast swipe pay
+  // a cold R2 request for the following slide.
   useEffect(() => {
     if (reels.length === 0) return;
-    const startPrefetch = () => {
-      prefetchReelsWindow(reels, activeIndex, 1);
-      const nextReel = reels[activeIndex + 1];
-      if (nextReel) {
-        const nextMediaVid = Array.isArray(nextReel.media)
-          ? nextReel.media.find((m) => m?.type === "video" && m?.url)?.url
-          : undefined;
-        const nextRawUrl = nextMediaVid || nextReel.fileUrl;
-        if (nextRawUrl) {
-          warmSharedVideoUrl(getCompatibleVideoUrl(nextRawUrl));
-        }
+    prefetchReelsWindow(reels, activeIndex, 3);
+    const nextReel = reels[activeIndex + 1];
+    if (nextReel) {
+      const nextMediaVid = Array.isArray(nextReel.media)
+        ? nextReel.media.find((m) => m?.type === "video" && m?.url)?.url
+        : undefined;
+      const nextRawUrl = nextMediaVid || nextReel.fileUrl;
+      if (nextRawUrl) {
+        warmSharedVideoUrl(getCompatibleVideoUrl(nextRawUrl));
       }
-    };
-    const activeVideo =
-      slideRefs.current[activeIndex]?.querySelector<HTMLVideoElement>("video") || null;
-    if (!activeVideo) {
-      startPrefetch();
-      return;
     }
-    const isBuffering = () =>
-      !activeVideo.paused && !activeVideo.ended && activeVideo.readyState < 3;
-    const onWaiting = () => cancelGroupPrefetch("reels");
-    const onReady = () => {
-      if (!isBuffering()) startPrefetch();
-    };
-    activeVideo.addEventListener("waiting", onWaiting);
-    activeVideo.addEventListener("canplay", onReady);
-    activeVideo.addEventListener("playing", onReady);
-    if (isBuffering()) cancelGroupPrefetch("reels");
-    else startPrefetch();
-    return () => {
-      activeVideo.removeEventListener("waiting", onWaiting);
-      activeVideo.removeEventListener("canplay", onReady);
-      activeVideo.removeEventListener("playing", onReady);
-    };
   }, [activeIndex, reels]);
 
   // Preload next API page early (when <= 7 Reels remain) so the prefetch buffer always stays full

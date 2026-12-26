@@ -276,7 +276,10 @@ export const ReelSlideCard = memo(function ReelSlideCard({
               src={videoUrl}
               posterUrl={reel.posterUrl}
               autoPlay={isActive}
-              suspended={isScrolling}
+              // Keep the current Reel playing through the swipe, like TikTok.
+              // Pausing on scroll-start froze/tore the outgoing frame before
+              // the incoming slide had presented its first frame.
+              suspended={false}
               preload={isActive || preloadVideo ? "auto" : "none"}
               loop
               playsInline

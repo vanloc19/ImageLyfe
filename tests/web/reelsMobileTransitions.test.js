@@ -50,12 +50,20 @@ test('reels and post ambient glow keep the narrow pre-102dce3/pre-PR20 scope', (
   assert.match(postBlock, /filter: blur\(42px\);/);
 });
 
-test('video player suspends playback while scrolling without releasing the shared pool', () => {
+test('video player keeps poster until presented frame and prefetches three reels ahead', () => {
   const videoPlayer = fs.readFileSync(new URL('../../apps/web/src/components/common/VideoPlayer.tsx', import.meta.url), 'utf8');
   assert.match(videoPlayer, /suspended\?: boolean;/);
   assert.match(videoPlayer, /useSharedPool && autoPlay && !isModalPlayer && !compact/);
   assert.match(videoPlayer, /if \(suspended\) \{\s*if \(!video\.paused\) video\.pause\(\);/);
   assert.match(videoPlayer, /\}, \[suspended, shouldUseSharedPool, autoPlay, attemptPlay, getActiveVideo\]\);/);
+  assert.match(videoPlayer, /requestVideoFrameCallback/);
+  assert.match(videoPlayer, /posterLoaded && !isVideoFrameVisible/);
+  assert.match(slideCard, /suspended=\{false\}/);
+
+  const prefetch = fs.readFileSync(new URL('../../apps/web/src/utils/mediaPrefetch.ts', import.meta.url), 'utf8');
+  assert.match(prefetch, /IOS_MAX_BLOB_BYTES = 14 \* 1024 \* 1024/);
+  assert.match(prefetch, /effectiveLookahead = Math\.min\(Math\.max\(lookahead, 0\), 3\)/);
+  assert.match(prefetch, /IOS_REELS_PREFETCH_GRACE_MS = 0/);
 });
 
 test('README screenshots use absolute CDN URLs', () => {
