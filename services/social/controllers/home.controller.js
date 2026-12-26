@@ -1,5 +1,5 @@
 import { Post, Comment, User, Story, VirtualInteraction } from '@imagelyfe/db';
-import { getVirtualHomeStories, isRealUserDoc, formatGeoPlace, haversineDistanceKm, VIRTUAL_HOME_FEED, getPostBaseLikes, getSeedCommentSummaryForPost, getCache, setCache, parseFeedSeed, seededShuffle } from '@imagelyfe/common';
+import { getVirtualHomeStories, isRealUserDoc, formatGeoPlace, haversineDistanceKm, VIRTUAL_HOME_FEED, getPostBaseLikes, getSeedCommentSummaryForPost, getCache, setCache, getOrSetCache, parseFeedSeed, seededShuffle } from '@imagelyfe/common';
 import { archiveExpiredStories } from "../services/ScanStory.js";
 
 let virtualMessengerSeeder = null;
@@ -29,17 +29,16 @@ async function getCachedVanlocUser() {
 }
 
 async function getCachedHomeRealPosts() {
-  const cached = getCache("home:realPosts");
-  if (cached !== undefined) return cached;
-  const posts = await Post.find()
-    .populate(
-      "author",
-      "username profilePicture fullName checkMark email isFake isVirtual"
-    )
-    .populate("taggedUsers", "_id username fullName profilePicture checkMark")
-    .sort({ createdAt: -1 })
-    .lean();
-  return setCache("home:realPosts", posts, 30_000);
+  return getOrSetCache("home:realPosts", 60_000, () =>
+    Post.find()
+      .populate(
+        "author",
+        "username profilePicture fullName checkMark email isFake isVirtual"
+      )
+      .populate("taggedUsers", "_id username fullName profilePicture checkMark")
+      .sort({ createdAt: -1 })
+      .lean()
+  );
 }
 
 function isBotAuthor(author) {
@@ -475,7 +474,8 @@ export const getPostHome = async (req, res) => {
 
 export const suggestUsers = async (req, res) => {
   try {
-    await Promise.all([
+    // Background sync jobs must not block the suggestions response.
+    void Promise.all([
       getVirtualMessengerSeeder()().catch(() => {}),
       ensureEngagementScoresSynced().catch(() => {}),
     ]);
@@ -486,6 +486,12 @@ export const suggestUsers = async (req, res) => {
     const limit = Number.isFinite(rawLimit)
       ? Math.min(50, Math.max(1, rawLimit))
       : 20;
+
+    const suggestCacheKey = `suggest:${myId}:${page}:${limit}`;
+    const cachedSuggest = getCache(suggestCacheKey);
+    if (cachedSuggest !== undefined) {
+      return res.status(200).json(cachedSuggest);
+    }
 
     let currentUser = await User.findById(myId)
       .select("following location")
@@ -613,7 +619,7 @@ export const suggestUsers = async (req, res) => {
       .slice(start, start + limit)
       .map(({ _rankScore, _createdAt, ...rest }) => rest);
 
-    res.status(200).json({
+    const suggestPayload = {
       success: true,
       users,
       page,
@@ -628,7 +634,9 @@ export const suggestUsers = async (req, res) => {
             label: formatGeoPlace(myLoc),
           }
         : null,
-    });
+    };
+    setCache(suggestCacheKey, suggestPayload, 60_000);
+    res.status(200).json(suggestPayload);
   } catch (error) {
     console.error("Lỗi khi gợi ý người dùng:", error);
     res
@@ -646,6 +654,15 @@ export const getStoryHome = async (req, res) => {
       parseFeedSeed(req.query.seed) ||
       (Math.floor(Date.now() / (2 * 3_600_000)) >>> 0) ||
       1;
+    const storyHomeCacheKey = `story:home:${myId}:${storySeed}:${userId || ""}`;
+    const cachedStoryHome = getCache(storyHomeCacheKey);
+    if (cachedStoryHome !== undefined) {
+      return res.status(200).json(cachedStoryHome);
+    }
+    const sendStoryHome = (payload) => {
+      setCache(storyHomeCacheKey, payload, 60_000);
+      return res.status(200).json(payload);
+    };
 
     // Tất cả story giữ vĩnh viễn (không tự động hết hạn / archive sau 24h)
     let storyCondition = {
@@ -709,7 +726,7 @@ export const getStoryHome = async (req, res) => {
         const unviewedVirtual = virtualStories.filter((s) => !s.hasViewed);
         const viewedVirtual = virtualStories.filter((s) => s.hasViewed);
 
-        return res.status(200).json({
+        return sendStoryHome({
           success: true,
           stories: [
             ...unviewedReal.map((story) => ({
@@ -736,7 +753,7 @@ export const getStoryHome = async (req, res) => {
           .populate("author", "username profilePicture checkMark")
           .sort({ createdAt: -1 })
           .lean();
-        return res.status(200).json({
+        return sendStoryHome({
           success: true,
           stories: vanlocStories.map((story) => ({
             _id: story._id,
@@ -769,7 +786,7 @@ export const getStoryHome = async (req, res) => {
     const unviewedVirtual = virtualStories.filter((s) => !s.hasViewed);
     const viewedVirtual = virtualStories.filter((s) => s.hasViewed);
 
-    res.status(200).json({
+    return sendStoryHome({
       success: true,
       stories: [
         ...unviewedReal.map((story) => ({

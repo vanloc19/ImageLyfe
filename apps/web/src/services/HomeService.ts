@@ -28,12 +28,18 @@ export const getHomePosts = async (page = 1, limit = 10, seed?: number) => {
   }
 };
 
-export const suggestUsers = async (): Promise<SuggestUsersResponse> => {
+export const suggestUsers = async (
+  page = 1,
+  limit = 5
+): Promise<SuggestUsersResponse> => {
   try {
-    const response = await apiFetch(`${getBaseUrl()}/suggestUsers`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-    });
+    const response = await apiFetch(
+      `${getBaseUrl()}/suggestUsers?page=${page}&limit=${limit}`,
+      {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
+      }
+    );
 
     if (!response.ok) {
       const errorData = await response.json();

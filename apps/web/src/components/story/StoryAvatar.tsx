@@ -20,6 +20,8 @@ interface StoryAvatarProps {
   initialIndex?: number;
   hasViewed?: boolean;
   onClick?: () => void | Promise<void>;
+  onPrefetch?: () => void;
+  priority?: boolean;
   variant?: "default" | "messenger";
 }
 
@@ -32,6 +34,8 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
   initialIndex = 0,
   hasViewed,
   onClick,
+  onPrefetch,
+  priority = false,
   variant = "default",
 }) => {
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -91,6 +95,8 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
     <div
       className={`flex flex-col items-center cursor-pointer ${className}`}
       onClick={handleClick}
+      onPointerEnter={onPrefetch}
+      onTouchStart={onPrefetch}
       style={variant === "messenger" ? { width: "100%", height: "100%" } : undefined}
     >
       <div className={`relative flex items-center justify-center ${cfg.box}`}>
@@ -121,7 +127,8 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
               onLoad={() => setImgLoaded(true)}
               onError={() => setImgLoaded(true)}
               className="w-full h-full object-cover rounded-full"
-              priority
+              priority={priority}
+              loading={priority ? undefined : "lazy"}
             />
           </div>
         </StoryRing>

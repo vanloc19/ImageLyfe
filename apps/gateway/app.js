@@ -94,8 +94,8 @@ app.head('/', (req, res) => {
   res.status(200).end();
 });
 
-// Đặt cron job để tự động archive story hết hạn mỗi phút
-cron.schedule('* * * * *', async () => {
+// Archive story hết hạn mỗi 15 phút (mỗi phút gây tải DB/CPU thừa trên Render free)
+cron.schedule('*/15 * * * *', async () => {
   await archiveExpiredStories();
 });
 

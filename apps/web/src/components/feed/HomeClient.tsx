@@ -104,6 +104,9 @@ export default function Home() {
       if (rafId !== null) return;
       rafId = requestAnimationFrame(() => {
         rafId = null;
+        if (document.documentElement.classList.contains("ig-mobile-comment-open")) {
+          return;
+        }
         const currentScrollY = window.scrollY;
         const prevY = prevScrollYRef.current;
 
@@ -514,7 +517,7 @@ export default function Home() {
           document.body
         )}
 
-      {/* Mobile Comment Modal - single fixed sheet + opaque backdrop (no double-fixed transform glitch) */}
+      {/* Mobile Comment Modal - single fixed sheet + light dim backdrop */}
       {typeof window !== "undefined" &&
         isMobileView &&
         showMobileComment &&
@@ -528,7 +531,7 @@ export default function Home() {
                 position: "fixed",
                 inset: 0,
                 height: "100lvh",
-                backgroundColor: "rgba(12, 16, 20, 0.94)",
+                backgroundColor: "rgba(0, 0, 0, 0.38)",
                 zIndex: 9999,
                 opacity: mobileOverlayAnimationClass === "fadeIn" ? 1 : 0,
                 transition: "opacity 0.25s ease-in-out",

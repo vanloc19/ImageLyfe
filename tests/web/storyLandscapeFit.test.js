@@ -100,13 +100,23 @@ test("mobile portrait story media fills screen, landscape stays contained", asyn
   assert.match(types, /if \(isMobileViewport\) return ratio < 1 \? "object-cover" : "object-contain";/);
 });
 
-test("mobile story swipe uses Facebook-style cube faces and delayed author switch", () => {
-  assert.match(source, /rotateY\(\$\{clamped \* 68\}deg\)/);
+test("mobile story swipe stays flat with chrome fade, no cube transforms", () => {
+  assert.doesNotMatch(source, /rotateY/);
+  assert.doesNotMatch(source, /data-story-cube-shade/);
   assert.match(source, /--story-chrome-opacity/);
-  assert.match(source, /data-story-cube-shade/);
-  assert.match(source, /if \(!isSentinel && targetIdx !== currentTrackIdxRef\.current\)/);
-  assert.match(scss, /perspective: 1100px;/);
-  assert.match(scss, /\.storyCubeShade/);
+  assert.match(source, /applyChromeFade/);
+  assert.doesNotMatch(scss, /perspective: 1100px;/);
+});
+
+test("story tray renders in windows and suggestions load limit 5 first", async () => {
+  const bar = await readFile(new URL("../../apps/web/src/components/story/StoryBar.tsx", import.meta.url), "utf8");
+  const avatar = await readFile(new URL("../../apps/web/src/components/story/StoryAvatar.tsx", import.meta.url), "utf8");
+  const suggestions = await readFile(new URL("../../apps/web/src/components/feed/Suggestions.tsx", import.meta.url), "utf8");
+  assert.match(bar, /useState\(15\)/);
+  assert.match(bar, /stories\.slice\(0, visibleCount\)/);
+  assert.match(avatar, /loading=\{priority \? undefined : "lazy"\}/);
+  assert.match(suggestions, /suggestUsers\(1, 5\)/);
+  assert.match(suggestions, /suggestUsers\(1, 20\)/);
 });
 
 test("story reply dock sits inside bottom on mobile and outside video on desktop", () => {

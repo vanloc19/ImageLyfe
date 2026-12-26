@@ -1171,7 +1171,7 @@ export default function ReelsView({
                     position: "fixed",
                     inset: 0,
                     height: "100lvh",
-                    backgroundColor: "rgba(12, 16, 20, 0.88)",
+                    backgroundColor: "rgba(0, 0, 0, 0.38)",
                     zIndex: 9999,
                   }}
                 />

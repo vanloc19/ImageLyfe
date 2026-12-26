@@ -719,7 +719,7 @@ export default function PostModal({
               style={{
                 position: "fixed",
                 inset: 0,
-                backgroundColor: "rgba(0, 0, 0, 0.84)",
+                backgroundColor: "rgba(0, 0, 0, 0.38)",
                 zIndex: 9999,
                 opacity: mobileCommentOverlayClass === "fadeIn" ? 1 : 0,
                 transition: "opacity 0.25s ease-in-out",

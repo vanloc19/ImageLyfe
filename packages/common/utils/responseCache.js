@@ -3,6 +3,8 @@
 
 const MAX_CACHE_ENTRIES = 800;
 const store = new Map();
+const inflight = new Map();
+let cacheGeneration = 0;
 
 export function getCache(key) {
   const entry = store.get(key);
@@ -25,6 +27,7 @@ export function setCache(key, value, ttlMs = 30_000) {
   store.set(key, {
     value,
     expiresAt: Date.now() + ttlMs,
+    staleUntil: Date.now() + ttlMs * 5,
   });
   return value;
 }
@@ -33,8 +36,39 @@ export function deleteCache(key) {
   store.delete(key);
 }
 
+// Stale-while-revalidate with request coalescing: after the fresh TTL, serve
+// the stale value instantly and refresh once in the background instead of
+// making the first request after expiry pay the full DB + generation cost.
+export async function getOrSetCache(key, ttlMs, loader) {
+  const entry = store.get(key);
+  const now = Date.now();
+  if (entry && entry.expiresAt > now) return entry.value;
+  const generation = cacheGeneration;
+  const refresh = () => {
+    if (!inflight.has(key)) {
+      const promise = Promise.resolve()
+        .then(loader)
+        .then((value) => {
+          if (generation === cacheGeneration) setCache(key, value, ttlMs);
+          return value;
+        })
+        .finally(() => {
+          if (inflight.get(key) === promise) inflight.delete(key);
+        });
+      inflight.set(key, promise);
+    }
+    return inflight.get(key);
+  };
+  if (entry && entry.staleUntil > now) {
+    void refresh().catch(() => {});
+    return entry.value;
+  }
+  return refresh();
+}
+
 export function invalidateCacheByPrefix(prefix) {
   if (!prefix) return;
+  cacheGeneration += 1;
   for (const key of store.keys()) {
     if (key.startsWith(prefix)) {
       store.delete(key);
@@ -47,6 +81,7 @@ export function invalidateFeedCaches() {
   invalidateCacheByPrefix("reels:");
   invalidateCacheByPrefix("explore:");
   invalidateCacheByPrefix("posts:");
+  invalidateCacheByPrefix("suggest:");
 }
 
 export function invalidateStoryCaches() {

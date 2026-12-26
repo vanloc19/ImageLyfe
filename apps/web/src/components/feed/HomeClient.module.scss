@@ -57,10 +57,10 @@
     display: block;
   }
 
-  /* Mobile comment sheet open: keep top header out of the sheet/backdrop */
+  /* Mobile comment sheet open: header stays in place under the backdrop
+     (translating it away/back made it flash on close) */
   :global(html.ig-mobile-comment-open) & {
     @media (max-width: 768px) {
-      transform: translateY(-100%);
       pointer-events: none;
     }
   }
