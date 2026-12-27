@@ -6,15 +6,13 @@ import PostModal from "./PostModal";
 import { getPostById } from "@/services/PostService";
 import { Post } from "@/types/Home";
 import styles from "./PostDetailClient.module.scss";
-import { PostDetailSkeleton } from "@/components/skeleton/FeedSkeleton";
-import { useDelayedLoading } from "@/hooks/useDelayedLoading";
+import LoadingSpinner from "@/components/common/LoadingSpinner";
 
 export default function PostDetailClient() {
   const params = useParams();
   const [post, setPost] = useState<Post | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const showSkeleton = useDelayedLoading(loading, 150);
 
   useEffect(() => {
     const fetchPost = async () => {
@@ -49,9 +47,13 @@ export default function PostDetailClient() {
     fetchPost();
   }, [params.id]);
 
-  // Loading state
+  // Full-viewport loading overlay so navigating to /post/[id] never flashes partial layout
   if (loading) {
-    return showSkeleton ? <PostDetailSkeleton /> : null;
+    return (
+      <div data-post-detail-loading="true">
+        <LoadingSpinner />
+      </div>
+    );
   }
 
   // Error state

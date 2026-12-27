@@ -34,7 +34,12 @@ interface HomeUiProps {
   loading: boolean;
   posts: Post[];
   onLikeRealtime: (postId: string, isLike: boolean) => void;
-  onOpenPostModal?: (post: Post, videoTime?: number) => void;
+  onOpenPostModal?: (
+    post: Post,
+    videoTime?: number,
+    slideIndex?: number,
+    posterUrl?: string,
+  ) => void;
 }
 
 // Unified ImageLyfe-style Skeleton Post
@@ -123,6 +128,7 @@ const PostItem = memo(
     onUserClick,
     visiblePosts,
     videoRefs,
+    activeSlideRefs,
     postRefs,
     fromNow,
     format,
@@ -140,6 +146,9 @@ const PostItem = memo(
     visiblePosts: string[];
     videoRefs: React.MutableRefObject<{
       [key: string]: HTMLVideoElement | null;
+    }>;
+    activeSlideRefs: React.MutableRefObject<{
+      [key: string]: number;
     }>;
     postRefs: React.MutableRefObject<{ [key: string]: HTMLDivElement | null }>;
     fromNow: (date: string) => string;
@@ -203,7 +212,26 @@ const PostItem = memo(
     useEffect(() => {
       setVideoAspect(videoAspectCache.get(aspectCacheKey) ?? null);
       setMediaRatios({ ...(postMediaRatiosCache.get(aspectCacheKey) || {}) });
-    }, [aspectCacheKey]);
+      activeSlideRefs.current[post._id] = 0;
+    }, [aspectCacheKey, activeSlideRefs, post._id]);
+
+    const handleCarouselIndexChange = useCallback(
+      (idx: number, item: PostMediaItem) => {
+        activeSlideRefs.current[post._id] = idx;
+        setActiveMedia((prev) =>
+          prev?.url === item.url && prev?.type === item.type ? prev : item,
+        );
+      },
+      [activeSlideRefs, post._id],
+    );
+
+    const handleCarouselVideoElement = useCallback(
+      (el: HTMLVideoElement | null) => {
+        setActiveVideoEl(el);
+        videoRefs.current[post._id] = el;
+      },
+      [videoRefs, post._id],
+    );
 
     // Probe all slides for multi-media posts so mixed landscape/portrait carousels reserve the tallest frame upfront
     useEffect(() => {
@@ -509,26 +537,19 @@ const PostItem = memo(
                   }
                 >
                   <MediaCarousel
+                    postId={post._id}
                     items={mediaItems}
                     alt={post.caption || post.author.username}
                     objectFit={hasMixedCarouselAspect ? "contain" : "cover"}
                     rounded
                     dotsPlacement="below"
                     autoPlayVideo={isVisible}
-                    videoRef={(el) => {
-                      videoRefs.current[post._id] = el;
-                    }}
+                    autoAdvance
                     onMediaDimensions={(idx, { width, height }) => {
                       recordSlideRatio(idx, width, height);
                     }}
-                    onActiveIndexChange={(_idx, item) =>
-                      setActiveMedia((prev) =>
-                        prev?.url === item.url && prev?.type === item.type
-                          ? prev
-                          : item,
-                      )
-                    }
-                    onActiveVideoElement={setActiveVideoEl}
+                    onActiveIndexChange={handleCarouselIndexChange}
+                    onActiveVideoElement={handleCarouselVideoElement}
                   />
                 </div>
               </div>
@@ -568,8 +589,9 @@ const PostItem = memo(
                     ref={(el) => {
                       videoRefs.current[post._id] = el;
                     }}
+                    postId={post._id}
                     src={post.fileUrl}
-                    posterUrl={getVideoPosterUrl(post.fileUrl, post.posterUrl)}
+                    posterUrl={post.posterUrl || getVideoPosterUrl(post.fileUrl)}
                     autoPlay={isVisible}
                     preload={isVisible || shouldPreloadVideo ? "auto" : "none"}
                     loop
@@ -684,7 +706,11 @@ export default function HomeUi({
   onOpenPostSettings,
 }: HomeUiProps & {
   isMobileView?: boolean;
-  onOpenMobileComment?: (post: Post, videoTime?: number) => void;
+  onOpenMobileComment?: (
+    post: Post,
+    videoTime?: number,
+    slideIndex?: number,
+  ) => void;
   onOpenPostSettings?: (post: Post, e: React.MouseEvent) => void;
 }) {
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
@@ -692,6 +718,7 @@ export default function HomeUi({
   const [commentsAnimationClass, setCommentsAnimationClass] = useState("");
   const [overlayAnimationClass, setOverlayAnimationClass] = useState("");
   const videoRefs = useRef<{ [key: string]: HTMLVideoElement | null }>({});
+  const activeSlideRefs = useRef<{ [key: string]: number }>({});
   const postRefs = useRef<{ [key: string]: HTMLDivElement | null }>({});
   const [visiblePosts, setVisiblePosts] = useState<string[]>([]);
   const { fromNow } = useTime();
@@ -817,32 +844,48 @@ export default function HomeUi({
 
   const handleOpenComments = (post: Post, e: React.MouseEvent) => {
     e.stopPropagation();
+    const activeSlideIndex = activeSlideRefs.current[post._id] ?? 0;
+    const activeVideo = videoRefs.current[post._id];
+    const activeVideoTime =
+      activeVideo && Number.isFinite(activeVideo.currentTime)
+        ? activeVideo.currentTime
+        : 0;
+
     if (!isMobileView && onOpenPostModal) {
-      Object.values(videoRefs.current).forEach((video) => {
-        if (video && !video.paused) video.pause();
-      });
-      isAnyModalOpen.current = true;
-      if (post.type === "video" && videoRefs.current[post._id]) {
-        const videoElement = videoRefs.current[post._id];
-        if (videoElement) {
-          onOpenPostModal(post, videoElement.currentTime);
-          return;
+      let framePoster: string | undefined;
+      if (activeVideo && activeVideo.readyState >= 2 && activeVideo.videoWidth > 0) {
+        try {
+          const maxW = 480;
+          const scale = Math.min(1, maxW / activeVideo.videoWidth);
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(activeVideo.videoWidth * scale));
+          canvas.height = Math.max(1, Math.round(activeVideo.videoHeight * scale));
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            ctx.drawImage(activeVideo, 0, 0, canvas.width, canvas.height);
+            framePoster = canvas.toDataURL("image/jpeg", 0.78);
+          }
+        } catch {
+          // Ignore tainted-canvas errors; fall back to stored posterUrl
         }
       }
-      onOpenPostModal(post);
+      Object.values(videoRefs.current).forEach((video) => {
+        if (video) {
+          if (!video.paused) video.pause();
+          video.muted = true;
+        }
+      });
+      isAnyModalOpen.current = true;
+      onOpenPostModal(post, activeVideoTime, activeSlideIndex, framePoster);
       return;
     }
 
     if (isMobileView && onOpenMobileComment) {
-      if (post.type === "video" && videoRefs.current[post._id]) {
-        const videoElement = videoRefs.current[post._id];
-        if (videoElement) {
-          videoElement.pause();
-          onOpenMobileComment(post, videoElement.currentTime);
-          return;
-        }
+      if (activeVideo) {
+        if (!activeVideo.paused) activeVideo.pause();
+        activeVideo.muted = true;
       }
-      onOpenMobileComment(post);
+      onOpenMobileComment(post, activeVideoTime, activeSlideIndex);
       return;
     }
 
@@ -935,6 +978,7 @@ export default function HomeUi({
               onUserClick={handleUserClick}
               visiblePosts={visiblePosts}
               videoRefs={videoRefs}
+              activeSlideRefs={activeSlideRefs}
               postRefs={postRefs}
               fromNow={fromNow}
               format={format}

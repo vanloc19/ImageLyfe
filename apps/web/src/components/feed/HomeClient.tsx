@@ -63,6 +63,10 @@ export default function Home() {
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentVideoTime, setCurrentVideoTime] = useState(0);
+  const [currentSlideIndex, setCurrentSlideIndex] = useState(0);
+  const [currentPosterUrl, setCurrentPosterUrl] = useState<string | undefined>(
+    undefined,
+  );
   const modalContainerRef = useRef<HTMLDivElement>(null);
 
   // --- Mobile view and comment modal states ---
@@ -266,15 +270,24 @@ export default function Home() {
   }, [limit, setPosts]);
 
   // Callback mở modal, truyền xuống HomeUi
-  const handleOpenPostModal = (post: Post, videoTime = 0) => {
+  const handleOpenPostModal = (
+    post: Post,
+    videoTime = 0,
+    slideIndex = 0,
+    posterUrl?: string,
+  ) => {
     setSelectedPost(post);
     setCurrentVideoTime(videoTime);
+    setCurrentSlideIndex(slideIndex);
+    setCurrentPosterUrl(posterUrl);
     setIsModalOpen(true);
   };
   const handleClosePostModal = () => {
     setIsModalOpen(false);
     setSelectedPost(null);
     setCurrentVideoTime(0);
+    setCurrentSlideIndex(0);
+    setCurrentPosterUrl(undefined);
   };
 
   // Callback xóa bài viết
@@ -500,19 +513,16 @@ export default function Home() {
       <Suggestions />
       <div ref={modalContainerRef} />
 
-      {/* Desktop PostModal */}
-      {typeof window !== "undefined" &&
-        isModalOpen &&
-        selectedPost &&
-        !isMobileView &&
-        createPortal(
-          <PostModal
-            post={selectedPost}
-            onClose={handleClosePostModal}
-            initialVideoTime={currentVideoTime}
-          />,
-          document.body
-        )}
+      {/* Desktop PostModal (portals directly to document.body like PostUploadModal) */}
+      {isModalOpen && selectedPost && !isMobileView && (
+        <PostModal
+          post={selectedPost}
+          onClose={handleClosePostModal}
+          initialSlideIndex={currentSlideIndex}
+          initialVideoTime={currentVideoTime}
+          initialPosterUrl={currentPosterUrl}
+        />
+      )}
 
       {/* Mobile Comment Modal - single fixed sheet + light dim backdrop */}
       {typeof window !== "undefined" &&

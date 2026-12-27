@@ -12,12 +12,20 @@ if (typeof window !== "undefined") {
   initGlobalCallMediaGuard();
 }
 
+export interface ModalPlaybackState {
+  postId?: string;
+  slideIndex?: number;
+  src: string;
+  currentTime: number;
+}
+
 // Exclusive video playback & modal audio coordinator (guarantees only 1 video plays at a time)
 let activePlayingVideo: HTMLVideoElement | null = null;
 let modalLockCount = 0;
-let activeModalPlayback: { src: string; currentTime: number } | null = null;
-let lastModalVideoState: { src: string; currentTime: number } | null = null;
+let activeModalPlayback: ModalPlaybackState | null = null;
+let lastModalVideoState: ModalPlaybackState | null = null;
 const modalLockListeners = new Set<(locked: boolean) => void>();
+const modalSyncListeners = new Set<(state: ModalPlaybackState) => void>();
 
 export function getGlobalMutedState(): boolean {
   return globalMuted;
@@ -48,6 +56,21 @@ export function subscribeModalLock(listener: (locked: boolean) => void) {
   };
 }
 
+export function subscribeModalSync(
+  listener: (state: ModalPlaybackState) => void,
+) {
+  modalSyncListeners.add(listener);
+  return () => {
+    modalSyncListeners.delete(listener);
+  };
+}
+
+export function emitModalSync(state: ModalPlaybackState): void {
+  lastModalVideoState = state;
+  activeModalPlayback = state;
+  modalSyncListeners.forEach((cb) => cb(state));
+}
+
 export function isVideoModalLocked(): boolean {
   return modalLockCount > 0;
 }
@@ -56,14 +79,19 @@ export function acquireVideoModalLock(): void {
   modalLockCount += 1;
   if (activePlayingVideo && !activePlayingVideo.dataset.modalPlayer) {
     activePlayingVideo.pause();
+    activePlayingVideo.muted = true;
+  }
+  if (typeof document !== "undefined") {
+    document.querySelectorAll("video").forEach((video) => {
+      if (video.dataset.modalPlayer === "true") return;
+      if (!video.paused) video.pause();
+      video.muted = true;
+    });
   }
   modalLockListeners.forEach((cb) => cb(modalLockCount > 0));
 }
 
-export function releaseVideoModalLock(syncState?: {
-  src: string;
-  currentTime: number;
-}): void {
+export function releaseVideoModalLock(syncState?: ModalPlaybackState): void {
   if (syncState) {
     lastModalVideoState = syncState;
   } else if (activeModalPlayback) {
@@ -71,6 +99,13 @@ export function releaseVideoModalLock(syncState?: {
   }
   activeModalPlayback = null;
   modalLockCount = Math.max(0, modalLockCount - 1);
+  if (modalLockCount === 0 && typeof document !== "undefined") {
+    document.querySelectorAll('video[data-modal-player="true"]').forEach((el) => {
+      const video = el as HTMLVideoElement;
+      if (!video.paused) video.pause();
+      video.muted = true;
+    });
+  }
   modalLockListeners.forEach((cb) => cb(modalLockCount > 0));
 }
 
@@ -96,24 +131,18 @@ export function clearActivePlayingVideo(videoEl: HTMLVideoElement): void {
 }
 
 export function setActiveModalPlayback(
-  state: { src: string; currentTime: number } | null,
+  state: ModalPlaybackState | null,
 ): void {
   activeModalPlayback = state;
 }
 
-export function consumeLastModalVideoState(): {
-  src: string;
-  currentTime: number;
-} | null {
+export function consumeLastModalVideoState(): ModalPlaybackState | null {
   const state = lastModalVideoState;
   lastModalVideoState = null;
   return state;
 }
 
-export function peekLastModalVideoState(): {
-  src: string;
-  currentTime: number;
-} | null {
+export function peekLastModalVideoState(): ModalPlaybackState | null {
   return lastModalVideoState;
 }
 

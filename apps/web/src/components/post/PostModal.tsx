@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -25,6 +25,7 @@ import {
   acquireVideoModalLock,
   releaseVideoModalLock,
 } from "@/components/common/VideoPlayer";
+import { emitModalSync } from "@/components/common/videoPlayerCoordinator";
 import { useBodyScrollLock } from "@/utils/bodyScrollLock";
 import { useHandleUserClick } from "@/hooks/useHandleUserClick";
 import StoryAvatar from "@/components/story/StoryAvatar";
@@ -36,6 +37,8 @@ type PostModalProps = {
   post: Post;
   onClose?: () => void;
   initialVideoTime?: number;
+  initialSlideIndex?: number;
+  initialPosterUrl?: string;
   detail?: boolean;
   hasPrevPost?: boolean;
   hasNextPost?: boolean;
@@ -56,6 +59,8 @@ export default function PostModal({
   post,
   onClose,
   initialVideoTime = 0,
+  initialSlideIndex = 0,
+  initialPosterUrl,
   detail = false,
   hasPrevPost = false,
   hasNextPost = false,
@@ -69,10 +74,11 @@ export default function PostModal({
   const videoRef = useRef<HTMLVideoElement>(null);
   const previousUrl = useRef<string>("");
   const [replyTo, setReplyTo] = useState<ReplyData | null>(null);
-  const [viewport, setViewport] = useState<{ w: number; h: number }>({
-    w: 1366,
-    h: 860,
-  });
+  const [viewport, setViewport] = useState<{ w: number; h: number }>(() =>
+    typeof window !== "undefined"
+      ? { w: window.innerWidth, h: window.innerHeight }
+      : { w: 1366, h: 860 },
+  );
 
   const { format } = useCount();
   const { handleLikeRealtime, posts } = usePostContext();
@@ -111,19 +117,37 @@ export default function PostModal({
     () => getPostMediaItems(currentPost),
     [currentPost],
   );
+  const safeInitialSlideIndex = Math.max(
+    0,
+    Math.min(
+      Math.max(0, mediaItems.length - 1),
+      Math.floor(Number.isFinite(initialSlideIndex) ? initialSlideIndex : 0),
+    ),
+  );
   const [activeMediaItem, setActiveMediaItem] = useState<PostMediaItem | null>(
-    mediaItems[0] || null,
+    () => mediaItems[safeInitialSlideIndex] || mediaItems[0] || null,
   );
   const [activeMediaDims, setActiveMediaDims] = useState<{
     width: number;
     height: number;
   } | null>(() => {
-    const firstUrl = mediaItems[0]?.url;
-    return firstUrl ? postMediaDimsCache.get(firstUrl) || null : null;
+    const initialUrl =
+      mediaItems[safeInitialSlideIndex]?.url || mediaItems[0]?.url;
+    return initialUrl ? postMediaDimsCache.get(initialUrl) || null : null;
   });
   const [activeVideoEl, setActiveVideoEl] = useState<HTMLVideoElement | null>(
     null,
   );
+  const [isClosing, setIsClosing] = useState(false);
+  const isClosingRef = useRef(false);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeSlideIndexRef = useRef(safeInitialSlideIndex);
+  const activeVideoElRef = useRef<HTMLVideoElement | null>(null);
+  const activeMediaItemRef = useRef<PostMediaItem | null>(activeMediaItem);
+  activeMediaItemRef.current = activeMediaItem;
+  const lastKnownModalTimeRef = useRef(initialVideoTime);
+  const currentPostIdRef = useRef(currentPost._id);
+  currentPostIdRef.current = currentPost._id;
   const postContainerRef = useRef<HTMLDivElement>(null);
   const [showMobileComments, setShowMobileComments] = useState(false);
   const [mobileCommentOverlayClass, setMobileCommentOverlayClass] =
@@ -160,14 +184,69 @@ export default function PostModal({
       if (mobileCommentTimerRef.current) {
         clearTimeout(mobileCommentTimerRef.current);
       }
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+      }
     };
   }, []);
 
+  const captureModalPlaybackSnapshot = useCallback(() => {
+    const v = activeVideoElRef.current;
+    const item = activeMediaItemRef.current;
+    const currentTime =
+      v && Number.isFinite(v.currentTime)
+        ? v.currentTime
+        : lastKnownModalTimeRef.current;
+    lastKnownModalTimeRef.current = currentTime;
+    return {
+      postId: currentPostIdRef.current,
+      slideIndex: activeSlideIndexRef.current,
+      src: item?.url || currentPost.fileUrl || "",
+      currentTime: Number.isFinite(currentTime) ? currentTime : 0,
+    };
+  }, [currentPost.fileUrl]);
+
+  const requestClose = useCallback(() => {
+    if (detail || !onClose || isClosingRef.current) return;
+    isClosingRef.current = true;
+    const snapshot = captureModalPlaybackSnapshot();
+    const v = activeVideoElRef.current;
+    if (v) {
+      if (!v.paused) v.pause();
+      v.muted = true;
+    }
+    if (typeof document !== "undefined") {
+      document.querySelectorAll('video[data-modal-player="true"]').forEach((el) => {
+        const video = el as HTMLVideoElement;
+        if (!video.paused) video.pause();
+        video.muted = true;
+      });
+    }
+    emitModalSync(snapshot);
+    setIsClosing(true);
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+    }
+    closeTimerRef.current = setTimeout(() => {
+      closeTimerRef.current = null;
+      onClose();
+    }, 200);
+  }, [detail, onClose, captureModalPlaybackSnapshot]);
+
   const handleActiveIndexChange = useCallback(
-    (_idx: number, item: PostMediaItem) => {
+    (idx: number, item: PostMediaItem) => {
+      activeSlideIndexRef.current = idx;
       setActiveMediaItem((prev) =>
         prev?.url === item.url && prev?.type === item.type ? prev : item,
       );
+    },
+    [],
+  );
+
+  const handleActiveVideoElementChange = useCallback(
+    (el: HTMLVideoElement | null) => {
+      activeVideoElRef.current = el;
+      setActiveVideoEl(el);
     },
     [],
   );
@@ -294,13 +373,31 @@ export default function PostModal({
 
   useBodyScrollLock(!detail);
 
+  // Freeze sidebar layout state to the page behind the modal before replaceState updates pathname
+  useLayoutEffect(() => {
+    if (detail) return;
+    const root = document.documentElement;
+    const originPath = window.location.pathname || "/";
+    if (!root.classList.contains("ig-post-modal-open")) {
+      root.dataset.postModalOrigin = originPath;
+      root.classList.add("ig-post-modal-open");
+      window.dispatchEvent(new Event("ig:post-modal-change"));
+    }
+    return () => {
+      root.classList.remove("ig-post-modal-open");
+      delete root.dataset.postModalOrigin;
+      window.dispatchEvent(new Event("ig:post-modal-change"));
+    };
+  }, [detail]);
+
   // Capture base route ONCE when modal mounts, acquire video modal lock, and restore on unmount
   useEffect(() => {
     if (detail) return;
     acquireVideoModalLock();
     previousUrl.current = window.location.pathname + window.location.search;
     return () => {
-      releaseVideoModalLock();
+      const snapshot = captureModalPlaybackSnapshot();
+      releaseVideoModalLock(snapshot);
       const target = `/post/${post._id}`;
       if (
         window.location.pathname.startsWith("/post/") &&
@@ -329,7 +426,7 @@ export default function PostModal({
     if (detail || !onClose) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !showSettings) {
-        onClose();
+        requestClose();
         return;
       }
       if (
@@ -350,6 +447,7 @@ export default function PostModal({
   }, [
     detail,
     onClose,
+    requestClose,
     showSettings,
     hasPrevPost,
     hasNextPost,
@@ -534,7 +632,7 @@ export default function PostModal({
             <button
               type="button"
               className={styles.moreButton}
-              onClick={onClose}
+              onClick={requestClose}
               aria-label="Đóng"
             >
               <X size={22} />
@@ -602,6 +700,7 @@ export default function PostModal({
             }
           >
             <MediaCarousel
+              postId={currentPost._id}
               items={mediaItems}
               alt={
                 currentPost.caption || currentPost.author?.username || "Post"
@@ -610,13 +709,15 @@ export default function PostModal({
               rounded={!isMobileViewport}
               dotsPlacement="overlay"
               autoPlayVideo
+              initialIndex={safeInitialSlideIndex}
               initialVideoTime={initialVideoTime}
+              initialPosterUrl={initialPosterUrl}
               isModalPlayer
               showFullscreen
               videoRef={videoRef}
               onActiveIndexChange={handleActiveIndexChange}
               onActiveMediaDimensions={handleActiveMediaDimensions}
-              onActiveVideoElement={setActiveVideoEl}
+              onActiveVideoElement={handleActiveVideoElementChange}
               hasPrevBoundary={isMobileViewport && hasPrevPost}
               hasNextBoundary={isMobileViewport && hasNextPost}
               onPrevBoundary={onPrevPost}
@@ -751,17 +852,17 @@ export default function PostModal({
     );
   }
 
-  return (
+  const modalNode = (
     <div
-      className={styles.modalOverlay}
+      className={`${styles.modalOverlay} ${isClosing ? styles.modalOverlayClosing : ""}`}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && onClose) onClose();
+        if (e.target === e.currentTarget && onClose) requestClose();
       }}
     >
       <button
         type="button"
         className={styles.closeButton}
-        onClick={onClose}
+        onClick={requestClose}
         aria-label="Đóng"
       >
         <X size={28} />
@@ -824,7 +925,7 @@ export default function PostModal({
       )}
       <div className={styles.ambientShell}>
         <div
-          className={styles.modalContent}
+          className={`${styles.modalContent} ${isClosing ? styles.modalContentClosing : ""}`}
           style={
             desktopGeometry
               ? {
@@ -852,4 +953,7 @@ export default function PostModal({
       )}
     </div>
   );
+
+  if (typeof document === "undefined") return null;
+  return createPortal(modalNode, document.body);
 }

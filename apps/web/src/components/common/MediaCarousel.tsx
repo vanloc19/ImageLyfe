@@ -1,9 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import type { Post, PostMediaItem } from "@/types/Home";
 import VideoPlayer from "./VideoPlayer";
+import {
+  isVideoModalLocked,
+  subscribeModalLock,
+  subscribeModalSync,
+} from "./videoPlayerCoordinator";
 import IgSlideArrow from "./IgSlideArrow";
 import styles from "./MediaCarousel.module.scss";
 
@@ -20,13 +25,17 @@ export function getPostMediaItems(
 }
 
 interface MediaCarouselProps {
+  postId?: string;
   items: PostMediaItem[];
   alt?: string;
   objectFit?: "cover" | "contain";
   rounded?: boolean;
   dotsPlacement?: "overlay" | "below";
   autoPlayVideo?: boolean;
+  autoAdvance?: boolean;
+  initialIndex?: number;
   initialVideoTime?: number;
+  initialPosterUrl?: string;
   isModalPlayer?: boolean;
   showFullscreen?: boolean;
   videoRef?: React.Ref<HTMLVideoElement>;
@@ -91,13 +100,17 @@ function getImageLyfeDotLayout(active: number, total: number) {
 }
 
 export default function MediaCarousel({
+  postId,
   items,
   alt = "Post",
   objectFit = "cover",
   rounded = false,
   dotsPlacement = "overlay",
   autoPlayVideo = false,
+  autoAdvance = false,
+  initialIndex = 0,
   initialVideoTime = 0,
+  initialPosterUrl,
   isModalPlayer = false,
   showFullscreen = false,
   videoRef,
@@ -112,9 +125,25 @@ export default function MediaCarousel({
   onPrevBoundary,
   onNextBoundary,
 }: MediaCarouselProps) {
-  const [index, setIndex] = useState(0);
+  const clampedInitialIndex = Math.max(
+    0,
+    Math.min(
+      Math.max(0, items.length - 1),
+      Math.floor(Number.isFinite(initialIndex) ? initialIndex : 0),
+    ),
+  );
+  const [index, setIndex] = useState(clampedInitialIndex);
+  const [initialVideoTargetIndex, setInitialVideoTargetIndex] =
+    useState(clampedInitialIndex);
+  const [initialVideoTimeConsumed, setInitialVideoTimeConsumed] =
+    useState(false);
   const [dragOffsetPx, setDragOffsetPx] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [instantTransition, setInstantTransition] = useState(false);
+  const [modalLocked, setModalLocked] = useState(false);
+  const imageAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const pointerStateRef = useRef<{
@@ -139,6 +168,7 @@ export default function MediaCarousel({
   const canDrag = hasMultiple || canPrev || canNext;
   const activeItem = items[safeIndex];
   const firstItemUrl = items[0]?.url || "";
+  const prevFirstItemUrlRef = useRef(firstItemUrl);
 
   const onActiveIndexChangeRef = useRef(onActiveIndexChange);
   onActiveIndexChangeRef.current = onActiveIndexChange;
@@ -151,11 +181,21 @@ export default function MediaCarousel({
 
   // Reset slide index & dimension cache smoothly when the carousel receives a different post
   useEffect(() => {
-    setIndex(0);
+    if (prevFirstItemUrlRef.current === firstItemUrl) return;
+    prevFirstItemUrlRef.current = firstItemUrl;
+    setIndex(clampedInitialIndex);
+    setInitialVideoTargetIndex(clampedInitialIndex);
+    setInitialVideoTimeConsumed(false);
     setDragOffsetPx(0);
     dimsByIndexRef.current = {};
     videoElsByIndexRef.current = {};
-  }, [firstItemUrl]);
+  }, [firstItemUrl, clampedInitialIndex]);
+
+  useEffect(() => {
+    if (!initialVideoTimeConsumed && safeIndex !== initialVideoTargetIndex) {
+      setInitialVideoTimeConsumed(true);
+    }
+  }, [safeIndex, initialVideoTargetIndex, initialVideoTimeConsumed]);
 
   const activeItemUrl = activeItem?.url;
   const activeItemType = activeItem?.type;
@@ -198,6 +238,108 @@ export default function MediaCarousel({
     }
   }, [safeIndex, activeItemUrl, activeItemType]);
 
+  useEffect(() => {
+    setModalLocked(isVideoModalLocked());
+    return subscribeModalLock((locked) => {
+      setModalLocked(locked);
+    });
+  }, []);
+
+  // Sync feed carousel instantly behind the exiting PostModal so slide & frame match seamlessly
+  useEffect(() => {
+    if (isModalPlayer || !postId) return;
+    return subscribeModalSync((state) => {
+      if (state.postId !== postId) return;
+      const targetIdx =
+        typeof state.slideIndex === "number"
+          ? Math.max(0, Math.min(items.length - 1, Math.floor(state.slideIndex)))
+          : safeIndex;
+      if (targetIdx !== safeIndex) {
+        setInstantTransition(true);
+        setIndex(targetIdx);
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            setInstantTransition(false);
+          });
+        });
+      }
+      const targetVideo = videoElsByIndexRef.current[targetIdx];
+      if (targetVideo && Number.isFinite(state.currentTime) && state.currentTime >= 0) {
+        delete targetVideo.dataset.userPaused;
+        const applySeek = () => {
+          try {
+            targetVideo.currentTime = state.currentTime;
+          } catch {
+            // ignore seek failure if metadata unavailable
+          }
+        };
+        if (targetVideo.readyState >= 1) {
+          applySeek();
+        } else {
+          targetVideo.addEventListener("loadedmetadata", applySeek, { once: true });
+        }
+      }
+    });
+  }, [isModalPlayer, postId, items.length, safeIndex]);
+
+  // Reset slide video to 0 cleanly when entering a slide via navigation or auto-advance
+  const resetSlideVideo = useCallback((targetIdx: number) => {
+    const video = videoElsByIndexRef.current[targetIdx];
+    if (video) {
+      delete video.dataset.userPaused;
+      try {
+        video.currentTime = 0;
+      } catch {
+        // Ignore if metadata not loaded yet
+      }
+    }
+  }, []);
+
+  const navigateToSlide = useCallback(
+    (nextIdx: number) => {
+      if (items.length === 0) return;
+      const normalized =
+        ((nextIdx % items.length) + items.length) % items.length;
+      resetSlideVideo(normalized);
+      setIndex(normalized);
+    },
+    [items.length, resetSlideVideo],
+  );
+
+  // Auto-advance image slides in mixed feed carousels so continuous playback never stalls on a photo
+  useEffect(() => {
+    if (imageAdvanceTimerRef.current) {
+      clearTimeout(imageAdvanceTimerRef.current);
+      imageAdvanceTimerRef.current = null;
+    }
+    if (
+      !autoAdvance ||
+      !hasMultiple ||
+      !autoPlayVideo ||
+      modalLocked ||
+      activeItemType !== "image"
+    ) {
+      return;
+    }
+    imageAdvanceTimerRef.current = setTimeout(() => {
+      navigateToSlide(safeIndex + 1);
+    }, 3500);
+    return () => {
+      if (imageAdvanceTimerRef.current) {
+        clearTimeout(imageAdvanceTimerRef.current);
+        imageAdvanceTimerRef.current = null;
+      }
+    };
+  }, [
+    autoAdvance,
+    hasMultiple,
+    autoPlayVideo,
+    modalLocked,
+    activeItemType,
+    safeIndex,
+    navigateToSlide,
+  ]);
+
   if (items.length === 0) return null;
 
   const recordDimensions = (idx: number, width: number, height: number) => {
@@ -212,7 +354,7 @@ export default function MediaCarousel({
   const goPrev = (e?: React.SyntheticEvent) => {
     e?.stopPropagation();
     if (safeIndex > 0) {
-      setIndex(safeIndex - 1);
+      navigateToSlide(safeIndex - 1);
     } else if (hasPrevBoundary && onPrevBoundary) {
       onPrevBoundary();
     }
@@ -221,7 +363,7 @@ export default function MediaCarousel({
   const goNext = (e?: React.SyntheticEvent) => {
     e?.stopPropagation();
     if (safeIndex < items.length - 1) {
-      setIndex(safeIndex + 1);
+      navigateToSlide(safeIndex + 1);
     } else if (hasNextBoundary && onNextBoundary) {
       onNextBoundary();
     }
@@ -300,13 +442,13 @@ export default function MediaCarousel({
 
       if (dx < -threshold) {
         if (safeIndex < items.length - 1) {
-          setIndex(safeIndex + 1);
+          navigateToSlide(safeIndex + 1);
         } else if (hasNextBoundary && onNextBoundary) {
           onNextBoundary();
         }
       } else if (dx > threshold) {
         if (safeIndex > 0) {
-          setIndex(safeIndex - 1);
+          navigateToSlide(safeIndex - 1);
         } else if (hasPrevBoundary && onPrevBoundary) {
           onPrevBoundary();
         }
@@ -366,7 +508,7 @@ export default function MediaCarousel({
                     }}
                     onClick={(e) => {
                       e.stopPropagation();
-                      setIndex(idx);
+                      navigateToSlide(idx);
                     }}
                     aria-label={`Ảnh ${idx + 1} trên ${items.length}`}
                   />
@@ -393,27 +535,63 @@ export default function MediaCarousel({
       >
         <div
           key={firstItemUrl}
-          className={`${styles.track} ${isDragging ? styles.trackDragging : ""}`}
+          className={`${styles.track} ${isDragging || instantTransition ? styles.trackDragging : ""}`}
           style={{
             transform: `translate3d(calc(-${safeIndex * 100}% + ${dragOffsetPx}px), 0, 0)`,
           }}
         >
-          {items.map((item, idx) => (
+          {items.map((item, idx) => {
+            const nextIdx = (safeIndex + 1) % items.length;
+            const prevIdx = (safeIndex - 1 + items.length) % items.length;
+            const nextNextIdx = (safeIndex + 2) % items.length;
+            const shouldAutoPreload =
+              (autoPlayVideo || isModalPlayer) &&
+              (idx === safeIndex || idx === nextIdx || idx === prevIdx);
+            const shouldMetaPreload =
+              !shouldAutoPreload &&
+              (autoPlayVideo || isModalPlayer) &&
+              idx === nextNextIdx;
+            const slidePreload: "auto" | "metadata" | "none" = shouldAutoPreload
+              ? "auto"
+              : shouldMetaPreload
+                ? "metadata"
+                : "none";
+            const shouldLoop = !(autoAdvance && hasMultiple);
+
+            return (
             <div key={`${item.url}-${idx}`} className={styles.slide}>
               {item.type === "video" ? (
                 <VideoPlayer
-                  ref={idx === 0 ? videoRef : undefined}
+                  ref={idx === safeIndex ? videoRef : undefined}
+                  postId={postId}
+                  slideIndex={idx}
                   src={item.url}
-                  posterUrl={item.posterUrl || undefined}
-                  initialTime={idx === 0 ? initialVideoTime : 0}
-                  autoPlay={autoPlayVideo && idx === safeIndex}
-                  preload={
-                    autoPlayVideo &&
-                    (idx === safeIndex || idx === safeIndex + 1)
-                      ? "auto"
-                      : "none"
+                  posterUrl={
+                    !initialVideoTimeConsumed &&
+                    idx === initialVideoTargetIndex &&
+                    initialPosterUrl
+                      ? initialPosterUrl
+                      : item.posterUrl || undefined
                   }
-                  loop
+                  initialTime={
+                    !initialVideoTimeConsumed && idx === initialVideoTargetIndex
+                      ? initialVideoTime
+                      : 0
+                  }
+                  autoPlay={autoPlayVideo && idx === safeIndex}
+                  preload={slidePreload}
+                  loop={shouldLoop}
+                  onEnded={() => {
+                    if (
+                      autoAdvance &&
+                      hasMultiple &&
+                      autoPlayVideo &&
+                      !isVideoModalLocked() &&
+                      idx === safeIndex
+                    ) {
+                      navigateToSlide(safeIndex + 1);
+                    }
+                  }}
                   playsInline
                   objectFit={objectFit}
                   showFullscreen={showFullscreen}
@@ -449,6 +627,7 @@ export default function MediaCarousel({
                   }
                   fill
                   sizes="(max-width: 768px) 100vw, 820px"
+                  loading="eager"
                   unoptimized={
                     item.url.startsWith("data:") ||
                     item.url.startsWith("blob:")
@@ -468,7 +647,8 @@ export default function MediaCarousel({
                 />
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
 
         {canPrev && (
