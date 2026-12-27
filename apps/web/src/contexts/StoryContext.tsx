@@ -10,7 +10,7 @@ import React, {
   useRef,
 } from "react";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { getStoryById } from "@/store/story";
+import { fetchStoryHome, getStoryById } from "@/store/story";
 import { getStoriesByUser } from "@/services/StoryService";
 import StoryModal, {
   type StoryAuthorCarouselItem,
@@ -19,6 +19,10 @@ import type { Story, StoryMusicInfo } from "@/types/Story";
 import { clearLegacyStoryLocalStorage } from "@/utils/storyLocalStorage";
 import { getPlayableVideoUrl, prefetchStoryItems } from "@/utils/mediaPrefetch";
 import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
+import {
+  getCachedMediaDuration,
+  setCachedMediaDuration,
+} from "@/utils/mediaDurationCache";
 import {
   isMobileVideoEnvironment,
   pauseAllStoryVideos,
@@ -87,15 +91,30 @@ function transformRawStories(stories: Story[]): StoryModalItem[] {
       const mediaType: "image" | "video" = s.mediaType?.includes("video")
         ? "video"
         : "image";
+      const mediaUrl = s.media || "";
+      const cachedVideoDur =
+        mediaType === "video" ? getCachedMediaDuration(mediaUrl) : 0;
+      const resolvedVideoDur =
+        s.videoDuration && s.videoDuration > 0
+          ? s.videoDuration
+          : cachedVideoDur > 0
+          ? cachedVideoDur
+          : undefined;
+      if (mediaType === "video" && s.videoDuration && s.videoDuration > 0) {
+        setCachedMediaDuration(mediaUrl, s.videoDuration);
+      }
+      if (s.audio && s.audioDuration && s.audioDuration > 0) {
+        setCachedMediaDuration(s.audio, s.audioDuration);
+      }
       return {
         _id: s._id,
-        mediaUrl: s.media || "",
+        mediaUrl,
         posterUrl: s.posterUrl || null,
         mediaType,
         audioUrl: s.audio || undefined,
         audioStart: Number(s.audioStart) || 0,
         audioDuration: s.audioDuration || undefined,
-        videoDuration: s.videoDuration || undefined,
+        videoDuration: resolvedVideoDur,
         muteOriginalAudio:
           s.muteOriginalAudio === undefined
             ? Boolean(s.audio)
@@ -119,6 +138,11 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     (state) => state.story.viewedAuthorIds
   );
   const homeStoryGroups = useAppSelector((state) => state.story.stories);
+  const homeStoryPage = useAppSelector((state) => state.story.page);
+  const homeStoryHasMore = useAppSelector((state) => state.story.hasMore);
+  const homeStoryLoadingMore = useAppSelector((state) => state.story.loadingMore);
+  const homeStorySeed = useAppSelector((state) => state.story.seed);
+  const isHomeQueueRef = useRef(false);
 
   const [showModal, setShowModal] = useState(false);
   const [modalAuthor, setModalAuthor] = useState<StoryAuthorType | null>(null);
@@ -405,6 +429,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
       // (profile, post avatar, messenger), restrict playback to that author only.
       const resolvedQueue =
         explicitQueue && explicitQueue.length > 0 ? explicitQueue : [author];
+      isHomeQueueRef.current = Boolean(explicitQueue && explicitQueue.length > 1);
       const finalQueue = resolvedQueue.some((a) => a._id === author._id)
         ? resolvedQueue
         : [author, ...resolvedQueue];
@@ -488,6 +513,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     setIsSwitchingAuthor(false);
     activeAuthorIdRef.current = null;
     pendingSelectAuthorRef.current = null;
+    isHomeQueueRef.current = false;
     setShowModal(false);
     setModalAuthor(null);
     setModalStories([]);
@@ -615,6 +641,48 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
   const hasPrevAuthor = currentAuthorIndex > 0;
   const hasNextAuthor =
     currentAuthorIndex !== -1 && currentAuthorIndex < authorQueue.length - 1;
+
+  // When advancing near the end of the home Story queue inside the modal, fetch the next 10 authors.
+  useEffect(() => {
+    if (!showModal || !isHomeQueueRef.current || !homeStoryHasMore || homeStoryLoadingMore) {
+      return;
+    }
+    if (currentAuthorIndex >= 0 && currentAuthorIndex >= authorQueue.length - 4) {
+      void dispatch(
+        fetchStoryHome({
+          page: homeStoryPage + 1,
+          limit: 10,
+          seed: homeStorySeed ?? undefined,
+          append: true,
+        })
+      );
+    }
+  }, [
+    showModal,
+    currentAuthorIndex,
+    authorQueue.length,
+    homeStoryHasMore,
+    homeStoryLoadingMore,
+    homeStoryPage,
+    homeStorySeed,
+    dispatch,
+  ]);
+
+  // Keep the open modal's author queue synchronized when new home story pages arrive.
+  useEffect(() => {
+    if (!showModal || !isHomeQueueRef.current || homeStoryGroups.length === 0) return;
+    setAuthorQueue((prev) => {
+      const seen = new Set(prev.map((a) => a._id));
+      const additions: StoryAuthorType[] = [];
+      for (const group of homeStoryGroups) {
+        if (group?.author?._id && !seen.has(group.author._id)) {
+          seen.add(group.author._id);
+          additions.push(group.author);
+        }
+      }
+      return additions.length > 0 ? [...prev, ...additions] : prev;
+    });
+  }, [showModal, homeStoryGroups]);
 
   const handleNextAuthor = useCallback(async () => {
     silenceSharedAudio();

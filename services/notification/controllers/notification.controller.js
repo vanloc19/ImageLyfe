@@ -1,5 +1,11 @@
 import mongoose from 'mongoose';
 import { Notification } from '@imagelyfe/db';
+import {
+  getCache,
+  setCache,
+  invalidateNotificationCaches,
+  sendJsonWithEtag,
+} from '@imagelyfe/common';
 
 function encodeCursor(doc) {
   return Buffer.from(
@@ -48,8 +54,18 @@ export const getNotifications = async (req, res) => {
       filter.type = 'follow';
     }
 
-    if (req.query?.before !== undefined && String(req.query.before).trim() !== '') {
-      const cursor = decodeCursor(String(req.query.before));
+    const beforeRaw = req.query?.before !== undefined ? String(req.query.before).trim() : '';
+    const isFirstPage = beforeRaw === '';
+    const cacheKey = `notif:${userId}:${tabType}:${limit}`;
+    if (isFirstPage) {
+      const cached = getCache(cacheKey);
+      if (cached !== undefined) {
+        return sendJsonWithEtag(req, res, cached, 15);
+      }
+    }
+
+    if (!isFirstPage) {
+      const cursor = decodeCursor(beforeRaw);
       if (!cursor) {
         return res.status(400).json({ success: false, message: 'Mốc trang thông báo không hợp lệ' });
       }
@@ -64,20 +80,26 @@ export const getNotifications = async (req, res) => {
       .populate('fromUser', 'username fullName profilePicture checkMark')
       .populate('post', '_id fileUrl type media caption')
       .populate('comment', '_id text parentId')
-      .limit(limit + 1);
+      .limit(limit + 1)
+      .lean();
 
     const hasMore = rows.length > limit;
     const notifications = hasMore ? rows.slice(0, limit) : rows;
     const last = notifications[notifications.length - 1];
     const nextCursor = hasMore && last ? encodeCursor(last) : null;
 
-    res.json({
+    const payload = {
       success: true,
       notifications,
       hasMore,
       nextCursor,
       limit,
-    });
+    };
+    if (isFirstPage) {
+      setCache(cacheKey, payload, 60_000);
+      return sendJsonWithEtag(req, res, payload, 15);
+    }
+    return res.json(payload);
   } catch (error) {
     res.status(500).json({ success: false, message: 'Lỗi lấy thông báo', error });
   }
@@ -88,6 +110,7 @@ export const markAsRead = async (req, res) => {
   try {
     const userId = req.user._id;
     await Notification.updateMany({ user: userId, isRead: false }, { isRead: true });
+    invalidateNotificationCaches(userId);
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Lỗi cập nhật', error });

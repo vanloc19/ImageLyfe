@@ -26,7 +26,9 @@ const Footer: React.FC<FooterProps> = ({ type = "home" }) => {
 
   if (
     pathname &&
-    (pathname === "/setting" ||
+    (pathname === "/about" ||
+      pathname.startsWith("/about/") ||
+      pathname === "/setting" ||
       pathname.includes("call-modal") ||
       pathname.includes("post") ||
       pathname.startsWith("/reels"))

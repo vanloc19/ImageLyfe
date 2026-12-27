@@ -70,8 +70,46 @@ async function getCachedStoryMusic() {
 // Track viewed virtual stories per viewerId in memory
 const viewedByUser = new Map();
 
+export const VIRTUAL_STORY_ID_PREFIX = "f1d1";
+export const LEGACY_VIRTUAL_STORY_PREFIX = "vstory_";
+
+function fnv1aStory(str, seed) {
+  let h = seed >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+export function toVirtualStoryPublicId(legacyId) {
+  const raw = String(legacyId || "");
+  const key = `${VIRTUAL_STORY_ID_PREFIX}:${raw}`;
+  const a = fnv1aStory(key, 2166136261);
+  const b = fnv1aStory(key, 0x9e3779b9);
+  const c = fnv1aStory(key, 0x85ebca6b);
+  return `${VIRTUAL_STORY_ID_PREFIX}${a.toString(16).padStart(8, "0")}${b
+    .toString(16)
+    .padStart(8, "0")}${c.toString(16).padStart(4, "0")}`.slice(0, 24);
+}
+
+export function isLegacyVirtualStoryId(storyId) {
+  return (
+    typeof storyId === "string" && storyId.startsWith(LEGACY_VIRTUAL_STORY_PREFIX)
+  );
+}
+
+export function isPublicVirtualStoryIdShape(storyId) {
+  return (
+    typeof storyId === "string" &&
+    storyId.length === 24 &&
+    storyId.startsWith(VIRTUAL_STORY_ID_PREFIX) &&
+    /^[0-9a-f]+$/.test(storyId)
+  );
+}
+
 export function isVirtualStoryId(storyId) {
-  return typeof storyId === "string" && storyId.startsWith("vstory_");
+  return isPublicVirtualStoryIdShape(storyId) || isLegacyVirtualStoryId(storyId);
 }
 
 export function markVirtualStoryViewed(storyId, viewerId) {
@@ -176,6 +214,24 @@ function getCreatorSlideSpec(creator, rotationWindow = getCurrentStoryWindow()) 
   return specs;
 }
 
+function getStoryDayKey(date = new Date()) {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
+function getDailyUserSeed(viewerId, dayKey = getStoryDayKey()) {
+  const key = `story:${viewerId || "anon"}:${dayKey}`;
+  return fnv1aStory(key, 2166136261) || 1;
+}
+
 function buildCreatorStories(
   creator,
   creatorIdx,
@@ -185,17 +241,18 @@ function buildCreatorStories(
   const specs = getCreatorSlideSpec(creator, rotationWindow);
   const slideCount = specs.length;
   const slides = [];
-  const now = Date.now();
+  // Anchor virtual story timestamps to the rotation window start so order never drifts per millisecond
+  const windowAnchorMs = rotationWindow * STORY_ROTATION_WINDOW_MS;
 
   for (let sIdx = 0; sIdx < slideCount; sIdx++) {
     const spec = specs[sIdx];
     const seed = creatorIdx * 7 + sIdx * 3 + rotationWindow * 11;
-    // Realistic staggered post age (8 minutes .. 11 hours ago) rotating per window
+    // Realistic staggered post age within the current 6-hour window (deterministic across reloads)
     const ageMinutes =
-      8 + ((creatorIdx * 37 + rotationWindow * 41 + (slideCount - sIdx) * 19) % 660);
-    const createdAt = new Date(now - ageMinutes * 60 * 1000).toISOString();
+      8 + ((creatorIdx * 37 + rotationWindow * 41 + (slideCount - sIdx) * 19) % 340);
+    const createdAt = new Date(windowAnchorMs + (360 - ageMinutes) * 60 * 1000).toISOString();
 
-    const storyId = `vstory_${creator._id}_${sIdx}`;
+    const storyId = toVirtualStoryPublicId(`vstory_${creator._id}_${sIdx}`);
     const author = {
       _id: creator._id,
       username: creator.username,
@@ -278,9 +335,9 @@ export async function getVirtualHomeStories(viewerId = null, seed = null) {
   const effectiveSeed =
     (typeof seed === "number" && Number.isFinite(seed) && seed > 0
       ? seed
-      : rotationWindow * 2654435761) >>> 0;
+      : getDailyUserSeed(viewerId)) >>> 0;
 
-  // Build creator entries with original index so IDs stay consistent, then rotate order naturally
+  // Build creator entries with original index so IDs stay consistent, then apply deterministic user+day order
   const indexedCreators = STORY_CREATORS.map((creator, idx) => ({
     creator,
     idx,
@@ -295,6 +352,7 @@ export async function getVirtualHomeStories(viewerId = null, seed = null) {
     const mapped = slides.map((s) => ({
       _id: s._id,
       author: s.author,
+      createdAt: s.createdAt,
       hasViewed: hasViewerSeen(s._id, viewerId),
     }));
     const allViewed = mapped.length > 0 && mapped.every((s) => s.hasViewed);
@@ -317,7 +375,7 @@ export function getVirtualStoryStatusMap(viewerId = null) {
     const slideCount = getCreatorSlideSpec(creator).length;
     let allViewed = slideCount > 0;
     for (let sIdx = 0; sIdx < slideCount; sIdx++) {
-      const storyId = `vstory_${creator._id}_${sIdx}`;
+      const storyId = toVirtualStoryPublicId(`vstory_${creator._id}_${sIdx}`);
       if (!hasViewerSeen(storyId, viewerId)) {
         allViewed = false;
         break;

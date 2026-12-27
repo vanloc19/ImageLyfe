@@ -19,13 +19,25 @@ export default function SlidePanel({
   const [isAnimating, setIsAnimating] = useState(false);
 
   useEffect(() => {
+    let rafId: number | null = null;
+    let hideTimer: number | null = null;
+
     if (isOpen) {
       setIsVisible(true);
-      setTimeout(() => setIsAnimating(true), 10);
+      rafId = window.requestAnimationFrame(() => {
+        rafId = window.requestAnimationFrame(() => {
+          setIsAnimating(true);
+        });
+      });
     } else {
       setIsAnimating(false);
-      setTimeout(() => setIsVisible(false), 300);
+      hideTimer = window.setTimeout(() => setIsVisible(false), 260);
     }
+
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      if (hideTimer !== null) window.clearTimeout(hideTimer);
+    };
   }, [isOpen]);
 
   // Handle click outside to close

@@ -38,11 +38,25 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
   priority = false,
   variant = "default",
 }) => {
-  const [imgLoaded, setImgLoaded] = useState(false);
+  const avatarSrc =
+    typeof author?.profilePicture === "string" &&
+    author.profilePicture.trim() &&
+    author.profilePicture.trim() !== "/api/placeholder/60/60"
+      ? author.profilePicture.trim()
+      : null;
+
+  const [imgLoaded, setImgLoaded] = useState(() => !avatarSrc);
+  const [imgFailed, setImgFailed] = useState(() => !avatarSrc);
 
   useEffect(() => {
-    setImgLoaded(false);
-  }, [author?.profilePicture]);
+    setImgLoaded(!avatarSrc);
+    setImgFailed(!avatarSrc);
+  }, [avatarSrc]);
+
+  const fallbackInitial = (author?.username || "?")
+    .trim()
+    .slice(0, 1)
+    .toUpperCase() || "?";
 
   const { openStory, isLoading: isStoryContextLoading, isAuthorViewed } =
     useStory();
@@ -107,36 +121,52 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
           className={cfg.ringClass}
         >
           <div className="relative w-full h-full rounded-full overflow-hidden bg-[var(--ig-secondary-background)] flex items-center justify-center">
-            {!imgLoaded && (
+            {!imgLoaded && avatarSrc && !imgFailed && (
               <span
                 data-avatar-skeleton="true"
                 aria-hidden="true"
                 className="ig-skeleton absolute inset-0 z-[2] rounded-full pointer-events-none"
               />
             )}
-            <Image
-              ref={(img) => {
-                if (img && img.complete && img.naturalWidth > 0 && !imgLoaded) {
+            {avatarSrc && !imgFailed ? (
+              <Image
+                ref={(img) => {
+                  if (img && img.complete && img.naturalWidth > 0 && !imgLoaded) {
+                    setImgLoaded(true);
+                  }
+                }}
+                src={avatarSrc}
+                alt={author.username || "Người dùng"}
+                width={cfg.px}
+                height={cfg.px}
+                onLoad={() => setImgLoaded(true)}
+                onError={() => {
+                  setImgFailed(true);
                   setImgLoaded(true);
-                }
-              }}
-              src={author.profilePicture || "/api/placeholder/60/60"}
-              alt={author.username}
-              width={cfg.px}
-              height={cfg.px}
-              onLoad={() => setImgLoaded(true)}
-              onError={() => setImgLoaded(true)}
-              className="w-full h-full object-cover rounded-full"
-              priority={priority}
-              loading={priority ? undefined : "lazy"}
-            />
+                }}
+                className="w-full h-full object-cover rounded-full"
+                priority={priority}
+                loading={priority ? undefined : "lazy"}
+              />
+            ) : (
+              <span
+                data-avatar-fallback="true"
+                className="w-full h-full flex items-center justify-center rounded-full bg-[var(--ig-secondary-background)] text-[var(--ig-primary-text)] font-semibold select-none"
+                style={{ fontSize: Math.max(12, Math.round(cfg.px * 0.36)) }}
+                aria-hidden="true"
+              >
+                {fallbackInitial}
+              </span>
+            )}
           </div>
         </StoryRing>
       </div>
 
       {showUsername && variant !== "messenger" && (
         <div className="flex items-center justify-center space-x-1 max-w-[4.625rem] sm:max-w-[4.25rem] w-full mt-1">
-          <span className="text-[var(--ig-primary-text)] text-ig-meta leading-[0.9375rem] truncate">{author.username}</span>
+          <span className="text-[var(--ig-primary-text)] text-ig-meta leading-[0.9375rem] truncate">
+            {author.username || "Người dùng"}
+          </span>
           {author.checkMark && (
             <svg
               aria-label="Đã xác minh"

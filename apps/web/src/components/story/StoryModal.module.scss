@@ -22,7 +22,7 @@
   --panel-gap: 72px;
   --stage-shift-x: 0px;
 
-  background: #1a1a1a;
+  background: var(--ig-primary-background, #0c1014);
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -54,7 +54,7 @@
   background: transparent;
   border: 0;
   padding: 4px;
-  color: #ffffff;
+  color: var(--ig-primary-text, #f5f5f5);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -80,14 +80,14 @@
   border-radius: 50%;
   border: 0;
   background: transparent;
-  color: #ffffff;
+  color: var(--ig-primary-text, #f5f5f5);
   display: grid;
   place-items: center;
   cursor: pointer;
   transition: background-color 150ms ease, transform 140ms ease;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--ig-hover-overlay, rgba(255, 255, 255, 0.12));
     transform: scale(1.06);
   }
 
@@ -431,6 +431,11 @@
   transform: scale(1.02);
 }
 
+.sideBgLandscape {
+  object-fit: contain;
+  transform: none;
+}
+
 .sideScrim {
   position: absolute;
   inset: 0;
@@ -667,11 +672,12 @@
   @media (max-width: 768px) {
     border-radius: 0;
     animation: none;
+    justify-content: flex-start;
+    background: #000;
   }
 }
 
 .progressBar {
-  opacity: var(--story-chrome-opacity, 1);
   position: absolute;
   top: 0;
   left: 0;
@@ -684,7 +690,6 @@
 }
 
 .header {
-  opacity: var(--story-chrome-opacity, 1);
   position: absolute;
   top: 20px;
   left: 0;
@@ -746,16 +751,37 @@
   left: calc(50% + var(--active-w) * 0.5 + 20px + var(--stage-shift-x));
   bottom: 28px;
   z-index: 40;
-  width: 264px;
-  max-width: 30vw;
+  width: clamp(320px, 24vw, 400px);
+  max-width: calc(50vw - var(--active-w) * 0.5 - 36px);
 
   input {
     min-height: 40px;
     padding-top: 8px;
     padding-bottom: 8px;
-    background: rgba(255, 255, 255, 0.08);
-    border-color: rgba(255, 255, 255, 0.22);
+    background: var(--ig-secondary-background, rgba(255, 255, 255, 0.08));
+    border-color: var(--ig-stroke, rgba(255, 255, 255, 0.22));
+    color: var(--ig-primary-text, #f5f5f5);
     font-size: 14px;
+
+    &::placeholder {
+      color: var(--ig-secondary-text, rgba(255, 255, 255, 0.72));
+    }
+
+    &:focus {
+      border-color: var(--ig-primary-text, rgba(255, 255, 255, 0.55));
+    }
+  }
+
+  button {
+    color: var(--ig-primary-text, #f5f5f5);
+
+    &:hover {
+      background: var(--ig-hover-overlay, rgba(255, 255, 255, 0.1));
+    }
+
+    :global([class*="f5f5f5"]) {
+      color: var(--ig-primary-text, #f5f5f5);
+    }
   }
 
   @media (max-width: 768px) {
@@ -763,25 +789,23 @@
   }
 }
 
-/* Mobile floating reply bar docked at the bottom inside the Story card */
+/* Mobile reply dock in its own strip below the media (media height stops
+   above this strip so the input never covers the video). */
 .bottomReplyOverlay {
-  opacity: var(--story-chrome-opacity, 1);
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 26;
-  padding: 28px 12px calc(14px + env(safe-area-inset-bottom)) 12px;
-  background: linear-gradient(
-    to top,
-    rgba(0, 0, 0, 0.78) 0%,
-    rgba(0, 0, 0, 0.36) 62%,
-    transparent 100%
-  );
+  z-index: 40;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom)) 12px;
+  background: #000;
+  will-change: opacity;
 
   @media (max-width: 768px) {
     input {
-      min-height: 44px;
+      min-height: 38px;
+      padding-top: 7px;
+      padding-bottom: 7px;
       font-size: 16px; /* prevents iOS Safari focus zoom */
     }
   }
@@ -831,50 +855,73 @@
   box-sizing: border-box;
 }
 
-.mediaSwiperHost {
-  width: 100%;
-  height: 100%;
-}
-
-/* Native CSS horizontal scroll-snap pager — identical 120Hz iOS compositor feel & stickiness to Reels */
-.storyTrack {
-  display: flex;
-  flex-direction: row;
-  width: 100%;
-  height: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-snap-type: x mandatory;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-x pinch-zoom;
-  overscroll-behavior-x: contain;
-  overscroll-behavior-y: none;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-
-  @media (max-width: 768px) {
-    background: #000;
-  }
-}
-
-.storyTrackSlide {
-  flex: 0 0 100%;
-  width: 100%;
-  min-width: 100%;
-  height: 100%;
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
-  overflow: hidden;
-  box-sizing: border-box;
+.storyDesktopMedia {
   position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
+}
 
+/* Mobile full-bleed 3D cube viewport: fixed perspective above the stationary reply dock strip.
+   Inward cube (outer edges swing toward viewer) keeps all four edges completely full-bleed
+   with zero black wedges at every drag angle on 375x667 and 307x530. */
+.storyCubeViewport {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: calc(100% - 58px - env(safe-area-inset-bottom));
+  flex: none;
+  overflow: hidden;
+  background: #000;
+  perspective: 3200px;
+  perspective-origin: 50% 50%;
+  touch-action: pan-y;
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: none;
+}
+
+.storyCubeFace {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  contain: layout paint;
+  isolation: isolate;
+  background: #000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  will-change: transform;
+}
+
+.storyCubeShade {
+  position: absolute;
+  inset: 0;
+  z-index: 32;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mobileLandscapeBackdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(28px) saturate(1.18) brightness(0.55);
+  transform: scale(1.14);
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
 }
 
 /* Matched to the rendered landscape/square media box so top/bottom glows use true edge colors */

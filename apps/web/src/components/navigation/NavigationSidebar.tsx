@@ -219,10 +219,10 @@ function SiderBarComponent() {
     ? "reels"
     : "none";
   const isMobileAutoHideRoute = mobileAutoHideScope !== "none";
+  const isPanelOpen = isSearchOpen || isNotificationOpen;
   const collapsed =
     !isHomeRoute ||
-    isSearchOpen ||
-    isNotificationOpen;
+    isPanelOpen;
 
   // Hide mobile bottom SiderBar on scroll down (Home & Reels mobile ONLY) matching mobile header behavior.
   // Depend on mobileAutoHideScope (NOT raw pathname) so /reels/:id replaceState URL sync never flashes the bar back on!
@@ -388,8 +388,8 @@ function SiderBarComponent() {
       <aside
         data-primary-nav="true"
         className={`${styles.sidebar} ${collapsed ? styles.collapsed : ""} ${
-          effectiveMobileNavHidden ? styles.mobileHidden : ""
-        }`}
+          isPanelOpen ? styles.panelOpen : ""
+        } ${effectiveMobileNavHidden ? styles.mobileHidden : ""}`}
       >
         <div className={styles.logo}>
           <Link href="/" prefetch={Boolean(currentUserId)} className={styles.logoLink} aria-label="Imagelyfe">

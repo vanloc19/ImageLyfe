@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState, Suspense } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { checkAuth, exchangeGoogleOAuthCode } from "@/services/AuthService";
 import { syncClientContextApi } from "@/services/UserService";
 import type { User } from "@/types/Auth";
@@ -21,35 +21,41 @@ import { isPublicViewRoute } from "@/utils/RouteConfig";
 // Deduplicate single-use OAuth exchange across React StrictMode double-effects in development
 let inFlightOAuthExchange: Promise<User | null> | null = null;
 
+function readHasOAuthParam(): boolean {
+  if (typeof window === "undefined") return false;
+  return new URLSearchParams(window.location.search).has("oauthCode");
+}
+
 function ProtectedContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const hasOAuthParam = searchParams.has("oauthCode");
+  const [hasOAuthParam, setHasOAuthParam] = useState(false);
   const [pendingOAuth, setPendingOAuth] = useState(
-    () => hasOAuthParam || Boolean(inFlightOAuthExchange)
+    () => Boolean(inFlightOAuthExchange)
   );
   const isPublicRoute = isPublicViewRoute(pathname);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(() =>
     getAccessToken() ? true : null
   );
   const [loading, setLoading] = useState<boolean>(
-    () =>
-      (!isPublicRoute || (pathname === "/" && hasSessionHintCookie())) &&
-      !getAccessToken()
+    () => !isPublicRoute && !getAccessToken()
   );
   const router = useRouter();
 
   // Synchronously wipe any legacy sensitive localStorage keys & prevent login flash on reload
   useLayoutEffect(() => {
     purgeSensitiveLocalStorage();
+    if (readHasOAuthParam()) {
+      setHasOAuthParam(true);
+      setPendingOAuth(true);
+    }
     if (getAccessToken()) {
       setIsAuthenticated(true);
       setLoading(false);
-    } else if (hasSessionHintCookie()) {
-      // User holds a session cookie: keep loading shell (NEVER flash login) until silent refresh finishes
+    } else if (hasSessionHintCookie() && !isPublicRoute) {
+      // Private routes keep loading shell until silent refresh finishes
       setLoading(true);
     }
-  }, []);
+  }, [isPublicRoute]);
 
   useEffect(() => {
     const sync = () => {
@@ -136,6 +142,7 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
         if (!cancelled) {
           setLoading(false);
           setPendingOAuth(false);
+          setHasOAuthParam(false);
         }
       }
     };
@@ -156,18 +163,6 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
   // Keep the public login/Home tree out of the first callback paint as well as hydration.
   if (pendingOAuth || hasOAuthParam) return <LoadingSpinner />;
 
-  // When reloading Home ("/") with an active session cookie (e.g. after switching accounts
-  // or F5), keep the full-screen Loading splash until checkAuth()/refresh resolves so the
-  // login/auth screen NEVER flashes briefly.
-  if (
-    pathname === "/" &&
-    loading &&
-    isAuthenticated !== true &&
-    hasSessionHintCookie()
-  ) {
-    return <LoadingSpinner />;
-  }
-
   if (isPublicRoute) {
     return <>{children}</>;
   }
@@ -186,9 +181,5 @@ export default function ProtectedRoute({
 }: {
   children: React.ReactNode;
 }) {
-  return (
-    <Suspense fallback={<LoadingSpinner />}>
-      <ProtectedContent>{children}</ProtectedContent>
-    </Suspense>
-  );
+  return <ProtectedContent>{children}</ProtectedContent>;
 }

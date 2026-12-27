@@ -82,6 +82,7 @@ export function invalidateFeedCaches() {
   invalidateCacheByPrefix("explore:");
   invalidateCacheByPrefix("posts:");
   invalidateCacheByPrefix("suggest:");
+  invalidateCacheByPrefix("sitemap:");
 }
 
 export function invalidateStoryCaches() {
@@ -90,7 +91,45 @@ export function invalidateStoryCaches() {
   invalidateCacheByPrefix("user:");
 }
 
+export function invalidateNotificationCaches(userId) {
+  if (userId) {
+    invalidateCacheByPrefix(`notif:${String(userId)}:`);
+  } else {
+    invalidateCacheByPrefix("notif:");
+  }
+}
+
+function hashPayloadForEtag(json) {
+  let h1 = 2166136261;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < json.length; i++) {
+    const ch = json.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 16777619) >>> 0;
+    h2 = Math.imul(h2 ^ ch, 2246822507) >>> 0;
+  }
+  return `W/"${json.length.toString(36)}-${h1.toString(16)}${h2.toString(16)}"`;
+}
+
+// Send cached JSON with a deterministic weak ETag; when the client already holds
+// the same version, respond 304 Not Modified with zero body bytes.
+export function sendJsonWithEtag(req, res, payload, maxAgeSec = 0) {
+  const json = JSON.stringify(payload);
+  const etag = hashPayloadForEtag(json);
+  res.setHeader("ETag", etag);
+  res.setHeader(
+    "Cache-Control",
+    maxAgeSec > 0
+      ? `private, max-age=${maxAgeSec}, stale-while-revalidate=60`
+      : "private, no-cache"
+  );
+  if (req?.headers?.["if-none-match"] === etag) {
+    return res.status(304).end();
+  }
+  return res.status(200).type("application/json").send(json);
+}
+
 export function invalidateUserCaches(identifier) {
+  invalidateCacheByPrefix("sitemap:users");
   if (identifier) {
     const norm = String(identifier).trim().toLowerCase();
     for (const key of store.keys()) {

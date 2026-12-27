@@ -12,8 +12,22 @@ setVirtualMessengerSeeder(() => Promise.resolve());
 async function invoke(handler, req) {
   const res = {
     code: 200,
+    headers: {},
+    setHeader(k, v) {
+      this.headers[k.toLowerCase()] = v;
+    },
     status(n) {
       this.code = n;
+      return this;
+    },
+    type() {
+      return this;
+    },
+    send(body) {
+      this.body = typeof body === 'string' ? JSON.parse(body) : body;
+      return this;
+    },
+    end() {
       return this;
     },
     json(body) {
@@ -107,7 +121,9 @@ test('getNotifications defaults to limit 20, supports cursor pagination and type
       populate() { return this; },
       limit(n) {
         capturedLimit = n;
-        return Promise.resolve(rows);
+        return {
+          lean() { return Promise.resolve(rows); },
+        };
       },
     };
   };

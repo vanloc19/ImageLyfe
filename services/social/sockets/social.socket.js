@@ -6,6 +6,7 @@ import {
   getCommentsListForItem,
 } from '../services/comment.service.js';
 import { viewStory } from '../services/story.service.js';
+import { isVirtualStoryId, markVirtualStoryViewed, invalidateCacheByPrefix } from '@imagelyfe/common';
 import { toggleCommentLike, likePost } from '../controllers/post.controller.js';
 
 export function registerSocket(socket, io) {
@@ -166,8 +167,16 @@ export function registerSocket(socket, io) {
       // Join room story_<storyId> để nhận realtime
       const roomName = `story_${storyId}`;
       socket.join(roomName);
-      // Cập nhật view
+      if (isVirtualStoryId(storyId)) {
+        const viewers = markVirtualStoryViewed(storyId, userId);
+        invalidateCacheByPrefix(`story:home:groups:${String(userId)}:`);
+        io.in(roomName).emit('story:viewed', { storyId, viewers });
+        return;
+      }
+      // Cập nhật view nguyên tử
       const viewers = await viewStory(storyId, userId);
+      if (!viewers) return;
+      invalidateCacheByPrefix(`story:home:groups:${String(userId)}:`);
       // Emit tới tất cả client trong room story
       io.in(roomName).emit('story:viewed', {
         storyId,

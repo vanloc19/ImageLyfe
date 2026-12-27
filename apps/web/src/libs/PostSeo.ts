@@ -240,6 +240,7 @@ export interface PublicFeedPreviewItem {
   caption: string;
   type: "image" | "video";
   thumbnailUrl: string;
+  videoUrl?: string;
   authorUsername: string;
   authorFullName: string;
   authorProfilePicture?: string;
@@ -323,7 +324,11 @@ export const fetchPublicProfileSeo = cache(
 export async function fetchPublicSitemapPosts(
   limit = 500,
   revalidateSeconds = 300,
-  options: { type?: "video" | "all"; videoRatio?: number } = {}
+  options: {
+    type?: "video" | "image" | "all";
+    videoRatio?: number;
+    includeAll?: boolean;
+  } = {}
 ): Promise<PublicSitemapPostItem[]> {
   try {
     const apiBase = getBackendApiBaseUrl();
@@ -332,15 +337,23 @@ export async function fetchPublicSitemapPosts(
       revalidateSeconds > 0
         ? {
             next: { revalidate: revalidateSeconds },
-            signal: AbortSignal.timeout(6000),
+            signal: AbortSignal.timeout(8000),
           }
         : {
             cache: "no-store",
-            signal: AbortSignal.timeout(6000),
+            signal: AbortSignal.timeout(8000),
           };
     const params = new URLSearchParams({ limit: String(limit) });
-    if (options.type === "video") params.set("type", "video");
-    else params.set("videoRatio", String(options.videoRatio ?? 0.4));
+    if (options.type === "video" || options.type === "image") {
+      params.set("type", options.type);
+    } else if (options.videoRatio !== undefined) {
+      params.set("videoRatio", String(options.videoRatio));
+    } else {
+      params.set("videoRatio", "0.4");
+    }
+    if (options.includeAll) {
+      params.set("includeAll", "1");
+    }
     const res = await fetch(
       `${apiBase}/api/posts/public/sitemap?${params.toString()}`,
       fetchInit
@@ -356,7 +369,8 @@ export async function fetchPublicSitemapPosts(
 
 export async function fetchPublicSitemapUsers(
   limit = 500,
-  revalidateSeconds = 300
+  revalidateSeconds = 300,
+  options: { includeAll?: boolean } = {}
 ): Promise<PublicSitemapUserItem[]> {
   try {
     const apiBase = getBackendApiBaseUrl();
@@ -365,14 +379,18 @@ export async function fetchPublicSitemapUsers(
       revalidateSeconds > 0
         ? {
             next: { revalidate: revalidateSeconds },
-            signal: AbortSignal.timeout(5000),
+            signal: AbortSignal.timeout(8000),
           }
         : {
             cache: "no-store",
-            signal: AbortSignal.timeout(5000),
+            signal: AbortSignal.timeout(8000),
           };
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (options.includeAll) {
+      params.set("includeAll", "1");
+    }
     const res = await fetch(
-      `${apiBase}/api/user/public/sitemap?limit=${limit}`,
+      `${apiBase}/api/user/public/sitemap?${params.toString()}`,
       fetchInit
     );
     if (!res.ok) return [];
@@ -429,11 +447,16 @@ function toPreviewItem(raw: Record<string, unknown>): PublicFeedPreviewItem | nu
   const commentsRaw = raw.totalComments ?? raw.commentCount;
   const commentsCount = typeof commentsRaw === "number" ? commentsRaw : 0;
 
+  const rawVideoUrl = type === "video" ? firstVideo?.url || fileUrl : "";
+  const videoUrl =
+    rawVideoUrl && /^https?:\/\//i.test(rawVideoUrl) ? rawVideoUrl : undefined;
+
   return {
     _id: id,
     caption: String(raw.caption || "").trim().slice(0, 140),
     type,
     thumbnailUrl,
+    ...(videoUrl ? { videoUrl } : {}),
     authorUsername: String(author.username || "imagelyfe"),
     authorFullName: String(author.fullName || author.username || "ImageLyfe"),
     authorProfilePicture:
@@ -494,6 +517,30 @@ export async function fetchPublicReelsPreview(
   } catch {
     return [];
   }
+}
+
+// Fetch top trending/hot Reels with playable direct video URLs sorted by real engagement score.
+export async function fetchHotReelsVideos(
+  limit = 12
+): Promise<PublicFeedPreviewItem[]> {
+  const reels = await fetchPublicReelsPreview(36);
+  const score = (item: PublicFeedPreviewItem) =>
+    Number(item.likesCount || 0) + Number(item.commentsCount || 0) * 3;
+
+  return reels
+    .filter(
+      (item) =>
+        item.type === "video" &&
+        Boolean(item.videoUrl) &&
+        Boolean(item.thumbnailUrl) &&
+        !/hiring|tuyển dụng/i.test(item.caption || "")
+    )
+    .sort((a, b) => {
+      const diff = score(b) - score(a);
+      if (diff !== 0) return diff;
+      return a._id.localeCompare(b._id);
+    })
+    .slice(0, limit);
 }
 
 function sitemapPostToPreview(item: PublicSitemapPostItem): PublicFeedPreviewItem {

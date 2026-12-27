@@ -17,6 +17,10 @@ import { HiMiniPlay } from "react-icons/hi2";
 import { Volume2, VolumeX } from "lucide-react";
 import { getCompatibleVideoUrl, getOptimizedImageUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 import {
+  getCachedMediaDuration,
+  setCachedMediaDuration,
+} from "@/utils/mediaDurationCache";
+import {
   getPlayableVideoUrl,
   invalidateVideoBlobUrl,
   pinPlayableVideoUrl,
@@ -213,6 +217,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       setPosterFailed(false);
       setPosterDismissed(false);
       setFallbackStage(0);
+      setDuration(getCachedMediaDuration(src));
       if (retryTimerRef.current) {
         clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
@@ -464,8 +469,11 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       const trackPlaybackTime = showProgressBar || isModalPlayer;
 
       const syncValidDuration = (v: HTMLVideoElement) => {
-        if (trackPlaybackTime && Number.isFinite(v.duration) && v.duration > 0) {
-          setDuration(v.duration);
+        if (Number.isFinite(v.duration) && v.duration > 0) {
+          setCachedMediaDuration(expectedSrc, v.duration);
+          if (trackPlaybackTime) {
+            setDuration(v.duration);
+          }
         }
       };
 
@@ -651,7 +659,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       if (srcChanged) {
         setSharedFrameReady(false);
         setHasFirstFrame(false);
-        setDuration(0);
+        setDuration(getCachedMediaDuration(expectedSrc));
         setCurrentTime(0);
         video.pause();
         video.dataset.poolSrc = expectedSrc;
@@ -668,6 +676,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         setSharedFrameReady(true);
         setHasFirstFrame(true);
         if (!isNaN(video.duration) && video.duration > 0) {
+          setCachedMediaDuration(expectedSrc, video.duration);
           setDuration(video.duration);
         }
         setCurrentTime(video.currentTime || 0);
@@ -1147,6 +1156,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
               if (t > 0 && !hasFirstFrame) setHasFirstFrame(true);
               if (showProgressBar || isModalPlayer) {
                 if (Number.isFinite(v.duration) && v.duration > 0) {
+                  setCachedMediaDuration(compatibleSrc, v.duration);
                   setDuration(v.duration);
                 }
                 setCurrentTime(t);
@@ -1163,6 +1173,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
               Number.isFinite(localRef.current.duration) &&
               localRef.current.duration > 0
             ) {
+              setCachedMediaDuration(compatibleSrc, localRef.current.duration);
               setDuration(localRef.current.duration);
             }
           }}
@@ -1172,6 +1183,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
                 Number.isFinite(localRef.current.duration) &&
                 localRef.current.duration > 0
               ) {
+                setCachedMediaDuration(compatibleSrc, localRef.current.duration);
                 setDuration(localRef.current.duration);
               }
               if (initialTime > 0 && localRef.current.currentTime < 0.1) {

@@ -52,12 +52,43 @@ test('public directory pages render visible grids with pagination instead of sr-
   assert.match(profile, /PublicProfileGrid/);
 });
 
-test('sitemap omits unknown lastmod, video sitemap declared in robots, ambient fallback logging exists', () => {
-  const sitemap = read('app/sitemap.ts');
-  assert.match(sitemap, /profileLastMod \? \{ lastModified: profileLastMod \} : \{\}/);
-  assert.doesNotMatch(sitemap, /lastModified:\s*latestFeedDate,\s*changeFrequency:\s*"weekly"/);
+test('sitemap uses dynamic sitemap index with sub-sitemaps, honest lastmod, video sitemap in robots, and ambient fallback logging', () => {
+  const indexRoute = read('app/sitemap.xml/route.ts');
+  assert.match(indexRoute, /renderSitemapIndexXml/);
+  assert.match(indexRoute, /sitemap-pages\.xml/);
+  assert.match(indexRoute, /sitemap-profiles\.xml/);
+  assert.match(indexRoute, /sitemap-posts\.xml/);
+  assert.match(indexRoute, /sitemap-reels\.xml/);
+  assert.match(indexRoute, /includeAll:\s*true/);
+
+  const profilesRoute = read('app/sitemap-profiles.xml/route.ts');
+  assert.match(profilesRoute, /profileLastMod \? \{ lastmod: profileLastMod \} : \{\}/);
+  assert.match(profilesRoute, /includeAll:\s*true/);
+  assert.match(profilesRoute, /RESERVED_SITEMAP_USERNAMES/);
+
+  const postsRoute = read('app/sitemap-posts.xml/route.ts');
+  assert.match(postsRoute, /type:\s*"image"/);
+  assert.match(postsRoute, /includeAll:\s*true/);
+  assert.match(postsRoute, /postLastMod \? \{ lastmod: postLastMod \} : \{\}/);
+
+  const reelsRoute = read('app/sitemap-reels.xml/route.ts');
+  assert.match(reelsRoute, /type:\s*"video"/);
+  assert.match(reelsRoute, /includeAll:\s*true/);
+  assert.match(reelsRoute, /reelLastMod \? \{ lastmod: reelLastMod \} : \{\}/);
+
+  const pagesRoute = read('app/sitemap-pages.xml/route.ts');
+  assert.doesNotMatch(pagesRoute, /\/story\/|\/messages|\/setting|\/call-modal/);
+
+  const middleware = read('middleware.ts');
+  assert.match(middleware, /sitemap\(\?:\-\[a-z\]\+\)\?\\\\\.xml/);
+  assert.match(middleware, /video-sitemap\\\\\.xml/);
+
   const robots = read('app/robots.ts');
+  assert.match(robots, /sitemap\.xml/);
   assert.match(robots, /video-sitemap\.xml/);
+  assert.doesNotMatch(robots, /disallow:[\s\S]*"\/post\//);
+  assert.doesNotMatch(robots, /disallow:[\s\S]*"\/reels\//);
+
   const postSeo = read('libs/PostSeo.ts');
   assert.match(postSeo, /__igSeoState/);
   assert.match(postSeo, /AbortSignal\.timeout\(POST_SEO_TIMEOUT_MS\)/);
