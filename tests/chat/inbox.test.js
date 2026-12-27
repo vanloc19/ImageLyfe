@@ -26,8 +26,9 @@ test('mixed inbox pages twenty before hydration and validates global cursor',asy
  const call=async query=>{const res={code:200,status(n){this.code=n;return this;},json(body){this.body=body;return this;}};await getInbox({user:{_id:id(1)},query},res);return res;};
  const first=await call({});assert.equal(first.code,200);assert.equal(first.body.items.length,20);assert.equal(first.body.hasMore,true);assert.equal(hydrated,10);assert.equal(pipeline.at(-1).$limit,21);assert.ok(pipeline.find(s=>s.$unionWith));
  const sortStage=pipeline.find(s=>s.$sort && s.$sort.hasHistory===-1);
- assert.ok(sortStage,'inbox prioritizes history, real users, verified badge, activity, and score');
- assert.equal(sortStage.$sort.isReal,-1);assert.equal(sortStage.$sort.hasCheckMark,-1);assert.equal(sortStage.$sort.score,-1);
+ assert.ok(sortStage,'inbox prioritizes history, newest activity, then real/verified/score');
+ assert.deepEqual(Object.keys(sortStage.$sort),['hasHistory','activityAt','isReal','hasCheckMark','score','key']);
+ assert.equal(sortStage.$sort.activityAt,-1);assert.equal(sortStage.$sort.isReal,-1);assert.equal(sortStage.$sort.hasCheckMark,-1);assert.equal(sortStage.$sort.score,-1);
  const candidates=pipeline.find(s=>s.$unionWith?.coll===User.collection.name);
  assert.ok(candidates,'inbox includes recipients without conversation history');
  assert.equal(String(candidates.$unionWith.pipeline[0].$match._id.$ne),id(1));

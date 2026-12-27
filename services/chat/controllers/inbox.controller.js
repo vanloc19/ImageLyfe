@@ -47,11 +47,11 @@ export async function getInbox(req, res) {
           $match: {
             $or: [
               { hasHistory: { $lt: cursor.h } },
-              { hasHistory: cursor.h, isReal: { $lt: cursor.r } },
-              { hasHistory: cursor.h, isReal: cursor.r, hasCheckMark: { $lt: cursor.v } },
-              { hasHistory: cursor.h, isReal: cursor.r, hasCheckMark: cursor.v, activityAt: { $lt: cursor.at } },
-              { hasHistory: cursor.h, isReal: cursor.r, hasCheckMark: cursor.v, activityAt: cursor.at, score: { $lt: cursor.s } },
-              { hasHistory: cursor.h, isReal: cursor.r, hasCheckMark: cursor.v, activityAt: cursor.at, score: cursor.s, key: { $lt: cursor.key } },
+              { hasHistory: cursor.h, activityAt: { $lt: cursor.at } },
+              { hasHistory: cursor.h, activityAt: cursor.at, isReal: { $lt: cursor.r } },
+              { hasHistory: cursor.h, activityAt: cursor.at, isReal: cursor.r, hasCheckMark: { $lt: cursor.v } },
+              { hasHistory: cursor.h, activityAt: cursor.at, isReal: cursor.r, hasCheckMark: cursor.v, score: { $lt: cursor.s } },
+              { hasHistory: cursor.h, activityAt: cursor.at, isReal: cursor.r, hasCheckMark: cursor.v, score: cursor.s, key: { $lt: cursor.key } },
             ],
           },
         }]
@@ -160,7 +160,9 @@ export async function getInbox(req, res) {
         },
       },
       ...cursorMatch,
-      { $sort: { hasHistory: -1, isReal: -1, hasCheckMark: -1, activityAt: -1, score: -1, key: -1 } },
+      // Active conversations sort strictly newest-first so Story replies/reactions jump to the top;
+      // recipients without history (hasHistory=0, activityAt=epoch) keep isReal -> checkMark -> score ranking.
+      { $sort: { hasHistory: -1, activityAt: -1, isReal: -1, hasCheckMark: -1, score: -1, key: -1 } },
       { $limit: limit + 1 },
     ]);
 
