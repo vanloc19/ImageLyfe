@@ -366,9 +366,9 @@ export default function ConversationList({
       timestamp: Date.parse(chat.lastMessage?.createdAt || "") || 0,
     })),
   ].sort((a, b) => {
+    if (a.timestamp !== b.timestamp) return b.timestamp - a.timestamp;
     if (a.isReal !== b.isReal) return b.isReal - a.isReal;
-    if (a.hasCheckMark !== b.hasCheckMark) return b.hasCheckMark - a.hasCheckMark;
-    return b.timestamp - a.timestamp;
+    return b.hasCheckMark - a.hasCheckMark;
   });
 
   const chatUserIds = recentChats.map((chat) => chat.user._id);

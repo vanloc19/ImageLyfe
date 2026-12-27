@@ -842,6 +842,100 @@ const shuffledPriorityHomeVideos = deterministicShuffle(
   "ig_virtual_priority_home_v1"
 );
 
+// Deterministically enrich a subset of virtual Home video posts into multi-media carousels
+// (video + photos, or 5–6 slide multi-video / video-heavy posts) so the Home feed feels authentic.
+// Clones objects so VIRTUAL_REELS_FEED keeps single-video entries untouched.
+const PHOTOS_BY_TOPIC = (() => {
+  const map = new Map();
+  for (const spec of ALL_PHOTO_SPECS) {
+    if (!spec?.fileUrl) continue;
+    const key = spec.topic || "lifestyle";
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(spec);
+  }
+  return map;
+})();
+
+const EXTRA_VIDEO_POOL = REAL_VIRTUAL_VIDEOS.filter(
+  (rv) => Boolean(rv?.url && rv?.posterUrl)
+);
+
+function enrichHomeVideoCarouselPost(post) {
+  if (!post || post.type !== "video") return post;
+  if (!Array.isArray(post.media) || post.media.length !== 1) return post;
+  // Keep camtu.tran's flagship viral video single-slide unless desired otherwise
+  if (post.author?.username === "camtu.tran" && post.buffedLikes) return post;
+
+  const primary = post.media[0];
+  if (!primary?.url) return post;
+
+  const seed = hashString(`home_carousel:${post._id}`);
+  const roll = seed % 100;
+
+  // ~35% remain single-video for natural feed variety
+  if (roll < 35) return post;
+
+  const usedUrls = new Set([primary.url]);
+  const media = [{ ...primary }];
+
+  const topicPhotos = PHOTOS_BY_TOPIC.get(post.topic) || [];
+  const photoPool = topicPhotos.length >= 6 ? topicPhotos : ALL_PHOTO_SPECS;
+
+  const appendUniquePhotos = (count, salt) => {
+    if (photoPool.length === 0 || count <= 0) return;
+    let cursor = hashString(`hp:${post._id}:${salt}`) % photoPool.length;
+    let added = 0;
+    let guard = 0;
+    while (added < count && guard < photoPool.length) {
+      const spec = photoPool[cursor % photoPool.length];
+      cursor++;
+      guard++;
+      if (!spec?.fileUrl || usedUrls.has(spec.fileUrl)) continue;
+      usedUrls.add(spec.fileUrl);
+      media.push({ url: spec.fileUrl, type: "image" });
+      added++;
+    }
+  };
+
+  const appendUniqueVideos = (count, salt) => {
+    if (EXTRA_VIDEO_POOL.length === 0 || count <= 0) return;
+    let cursor = hashString(`hv:${post._id}:${salt}`) % EXTRA_VIDEO_POOL.length;
+    let added = 0;
+    let guard = 0;
+    while (added < count && guard < EXTRA_VIDEO_POOL.length) {
+      const rv = EXTRA_VIDEO_POOL[cursor % EXTRA_VIDEO_POOL.length];
+      cursor++;
+      guard++;
+      if (!rv?.url || usedUrls.has(rv.url)) continue;
+      usedUrls.add(rv.url);
+      media.push({
+        url: rv.url,
+        type: "video",
+        posterUrl: rv.posterUrl || "",
+      });
+      added++;
+    }
+  };
+
+  if (roll < 70) {
+    // ~35%: 1 video + 2–4 photos (3–5 slides total)
+    const photoCount = 2 + (seed % 3);
+    appendUniquePhotos(photoCount, "mix");
+  } else {
+    // ~30%: 5–6 slide multi-video (either pure 5–6 videos or 4–5 videos + 1–2 photos)
+    const targetTotal = roll < 85 ? 5 : 6;
+    const includePhotos = roll % 3 !== 0;
+    const photoCount = includePhotos ? (roll % 2 === 0 ? 1 : 2) : 0;
+    const extraVideoCount = Math.max(1, targetTotal - 1 - photoCount);
+    appendUniqueVideos(extraVideoCount, "multi");
+    if (photoCount > 0) {
+      appendUniquePhotos(photoCount, "multi_img");
+    }
+  }
+
+  return media.length > 1 ? { ...post, media } : post;
+}
+
 export const VIRTUAL_HOME_FEED = [
   ...shuffledPriorityHomeVideos.slice(0, 12),
   ...FLAGSHIP_VIRTUAL_POSTS,
@@ -849,7 +943,7 @@ export const VIRTUAL_HOME_FEED = [
     [...shuffledPriorityHomeVideos.slice(12), ...rawVirtualFeedExtras],
     "ig_virtual_home_v1"
   ),
-];
+].map(enrichHomeVideoCarouselPost);
 
 // Keep VIRTUAL_POSTS exported for compatibility (points to full VIRTUAL_HOME_FEED)
 export const VIRTUAL_POSTS = VIRTUAL_HOME_FEED;

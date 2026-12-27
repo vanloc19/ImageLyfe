@@ -672,11 +672,11 @@ export const getRecentChats = async (req, res) => {
       })
       .filter((chat) => chat !== null)
       .sort((a, b) => {
+        const timeDiff = new Date(b.lastMessage.createdAt) - new Date(a.lastMessage.createdAt);
+        if (timeDiff !== 0) return timeDiff;
         const realDiff = (b.user.isReal ? 1 : 0) - (a.user.isReal ? 1 : 0);
         if (realDiff !== 0) return realDiff;
-        const checkDiff = (b.user.checkMark ? 1 : 0) - (a.user.checkMark ? 1 : 0);
-        if (checkDiff !== 0) return checkDiff;
-        return new Date(b.lastMessage.createdAt) - new Date(a.lastMessage.createdAt);
+        return (b.user.checkMark ? 1 : 0) - (a.user.checkMark ? 1 : 0);
       });
 
     return res.status(200).json(filteredChats);
