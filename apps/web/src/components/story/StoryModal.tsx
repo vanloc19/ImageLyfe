@@ -1228,7 +1228,7 @@ const StoryModal: React.FC<
 
   if (!stories || stories.length === 0) {
     return (
-      <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-[#0c1014]/90">
+      <div className="fixed inset-0 z-[1300] flex items-center justify-center bg-[#0c1014]/90">
         <div className="bg-[#212328] rounded-xl shadow-lg p-8 min-w-[320px] min-h-[200px] flex flex-col items-center">
           <div className="flex items-center justify-between w-full mb-4">
             <span className="text-[#f5f5f5] text-ig-title font-semibold">

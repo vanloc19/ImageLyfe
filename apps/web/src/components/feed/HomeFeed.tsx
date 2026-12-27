@@ -359,16 +359,15 @@ const PostItem = memo(
       minCarouselRatio !== null
         ? Math.max(0.45, Math.min(2.4, minCarouselRatio))
         : null;
+    // Clamp mobile carousel min aspect-ratio to match 100vw * 1.45 ceiling directly so WebKit never
+    // computes slide height from an unclamped aspect-ratio while clipping the viewport with max-height.
+    const MOBILE_CAROUSEL_MIN_ASPECT = 1 / 1.45;
     const carouselAspect = isMobileView
       ? clampedMinCarouselRatio !== null
-        ? clampedMinCarouselRatio < 1
-          ? Math.max(0.5625, clampedMinCarouselRatio)
-          : clampedMinCarouselRatio
+        ? Math.max(MOBILE_CAROUSEL_MIN_ASPECT, clampedMinCarouselRatio)
         : naturalMediaAspect
-          ? naturalMediaAspect < 1
-            ? "0.5625"
-            : String(naturalMediaAspect)
-          : "1"
+          ? Math.max(MOBILE_CAROUSEL_MIN_ASPECT, naturalMediaAspect)
+          : 1
       : clampedMinCarouselRatio !== null
         ? clampedMinCarouselRatio < 1
           ? Math.max(0.65, clampedMinCarouselRatio)

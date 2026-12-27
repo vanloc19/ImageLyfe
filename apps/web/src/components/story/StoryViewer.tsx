@@ -1,4 +1,5 @@
 import React from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   ChevronLeft,
@@ -374,6 +375,10 @@ const StoryUi: React.FC<StoryUiProps> = ({
         ? {
             mediaUrl: story.mediaUrl,
             mediaType: story.mediaType,
+            posterUrl:
+              story.posterUrl ||
+              getVideoPosterUrl(story.mediaUrl, story.posterUrl) ||
+              undefined,
             storyId: story._id,
             authorId: author._id,
             authorUsername: author.username,
@@ -415,6 +420,10 @@ const StoryUi: React.FC<StoryUiProps> = ({
         ? {
             mediaUrl: story.mediaUrl,
             mediaType: story.mediaType,
+            posterUrl:
+              story.posterUrl ||
+              getVideoPosterUrl(story.mediaUrl, story.posterUrl) ||
+              undefined,
             storyId,
             authorId: author._id,
             authorUsername: author.username,
@@ -1753,9 +1762,10 @@ const StoryUi: React.FC<StoryUiProps> = ({
   const targetFaceData =
     isMobile && cubeDragDir ? resolveTargetFace(cubeDragDir) : null;
 
-  return (
+  const modalNode = (
     <div
-      className={`fixed inset-0 z-[1150] flex items-center justify-center w-screen h-[100dvh] overflow-hidden ${
+      data-story-modal-root="true"
+      className={`fixed inset-0 z-[1300] flex items-center justify-center w-screen h-[100dvh] overflow-hidden ${
         styles.storyRoot
       } ${isMounted ? styles.storyRootVisible : ""} ${
         isOwner ? styles.container : styles.containerStory
@@ -2305,6 +2315,9 @@ const StoryUi: React.FC<StoryUiProps> = ({
       </div>
     </div>
   );
+
+  if (typeof document === "undefined") return null;
+  return createPortal(modalNode, document.body);
 };
 
 export default StoryUi;

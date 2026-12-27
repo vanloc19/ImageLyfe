@@ -418,3 +418,40 @@ export async function getVirtualStoriesByUser(userIdOrUsername, viewerId = null)
     allViewed: slides.length > 0 && slides.every((s) => s.hasViewed),
   };
 }
+
+export async function getVirtualStoryGroupByStoryId(storyId, viewerId = null) {
+  if (!storyId) return null;
+  const targetId = String(storyId).trim();
+  if (!targetId) return null;
+
+  const musicList = await getCachedStoryMusic();
+  const rotationWindow = getCurrentStoryWindow();
+
+  for (let i = 0; i < STORY_CREATORS.length; i++) {
+    const creator = STORY_CREATORS[i];
+    const spec = getCreatorSlideSpec(creator);
+    const matchesPublic = spec.some(
+      (_, sIdx) =>
+        toVirtualStoryPublicId(`vstory_${creator._id}_${sIdx}`) === targetId
+    );
+    const matchesLegacy = targetId.startsWith(`vstory_${creator._id}_`);
+    if (!matchesPublic && !matchesLegacy) continue;
+
+    const slides = buildCreatorStories(creator, i, musicList, rotationWindow).map(
+      (s) => ({
+        ...s,
+        hasViewed: hasViewerSeen(s._id, viewerId),
+      })
+    );
+    const matchIndex = slides.findIndex((s) => s._id === targetId);
+    const matchedStoryId =
+      matchIndex !== -1 ? slides[matchIndex]._id : slides[0]?._id || targetId;
+    return {
+      author: creator,
+      stories: slides,
+      storyId: matchedStoryId,
+      initialIndex: matchIndex >= 0 ? matchIndex : 0,
+    };
+  }
+  return null;
+}

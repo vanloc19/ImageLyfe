@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchStoryHome, getStoryById } from "@/store/story";
+import { getStoryByStoryId } from "@/services/StoryService";
+import type { GroupedStory, Story } from "@/types/Story";
 import StoryModal, {
   type StoryAuthorCarouselItem,
 } from "@/components/story/StoryModal";
@@ -25,11 +27,16 @@ export default function StoryPageDetail() {
   // Manage active story ID in local state so switching authors updates StoryModal in-place
   // without Next.js route remounts (matching the smooth Home StoryContext modal experience).
   const [activeStoryId, setActiveStoryId] = useState<string | undefined>(urlId);
+  const [directGroup, setDirectGroup] = useState<GroupedStory | null>(null);
+  const [directStoryIndex, setDirectStoryIndex] = useState(0);
+  const [directNotFound, setDirectNotFound] = useState(false);
+  const directLookupAttemptedRef = useRef<string | null>(null);
   const sharedAudioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     if (urlId) {
       setActiveStoryId(urlId);
+      setDirectNotFound(false);
     }
   }, [urlId]);
 
@@ -60,7 +67,7 @@ export default function StoryPageDetail() {
   }, []);
 
   // Find the group and story index by activeStoryId
-  const { group, storyIndex } = useMemo(() => {
+  const { group: storeGroup, storyIndex: storeStoryIndex } = useMemo(() => {
     let foundGroup;
     let foundIndex = 0;
     if (activeStoryId && stories && stories.length > 0) {
@@ -75,6 +82,59 @@ export default function StoryPageDetail() {
     }
     return { group: foundGroup, storyIndex: foundIndex };
   }, [activeStoryId, stories]);
+
+  // Fallback direct lookup when /story/:id is not in the first page of home stories
+  // (e.g. deep link on mobile, page reload with rotated seed, or author beyond page 1).
+  useEffect(() => {
+    if (!activeStoryId) return;
+    if (storeGroup) {
+      setDirectNotFound(false);
+      return;
+    }
+    if (
+      directGroup &&
+      directGroup.stories.some((s) => s._id === activeStoryId)
+    ) {
+      return;
+    }
+    if (directLookupAttemptedRef.current === activeStoryId) return;
+    directLookupAttemptedRef.current = activeStoryId;
+    let cancelled = false;
+    setDirectNotFound(false);
+
+    void getStoryByStoryId(activeStoryId)
+      .then((res) => {
+        if (cancelled) return;
+        const resolvedStories = Array.isArray(res?.stories)
+          ? (res.stories as Story[])
+          : [];
+        if (res?.author?._id && resolvedStories.length > 0) {
+          setDirectGroup({
+            author: res.author,
+            stories: resolvedStories,
+            allViewed: resolvedStories.every((s) => Boolean(s.hasViewed)),
+          });
+          setDirectStoryIndex(
+            typeof res.initialIndex === "number" ? res.initialIndex : 0
+          );
+          setDirectNotFound(false);
+        } else {
+          setDirectNotFound(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setDirectNotFound(true);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeStoryId, storeGroup, directGroup]);
+
+  const group = storeGroup || directGroup || undefined;
+  const storyIndex = storeGroup ? storeStoryIndex : directStoryIndex;
 
   // Refresh full author stories in background without blocking or remounting StoryModal
   const targetAuthorUsername = group?.author?.username;
@@ -323,9 +383,27 @@ export default function StoryPageDetail() {
         className="hidden"
       />
       {!group || !modalStories.length ? (
-        <div data-story-stage-loading="true">
-          <LoadingSpinner />
-        </div>
+        directNotFound ? (
+          <div
+            data-story-not-found="true"
+            className="fixed inset-0 z-[1300] flex flex-col items-center justify-center gap-4 bg-[#0c1014] px-6 text-center text-[#f5f5f5]"
+          >
+            <p className="text-ig-title font-semibold">
+              Story không tồn tại hoặc đã hết hạn
+            </p>
+            <button
+              type="button"
+              onClick={handleClose}
+              className="rounded-lg bg-white/15 px-5 py-2.5 text-ig-body font-semibold text-white hover:bg-white/25 transition-colors"
+            >
+              Quay về trang chủ
+            </button>
+          </div>
+        ) : (
+          <div data-story-stage-loading="true">
+            <LoadingSpinner />
+          </div>
+        )
       ) : (
         <StoryModal
           open={true}
