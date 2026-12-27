@@ -15,6 +15,11 @@ import {
 import { useBodyScrollLock } from "@/utils/bodyScrollLock";
 import { getSessionUserId } from "@/utils/authSession";
 import { prefetchStoryItems } from "@/utils/mediaPrefetch";
+import { getVideoPosterUrl } from "@/utils/mediaUrl";
+import {
+  getCachedMediaDuration,
+  setCachedMediaDuration,
+} from "@/utils/mediaDurationCache";
 import {
   markStoryVideoUnlocked,
   pauseAllStoryVideos,
@@ -22,6 +27,7 @@ import {
   subscribeMediaGestureUnlock,
 } from "@/utils/iosVideoPool";
 import StoryUi from "./StoryViewer";
+import LoadingSpinner from "@/components/common/LoadingSpinner";
 import type {
   Author,
   AuthorPreview,
@@ -81,16 +87,21 @@ const StoryModal: React.FC<
 }) => {
   const [isPlaying, setIsPlaying] = useState(true);
   const [isViewersOpen, setIsViewersOpen] = useState(false);
+  const [isCubeDragging, setIsCubeDragging] = useState(false);
   const isViewersOpenRef = useRef(false);
   const [isMuted, setIsMuted] = useState(false);
   const [videoPolicyMuted, setVideoPolicyMuted] = useState(false);
   const videoPolicyMutedRef = useRef(false);
 
-  const effectivePlaying = isPlaying && !isViewersOpen;
+  const effectivePlaying = isPlaying && !isViewersOpen && !isCubeDragging;
 
   const handleViewersOpenChange = useCallback((nextOpen: boolean) => {
     isViewersOpenRef.current = nextOpen;
     setIsViewersOpen(nextOpen);
+  }, []);
+
+  const handleCubeInteractingChange = useCallback((active: boolean) => {
+    setIsCubeDragging(active);
   }, []);
   const progressBarFillRef = useRef<HTMLDivElement | null>(null);
   const progressRatioRef = useRef<number>(0);
@@ -105,6 +116,8 @@ const StoryModal: React.FC<
   const [videoRef, setVideoRef] = useState<HTMLVideoElement | null>(null);
   const [duration, setDuration] = useState<number>(7000);
   const [current, setCurrent] = useState(initialIndex);
+  const currentIndexRef = useRef<number>(initialIndex);
+  currentIndexRef.current = current;
 
   // Use shared always-mounted <audio> from StoryContext when available (already gesture-unlocked at click time),
   // falling back to a local <audio> for standalone /story/:id page mounts.
@@ -140,14 +153,12 @@ const StoryModal: React.FC<
     };
   }, [open, getAudioEl]);
   const preloadAudioRef = useRef<HTMLAudioElement | null>(null);
-  const trackRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const elapsedRef = useRef<number>(0);
   const lastTickRef = useRef<number>(0);
   const advanceLockRef = useRef<boolean>(false);
   const pendingAuthorSwitchRef = useRef<"next" | "prev" | null>(null);
   const pendingSwitchTimerRef = useRef<number | null>(null);
-  const isSyncingTrackRef = useRef<boolean>(false);
   const audioPlayTokenRef = useRef<number>(0);
   const activeAudioTargetRef = useRef<string | null>(null);
   const shouldPlayAudioRef = useRef<boolean>(false);
@@ -167,11 +178,6 @@ const StoryModal: React.FC<
 
   const useDesktopCarousel =
     !isMobileViewport && Boolean(carouselAuthors && carouselAuthors.length > 1);
-  // Base sentinel presence ONLY on synchronously-known hasPrevAuthor / hasNextAuthor
-  // (never wait for async preview fetches, which used to flip leadOffset and remount Swiper mid-playback!).
-  const hasPrevSentinel = !useDesktopCarousel && Boolean(hasPrevAuthor);
-  const hasNextSentinel = !useDesktopCarousel && Boolean(hasNextAuthor);
-  const leadOffset = hasPrevSentinel ? 1 : 0;
 
   const story = stories[current];
 
@@ -328,26 +334,30 @@ const StoryModal: React.FC<
 
   const commitAuthorSwitch = useCallback(
     (dir: "next" | "prev") => {
+      if (pendingAuthorSwitchRef.current) return;
       clearPendingSwitchTimer();
-      pendingAuthorSwitchRef.current = null;
+      pendingAuthorSwitchRef.current = dir;
+      setIsCubeDragging(false);
       pauseAllStoryVideos();
       stopAndClearAudio(getAudioEl());
-      if (trackRef.current) {
-        isSyncingTrackRef.current = true;
-        trackRef.current.scrollLeft = 0;
-      }
+      resetProgress();
+      pendingSwitchTimerRef.current = window.setTimeout(() => {
+        pendingSwitchTimerRef.current = null;
+        pendingAuthorSwitchRef.current = null;
+      }, 800);
       if (dir === "next" && onNextAuthor) {
         onNextAuthor();
       } else if (dir === "prev" && onPrevAuthor) {
         onPrevAuthor();
       }
     },
-    [clearPendingSwitchTimer, getAudioEl, onNextAuthor, onPrevAuthor, stopAndClearAudio]
+    [clearPendingSwitchTimer, getAudioEl, onNextAuthor, onPrevAuthor, resetProgress, stopAndClearAudio]
   );
 
   const handleSelectAuthor = useCallback(
     (targetAuthorId: string) => {
       if (!targetAuthorId || targetAuthorId === author._id) return;
+      setIsCubeDragging(false);
       pauseAllStoryVideos();
       stopAndClearAudio(getAudioEl());
       primeStoryVideoOnGesture();
@@ -356,41 +366,26 @@ const StoryModal: React.FC<
     [author._id, getAudioEl, onSelectAuthor, stopAndClearAudio]
   );
 
-  const scrollTrackTo = useCallback(
-    (trackIdx: number) => {
-      const track = trackRef.current;
-      if (!track || track.clientWidth <= 0) return;
-      const targetLeft = Math.max(0, trackIdx * track.clientWidth);
-      isSyncingTrackRef.current = true;
-      track.scrollLeft = targetLeft;
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => {
-          isSyncingTrackRef.current = false;
-        });
-      });
-    },
-    []
-  );
-
   const clampedInitialIndex = Math.max(
     0,
     Math.min(initialIndex, Math.max(0, stories.length - 1))
   );
   const initialSlideAudioUrl = stories[clampedInitialIndex]?.audioUrl;
 
-  // Synchronously position native horizontal scroll track before paint when author changes or modal opens.
+  // Reset slide index and cube drag state synchronously before paint when author changes or modal opens.
   // Depend on primitive values (not `stories` identity) so background revalidation never resets the active slide.
   useLayoutEffect(() => {
     if (!open) return;
     clearPendingSwitchTimer();
     pendingAuthorSwitchRef.current = null;
+    setIsCubeDragging(false);
     if (!initialSlideAudioUrl) {
       stopAndClearAudio(getAudioEl());
     }
+    currentIndexRef.current = clampedInitialIndex;
     setCurrent(clampedInitialIndex);
     setIsBuffering(false);
     resetProgress();
-    scrollTrackTo(clampedInitialIndex + leadOffset);
     return () => {
       clearPendingSwitchTimer();
     };
@@ -401,10 +396,8 @@ const StoryModal: React.FC<
     stories.length,
     clampedInitialIndex,
     initialSlideAudioUrl,
-    leadOffset,
     resetProgress,
     clearPendingSwitchTimer,
-    scrollTrackTo,
     stopAndClearAudio,
     getAudioEl,
   ]);
@@ -413,29 +406,21 @@ const StoryModal: React.FC<
     resetProgress();
   }, [current, story?._id, resetProgress]);
 
-  // Keep programmatic navigation pixel-locked after the active slide's DOM updates
-  useLayoutEffect(() => {
-    if (!open) return;
-    if (pendingAuthorSwitchRef.current) return;
-    const track = trackRef.current;
-    if (!track || track.clientWidth <= 0) return;
-    scrollTrackTo(current + leadOffset);
-  }, [open, current, leadOffset, story?._id, author._id, scrollTrackTo]);
-
   const advanceToNext = useCallback(() => {
     if (pendingAuthorSwitchRef.current) return;
     primeStoryVideoOnGesture();
+    setIsCubeDragging(false);
     setIsPlaying(true);
-    if (current < stories.length - 1) {
-      const nextIdx = current + 1;
+    const curr = currentIndexRef.current;
+    if (curr < stories.length - 1) {
+      const nextIdx = curr + 1;
       const nextSlide = stories[nextIdx];
+      currentIndexRef.current = nextIdx;
       stopPlaybackForTransition();
       unlockStoryAudio(nextSlide?.audioUrl);
-      // Update the active slide immediately so rapid taps never collapse onto the same index;
-      // StoryPooledVideoHost swaps to the prefetched Blob URL while the native track glides smoothly.
+      // Update ref & state synchronously so rapid taps never collapse onto the same index.
       setCurrent(nextIdx);
       clearPendingSwitchTimer();
-      scrollTrackTo(leadOffset + nextIdx);
       return;
     }
     if (hasNextAuthor && onNextAuthor) {
@@ -445,31 +430,30 @@ const StoryModal: React.FC<
     }
   }, [
     unlockStoryAudio,
-    current,
     stories,
-    leadOffset,
     hasNextAuthor,
     onNextAuthor,
     deltail,
     handleClose,
     clearPendingSwitchTimer,
     commitAuthorSwitch,
-    scrollTrackTo,
     stopPlaybackForTransition,
   ]);
 
   const goToPrev = useCallback(() => {
     if (pendingAuthorSwitchRef.current) return;
     primeStoryVideoOnGesture();
+    setIsCubeDragging(false);
     setIsPlaying(true);
-    if (current > 0) {
-      const prevIdx = current - 1;
+    const curr = currentIndexRef.current;
+    if (curr > 0) {
+      const prevIdx = curr - 1;
       const prevSlide = stories[prevIdx];
+      currentIndexRef.current = prevIdx;
       stopPlaybackForTransition();
       unlockStoryAudio(prevSlide?.audioUrl);
       setCurrent(prevIdx);
       clearPendingSwitchTimer();
-      scrollTrackTo(leadOffset + prevIdx);
       return;
     }
     if (hasPrevAuthor && onPrevAuthor) {
@@ -477,14 +461,11 @@ const StoryModal: React.FC<
     }
   }, [
     unlockStoryAudio,
-    current,
     stories,
-    leadOffset,
     hasPrevAuthor,
     onPrevAuthor,
     clearPendingSwitchTimer,
     commitAuthorSwitch,
-    scrollTrackTo,
     stopPlaybackForTransition,
   ]);
 
@@ -503,11 +484,18 @@ const StoryModal: React.FC<
         videoRef.duration > 0 &&
         videoRef.readyState >= 1
       ) {
+        setCachedMediaDuration(s.mediaUrl, videoRef.duration);
         setDuration(Math.min(Math.round(videoRef.duration * 1000), 60000));
         return;
       }
       if (s.videoDuration && s.videoDuration > 0) {
+        setCachedMediaDuration(s.mediaUrl, s.videoDuration);
         setDuration(Math.min(Math.round(s.videoDuration * 1000), 60000));
+        return;
+      }
+      const cachedDur = getCachedMediaDuration(s.mediaUrl);
+      if (cachedDur > 0) {
+        setDuration(Math.min(Math.round(cachedDur * 1000), 60000));
         return;
       }
       setDuration(15000);
@@ -523,11 +511,18 @@ const StoryModal: React.FC<
           videoRef.duration > 0 &&
           videoRef.readyState >= 1
         ) {
+          setCachedMediaDuration(s.mediaUrl, videoRef.duration);
           setDuration(Math.min(Math.round(videoRef.duration * 1000), 60000));
           return;
         }
         if (s.videoDuration && s.videoDuration > 0) {
+          setCachedMediaDuration(s.mediaUrl, s.videoDuration);
           setDuration(Math.min(Math.round(s.videoDuration * 1000), 60000));
+          return;
+        }
+        const cachedDur = getCachedMediaDuration(s.mediaUrl);
+        if (cachedDur > 0) {
+          setDuration(Math.min(Math.round(cachedDur * 1000), 60000));
           return;
         }
       }
@@ -720,11 +715,38 @@ const StoryModal: React.FC<
     };
   }, [open, story?._id, story?.audioUrl, story?.audioStart, effectivePlaying, isMuted, getAudioEl, stopAndClearAudio]);
 
-  // Preload NEXT slide's video (RAM Blob on iOS / Range on PC), image, and audio so switching plays in 0ms
+  // Preload & eagerly decode neighboring slides (next/prev images & video posters)
+  // plus next/prev author previews so committing a slide or cube face never flashes black.
   useEffect(() => {
-    const nextSlide = stories[current + 1];
     if (!open) return;
 
+    const warmImage = (url?: string | null) => {
+      if (!url || typeof Image === "undefined") return;
+      const img = new Image();
+      img.decoding = "async";
+      img.src = url;
+      if (typeof img.decode === "function") {
+        img.decode().catch(() => {});
+      }
+    };
+
+    const candidates = [
+      stories[current + 1],
+      stories[current + 2],
+      stories[current - 1],
+      nextAuthorPreview?.story,
+      prevAuthorPreview?.story,
+    ].filter((s): s is Story => Boolean(s));
+
+    for (const item of candidates) {
+      if (item.mediaType?.startsWith("video")) {
+        warmImage(getVideoPosterUrl(item.mediaUrl, item.posterUrl));
+      } else {
+        warmImage(item.mediaUrl);
+      }
+    }
+
+    const nextSlide = stories[current + 1];
     if (nextSlide) {
       prefetchStoryItems(stories, current + 1, 2);
       if (nextSlide.audioUrl && preloadAudioRef.current) {
@@ -742,7 +764,7 @@ const StoryModal: React.FC<
     if (nextAuthorPreview?.story) {
       prefetchStoryItems([nextAuthorPreview.story], 0, 1);
     }
-  }, [open, current, stories, nextAuthorPreview]);
+  }, [open, current, stories, nextAuthorPreview, prevAuthorPreview]);
 
   // Control active <video> playback & mute state with iOS Safari NotAllowedError fallback + gesture unmute recovery
   useEffect(() => {
@@ -1087,68 +1109,34 @@ const StoryModal: React.FC<
     return () => window.removeEventListener("keydown", handleKey);
   }, [open, handleClose, goToPrev, advanceToNext]);
 
-  const handleTrackIndexCommit = useCallback(
-    (trackIdx: number) => {
-      if (isSyncingTrackRef.current) return;
+  const handleCommitSlide = useCallback(
+    (realIdx: number) => {
       clearPendingSwitchTimer();
-      const track = trackRef.current;
-      if (track && track.clientWidth > 0) {
-        const snappedIdx = Math.max(
-          0,
-          Math.min(
-            stories.length + leadOffset,
-            trackIdx
-          )
-        );
-        // Realign any sub-pixel/off-snap residue left by an interrupted swipe
-        if (Math.abs(track.scrollLeft - snappedIdx * track.clientWidth) > 1) {
-          scrollTrackTo(snappedIdx);
-        }
-      }
-
-      if (hasPrevSentinel && trackIdx === 0) {
-        commitAuthorSwitch("prev");
-        return;
-      }
-
-      if (hasNextSentinel && trackIdx === leadOffset + stories.length) {
-        commitAuthorSwitch("next");
-        return;
-      }
-
-      const realIdx = Math.max(0, Math.min(stories.length - 1, trackIdx - leadOffset));
-      if (realIdx === current) return;
-      const targetSlide = stories[realIdx];
+      const clamped = Math.max(0, Math.min(stories.length - 1, realIdx));
+      setIsCubeDragging(false);
+      if (clamped === currentIndexRef.current) return;
+      const targetSlide = stories[clamped];
+      currentIndexRef.current = clamped;
       stopPlaybackForTransition();
       if (!isViewersOpenRef.current) {
         unlockStoryAudio(targetSlide?.audioUrl);
         setIsPlaying(true);
       }
-      setCurrent(realIdx);
+      setCurrent(clamped);
     },
-    [
-      current,
-      hasPrevSentinel,
-      hasNextSentinel,
-      leadOffset,
-      stories,
-      unlockStoryAudio,
-      clearPendingSwitchTimer,
-      commitAuthorSwitch,
-      scrollTrackTo,
-      stopPlaybackForTransition,
-    ]
+    [stories, unlockStoryAudio, clearPendingSwitchTimer, stopPlaybackForTransition]
   );
 
   const handleSelectStorySlide = useCallback(
     (realIdx: number) => {
       const clamped = Math.max(0, Math.min(stories.length - 1, realIdx));
-      if (clamped === current) return;
+      setIsCubeDragging(false);
+      if (clamped === currentIndexRef.current) return;
+      currentIndexRef.current = clamped;
       stopPlaybackForTransition();
       setCurrent(clamped);
-      scrollTrackTo(clamped + leadOffset);
     },
-    [current, stories.length, leadOffset, scrollTrackTo, stopPlaybackForTransition]
+    [stories.length, stopPlaybackForTransition]
   );
 
   const [confirmed, setConfirmed] = useState(!waitForConfirm);
@@ -1228,13 +1216,12 @@ const StoryModal: React.FC<
 
   if (!shouldShow || (waitForConfirm && !confirmed)) return null;
 
-  if (isSwitchingAuthor) {
+  // Keep the current Story visible during background author fetches instead of
+  // replacing the entire screen with a black spinner frame.
+  if (isSwitchingAuthor && (!stories || stories.length === 0)) {
     return (
-      <div className="fixed inset-0 z-[1150] flex items-center justify-center bg-[#0c1014]/90 text-white">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-7 h-7 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-          <span className="text-ig-body text-white/80">Đang chuyển tin</span>
-        </div>
+      <div data-story-stage-loading="true">
+        <LoadingSpinner />
       </div>
     );
   }
@@ -1334,16 +1321,16 @@ const StoryModal: React.FC<
           }
           setIsPlaying(updater);
         }}
-        leadOffset={leadOffset}
-        hasPrevSentinel={hasPrevSentinel}
-        hasNextSentinel={hasNextSentinel}
+        hasPrevAuthor={Boolean(hasPrevAuthor)}
+        hasNextAuthor={Boolean(hasNextAuthor)}
         prevAuthorPreview={prevAuthorPreview}
         nextAuthorPreview={nextAuthorPreview}
         carouselAuthors={carouselAuthors}
         useDesktopCarousel={useDesktopCarousel}
         onSelectAuthor={handleSelectAuthor}
-        trackRef={trackRef}
-        onTrackIndexCommit={handleTrackIndexCommit}
+        onCommitSlide={handleCommitSlide}
+        onCommitAuthorSwitch={commitAuthorSwitch}
+        onCubeInteractingChange={handleCubeInteractingChange}
         onSelectStorySlide={handleSelectStorySlide}
         storyFitStyles={storyFitStyles}
         setStoryFitStyles={setStoryFitStyles}

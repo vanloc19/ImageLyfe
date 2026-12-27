@@ -5,8 +5,8 @@
   width: 100vw;
   height: 100vh;
   background-color: rgba(0, 0, 0, 0);
-  z-index: 99;
-  transition: background-color 0.3s ease;
+  z-index: 880;
+  transition: background-color 0.26s ease;
 
   &.backdropActive {
     background-color: rgba(0, 0, 0, 0);
@@ -17,15 +17,19 @@
   position: fixed;
   top: 0;
   left: 72px;
-  height: 100vh;
+  height: 100dvh;
   background-color: var(--ig-primary-background);
   border-right: 1px solid var(--ig-separator);
-  transform: translateX(-100%);
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  z-index: 99;
+  border-top-right-radius: 16px;
+  border-bottom-right-radius: 16px;
+  box-shadow: 4px 0 24px rgba(0, 0, 0, 0.22);
+  transform: translate3d(-100%, 0, 0);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+  z-index: 890;
 
   &.panelActive {
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0);
   }
 
   // Match Messenger sidebar widths across every desktop & ultrawide breakpoint
@@ -126,8 +130,9 @@
   }
   .panel {
     border-right: none;
-    left: 0;
+    border-radius: 0;
     box-shadow: 2px 0 10px rgba(0, 0, 0, 0.3);
+    left: 0;
     z-index: 9999 !important;
   }
 }

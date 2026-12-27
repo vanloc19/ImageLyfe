@@ -1,5 +1,5 @@
 import { Post, Comment, User, Story, VirtualInteraction } from '@imagelyfe/db';
-import { getVirtualHomeStories, isRealUserDoc, formatGeoPlace, haversineDistanceKm, VIRTUAL_HOME_FEED, getPostBaseLikes, getSeedCommentSummaryForPost, getCache, setCache, getOrSetCache, parseFeedSeed, seededShuffle } from '@imagelyfe/common';
+import { getVirtualHomeStories, isRealUserDoc, formatGeoPlace, haversineDistanceKm, VIRTUAL_HOME_FEED, getPostBaseLikes, getSeedCommentSummaryForPost, getCache, setCache, getOrSetCache, sendJsonWithEtag, parseFeedSeed, seededShuffle } from '@imagelyfe/common';
 import { archiveExpiredStories } from "../services/ScanStory.js";
 
 let virtualMessengerSeeder = null;
@@ -89,15 +89,30 @@ function isVideoPost(post) {
   );
 }
 
+function createFreshFeedSeed() {
+  return (
+    (((Date.now() & 0xffff) << 16) ^
+      Math.floor(Math.random() * 0xffffffff)) >>>
+      0 || 1
+  );
+}
+
+function sortPostsDeterministically(list) {
+  return [...list].sort((a, b) => {
+    const tA = new Date(a?.createdAt || 0).getTime() || 0;
+    const tB = new Date(b?.createdAt || 0).getTime() || 0;
+    if (tB !== tA) return tB - tA;
+    return String(a?._id || "").localeCompare(String(b?._id || ""));
+  });
+}
+
 export const getPostHome = async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page) || 1);
     const limit = Math.max(1, parseInt(req.query.limit) || 15);
     const loggedInUserId = req.user?.id?.toString() || null;
-    const effectiveSeed =
-      parseFeedSeed(req.query.seed) ||
-      (Math.floor(Date.now() / 1_800_000) >>> 0) ||
-      1;
+    const parsedSeed = parseFeedSeed(req.query.seed);
+    const effectiveSeed = parsedSeed || createFreshFeedSeed();
 
     // 1 & 2. Fetch real posts, cached vanloc meta, and active stories in parallel
     const now = new Date();
@@ -167,19 +182,19 @@ export const getPostHome = async (req, res) => {
     const botDbPosts = remainingReal.filter((p) => isBotAuthor(p.author));
 
     const realVideos = seededShuffle(
-      organicRealPosts.filter((p) => isVideoPost(p)),
+      sortPostsDeterministically(organicRealPosts.filter((p) => isVideoPost(p))),
       effectiveSeed
     );
     const realImages = seededShuffle(
-      organicRealPosts.filter((p) => !isVideoPost(p)),
+      sortPostsDeterministically(organicRealPosts.filter((p) => !isVideoPost(p))),
       (effectiveSeed ^ 0x5bd1e995) >>> 0
     );
     const botDbVideos = seededShuffle(
-      botDbPosts.filter((p) => isVideoPost(p)),
+      sortPostsDeterministically(botDbPosts.filter((p) => isVideoPost(p))),
       (effectiveSeed ^ 0x3c6ef372) >>> 0
     );
     const botDbImages = seededShuffle(
-      botDbPosts.filter((p) => !isVideoPost(p)),
+      sortPostsDeterministically(botDbPosts.filter((p) => !isVideoPost(p))),
       (effectiveSeed ^ 0x1b873593) >>> 0
     );
 
@@ -199,23 +214,29 @@ export const getPostHome = async (req, res) => {
 
     // Curated native-audio videos (high-quality vertical clips) vs silent stock/bot videos
     const priorityVirtualVideos = seededShuffle(
-      virtualWithoutDupVideos.filter(
-        (p) =>
-          p.type === "video" &&
-          (p.isPriorityRealVideo === true || p.hasNativeAudio === true)
+      sortPostsDeterministically(
+        virtualWithoutDupVideos.filter(
+          (p) =>
+            p.type === "video" &&
+            (p.isPriorityRealVideo === true || p.hasNativeAudio === true)
+        )
       ),
       (effectiveSeed ^ 0x9e3779b9) >>> 0
     );
     const virtualPhotos = seededShuffle(
-      virtualWithoutDupVideos.filter((p) => p.type !== "video"),
+      sortPostsDeterministically(
+        virtualWithoutDupVideos.filter((p) => p.type !== "video")
+      ),
       (effectiveSeed ^ 0x7f4a7c15) >>> 0
     );
     const stockSilentVideos = seededShuffle(
-      virtualWithoutDupVideos.filter(
-        (p) =>
-          p.type === "video" &&
-          !p.isPriorityRealVideo &&
-          p.hasNativeAudio === false
+      sortPostsDeterministically(
+        virtualWithoutDupVideos.filter(
+          (p) =>
+            p.type === "video" &&
+            !p.isPriorityRealVideo &&
+            p.hasNativeAudio === false
+        )
       ),
       (effectiveSeed ^ 0x27d4eb2d) >>> 0
     );
@@ -457,15 +478,17 @@ export const getPostHome = async (req, res) => {
       )
       .filter(Boolean);
 
-    res.status(200).json({
+    const payload = {
       success: true,
       posts: paginatedPosts,
       total: totalPosts,
       page,
       limit,
       hasMore,
+      seed: effectiveSeed,
       totalPages: Math.ceil(totalPosts / limit),
-    });
+    };
+    return sendJsonWithEtag(req, res, payload, parsedSeed > 0 ? 15 : 0);
   } catch (error) {
     console.error("Lỗi khi lấy bài viết trang chủ:", error);
     res.status(500).json({ success: false, message: "Lỗi máy chủ" });
@@ -490,7 +513,7 @@ export const suggestUsers = async (req, res) => {
     const suggestCacheKey = `suggest:${myId}:${page}:${limit}`;
     const cachedSuggest = getCache(suggestCacheKey);
     if (cachedSuggest !== undefined) {
-      return res.status(200).json(cachedSuggest);
+      return sendJsonWithEtag(req, res, cachedSuggest, 20);
     }
 
     let currentUser = await User.findById(myId)
@@ -635,8 +658,8 @@ export const suggestUsers = async (req, res) => {
           }
         : null,
     };
-    setCache(suggestCacheKey, suggestPayload, 60_000);
-    res.status(200).json(suggestPayload);
+    setCache(suggestCacheKey, suggestPayload, 120_000);
+    return sendJsonWithEtag(req, res, suggestPayload, 20);
   } catch (error) {
     console.error("Lỗi khi gợi ý người dùng:", error);
     res
@@ -645,27 +668,89 @@ export const suggestUsers = async (req, res) => {
   }
 };
 
-// Lấy stories cho trang chủ - đã cập nhật để hỗ trợ audio
+// Lấy stories cho trang chủ - mỗi F5 có seed mới để cập nhật story mới,
+// nhưng vẫn giữ cache theo seed + ETag 304 khi không có thay đổi và luôn đẩy story đã xem xuống cuối.
 export const getStoryHome = async (req, res) => {
   try {
     const myId = req.user.id;
     const { userId } = req.query;
-    const storySeed =
-      parseFeedSeed(req.query.seed) ||
-      (Math.floor(Date.now() / (2 * 3_600_000)) >>> 0) ||
-      1;
-    const storyHomeCacheKey = `story:home:${myId}:${storySeed}:${userId || ""}`;
-    const cachedStoryHome = getCache(storyHomeCacheKey);
-    if (cachedStoryHome !== undefined) {
-      return res.status(200).json(cachedStoryHome);
-    }
-    const sendStoryHome = (payload) => {
-      setCache(storyHomeCacheKey, payload, 60_000);
-      return res.status(200).json(payload);
+    const rawPage = Number.parseInt(String(req.query.page || "1"), 10);
+    const page = Number.isNaN(rawPage) || rawPage < 1 ? 1 : rawPage;
+    const rawLimit = Number.parseInt(String(req.query.limit || "10"), 10);
+    const limit = Number.isNaN(rawLimit)
+      ? 10
+      : Math.min(Math.max(rawLimit, 1), 50);
+
+    const parsedSeed = parseFeedSeed(req.query.seed);
+    const hasClientSeed = parsedSeed > 0;
+    const effectiveSeed = hasClientSeed ? parsedSeed : createFreshFeedSeed();
+
+    const groupsCacheKey = `story:home:groups:${myId}:${effectiveSeed}:${userId || ""}`;
+
+    const groupStoriesByAuthor = (flatStories, { sortForHome = true } = {}) => {
+      const groupedMap = new Map();
+      const myIdStr = myId.toString();
+      for (const story of flatStories) {
+        const authorId = story?.author?._id?.toString?.();
+        if (!authorId) continue;
+        if (!groupedMap.has(authorId)) {
+          groupedMap.set(authorId, {
+            authorId,
+            stories: [],
+            allViewed: true,
+          });
+        }
+        const entry = groupedMap.get(authorId);
+        entry.stories.push(story);
+        if (!story.hasViewed) entry.allViewed = false;
+      }
+      const groups = Array.from(groupedMap.values());
+      if (!sortForHome) return groups;
+      // Preserve incoming shuffled order within each bucket: own -> unviewed -> viewed
+      const own = groups.filter((g) => g.authorId === myIdStr);
+      const unviewed = groups.filter((g) => g.authorId !== myIdStr && !g.allViewed);
+      const viewed = groups.filter((g) => g.authorId !== myIdStr && g.allViewed);
+      return [...own, ...unviewed, ...viewed];
     };
 
+    const sendPagedGroups = (allGroups) => {
+      if (userId) {
+        const payload = {
+          success: true,
+          stories: allGroups.flatMap((g) => g.stories),
+          page: 1,
+          limit: allGroups.length || limit,
+          totalAuthors: allGroups.length,
+          hasMore: false,
+          seed: effectiveSeed,
+          isSpecificUser: true,
+        };
+        return sendJsonWithEtag(req, res, payload, hasClientSeed ? 15 : 0);
+      }
+      const start = (page - 1) * limit;
+      const pageGroups = allGroups.slice(start, start + limit);
+      const payload = {
+        success: true,
+        stories: pageGroups.flatMap((g) => g.stories),
+        page,
+        limit,
+        totalAuthors: allGroups.length,
+        hasMore: start + limit < allGroups.length,
+        seed: effectiveSeed,
+        isSpecificUser: false,
+      };
+      return sendJsonWithEtag(req, res, payload, hasClientSeed ? 15 : 0);
+    };
+
+    if (hasClientSeed) {
+      const cachedGroups = getCache(groupsCacheKey);
+      if (cachedGroups !== undefined) {
+        return sendPagedGroups(cachedGroups);
+      }
+    }
+
     // Tất cả story giữ vĩnh viễn (không tự động hết hạn / archive sau 24h)
-    let storyCondition = {
+    const storyCondition = {
       isArchived: false,
     };
 
@@ -677,16 +762,17 @@ export const getStoryHome = async (req, res) => {
           )
       );
 
-    const orderRealStoriesNaturally = (allStories) => {
-      const myStories = allStories.filter(
-        (story) => story.author?._id?.toString() === myId.toString()
-      );
-      const others = allStories.filter(
-        (story) => story.author?._id?.toString() !== myId.toString()
-      );
-      const unviewedOthers = others.filter((s) => !isStoryViewedByMe(s));
-      const viewedOthers = others.filter((s) => isStoryViewedByMe(s));
-      return [...myStories, ...unviewedOthers, ...viewedOthers];
+    const buildGroupsFromResult = (realStories, virtualStories) => {
+      const flat = [
+        ...realStories.map((story) => ({
+          _id: story._id,
+          author: story.author,
+          createdAt: story.createdAt ? new Date(story.createdAt).toISOString() : null,
+          hasViewed: isStoryViewedByMe(story),
+        })),
+        ...virtualStories,
+      ];
+      return groupStoriesByAuthor(flat, { sortForHome: true });
     };
 
     const vanlocUser = await getCachedVanlocUser();
@@ -698,112 +784,58 @@ export const getStoryHome = async (req, res) => {
             author: vanlocUser._id,
             isArchived: false,
           })
-            .select("_id author viewers")
+            .select("_id author viewers createdAt")
             .populate("author", "username profilePicture checkMark")
             .sort({ createdAt: -1 })
             .lean(),
           Story.find(storyCondition)
-            .select("_id author viewers")
+            .select("_id author viewers createdAt")
             .populate("author", "username profilePicture checkMark")
             .sort({ createdAt: -1 })
             .lean(),
-          getVirtualHomeStories(myId, storySeed),
+          getVirtualHomeStories(myId, effectiveSeed),
         ]);
-        const sortedStories = orderRealStoriesNaturally([
-          ...vanlocStories,
-          ...stories,
-        ]);
-        const unviewedReal = sortedStories.filter(
-          (s) =>
-            s.author?._id?.toString() === myId.toString() ||
-            !isStoryViewedByMe(s)
+        const groups = buildGroupsFromResult(
+          [...vanlocStories, ...stories],
+          virtualStories
         );
-        const viewedReal = sortedStories.filter(
-          (s) =>
-            s.author?._id?.toString() !== myId.toString() &&
-            isStoryViewedByMe(s)
-        );
-        const unviewedVirtual = virtualStories.filter((s) => !s.hasViewed);
-        const viewedVirtual = virtualStories.filter((s) => s.hasViewed);
-
-        return sendStoryHome({
-          success: true,
-          stories: [
-            ...unviewedReal.map((story) => ({
-              _id: story._id,
-              author: story.author,
-              hasViewed: isStoryViewedByMe(story),
-            })),
-            ...unviewedVirtual,
-            ...viewedReal.map((story) => ({
-              _id: story._id,
-              author: story.author,
-              hasViewed: true,
-            })),
-            ...viewedVirtual,
-          ],
-          isSpecificUser: !!userId,
-        });
+        setCache(groupsCacheKey, groups, 60_000);
+        return sendPagedGroups(groups);
       } else if (userId && userId.toString() === vanlocUser._id.toString()) {
         const vanlocStories = await Story.find({
           author: vanlocUser._id,
           isArchived: false,
         })
-          .select("_id author viewers")
+          .select("_id author viewers createdAt")
           .populate("author", "username profilePicture checkMark")
           .sort({ createdAt: -1 })
           .lean();
-        return sendStoryHome({
-          success: true,
-          stories: vanlocStories.map((story) => ({
+        const groups = groupStoriesByAuthor(
+          vanlocStories.map((story) => ({
             _id: story._id,
             author: story.author,
+            createdAt: story.createdAt ? new Date(story.createdAt).toISOString() : null,
             hasViewed: isStoryViewedByMe(story),
           })),
-          isSpecificUser: !!userId,
-        });
+          { sortForHome: false }
+        );
+        setCache(groupsCacheKey, groups, 60_000);
+        return sendPagedGroups(groups);
       }
     }
 
     const [stories, virtualStories] = await Promise.all([
       Story.find(storyCondition)
-        .select("_id author viewers")
+        .select("_id author viewers createdAt")
         .populate("author", "username profilePicture checkMark")
         .sort({ createdAt: -1 })
         .lean(),
-      !userId ? getVirtualHomeStories(myId, storySeed) : Promise.resolve([]),
+      !userId ? getVirtualHomeStories(myId, effectiveSeed) : Promise.resolve([]),
     ]);
 
-    const sortedStories = orderRealStoriesNaturally(stories);
-    const unviewedReal = sortedStories.filter(
-      (s) =>
-        s.author?._id?.toString() === myId.toString() || !isStoryViewedByMe(s)
-    );
-    const viewedReal = sortedStories.filter(
-      (s) =>
-        s.author?._id?.toString() !== myId.toString() && isStoryViewedByMe(s)
-    );
-    const unviewedVirtual = virtualStories.filter((s) => !s.hasViewed);
-    const viewedVirtual = virtualStories.filter((s) => s.hasViewed);
-
-    return sendStoryHome({
-      success: true,
-      stories: [
-        ...unviewedReal.map((story) => ({
-          _id: story._id,
-          author: story.author,
-          hasViewed: isStoryViewedByMe(story),
-        })),
-        ...unviewedVirtual,
-        ...viewedReal.map((story) => ({
-          _id: story._id,
-          author: story.author,
-          hasViewed: true,
-        })),
-        ...viewedVirtual,
-      ],
-      isSpecificUser: !!userId,
-    });
+    const groups = buildGroupsFromResult(stories, virtualStories);
+    setCache(groupsCacheKey, groups, 60_000);
+    return sendPagedGroups(groups);
   } catch (error) {
     console.error("Lỗi khi lấy stories:", error);
     res

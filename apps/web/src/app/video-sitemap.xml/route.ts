@@ -19,7 +19,10 @@ function trimText(text: string, fallback: string, max = 2048): string {
 
 export async function GET() {
   const siteUrl = getSiteUrl();
-  const videos = await fetchPublicSitemapPosts(500, 300, { type: "video" });
+  const videos = await fetchPublicSitemapPosts(5000, 300, {
+    type: "video",
+    includeAll: true,
+  });
 
   // Google requires content_loc (direct video file) when player_loc is absent.
   // We intentionally do NOT emit player_loc: it used to point at the HTML watch page URL,

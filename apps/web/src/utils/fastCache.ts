@@ -91,15 +91,22 @@ export function dedupeRequest<T>(
   return promise;
 }
 
-export type FeedSeedChannel = "home" | "reels" | "explore";
+export type FeedSeedChannel = "home" | "reels" | "explore" | "story";
 
+function createFreshSeed(): number {
+  return (
+    (((Date.now() & 0xffff) << 16) ^
+      Math.floor(Math.random() * 0xffffffff)) >>>
+      0 || 1
+  );
+}
+
+// Per-page-load seed: F5 generates a fresh seed so Story & Home feed update on reload,
+// while SPA navigation and pagination within the same load reuse the same seed & cached payloads.
 export function getSessionFeedSeed(channel: FeedSeedChannel): number {
   const existing = sessionSeeds.get(channel);
   if (existing) return existing;
-  const fresh =
-    (((Date.now() & 0xffff) << 16) ^
-      Math.floor(Math.random() * 0xffffffff)) >>>
-      0 || 1;
+  const fresh = createFreshSeed();
   sessionSeeds.set(channel, fresh);
   return fresh;
 }
@@ -107,10 +114,10 @@ export function getSessionFeedSeed(channel: FeedSeedChannel): number {
 export function resetSessionFeedSeed(channel: FeedSeedChannel): number {
   const prev = sessionSeeds.get(channel);
   sessionSeeds.delete(channel);
-  let next = getSessionFeedSeed(channel);
+  let next = createFreshSeed();
   if (prev !== undefined && next === prev) {
     next = ((prev ^ 0x9e3779b9) + 1) >>> 0 || 1;
-    sessionSeeds.set(channel, next);
   }
+  sessionSeeds.set(channel, next);
   return next;
 }

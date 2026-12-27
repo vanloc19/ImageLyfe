@@ -5,6 +5,10 @@ import {
   toVirtualPostPublicId,
   isLegacyVirtualPostId,
   isPublicVirtualPostIdShape,
+  toVirtualStoryPublicId,
+  isLegacyVirtualStoryId,
+  isPublicVirtualStoryIdShape,
+  isVirtualStoryId,
 } from '@imagelyfe/common';
 
 test('virtual post IDs map deterministically to 24-hex public IDs', () => {
@@ -45,4 +49,32 @@ test('migration mapStoredId rewrites legacy post and seed comment ids only', asy
   assert.equal(mapStoredId('vcmt_vpost_01_3_r2'), `vcmt_${pub}_3_r2`);
   assert.equal(mapStoredId('vcmt_683c2de19204ce088206d2ad_43_r1'), 'vcmt_683c2de19204ce088206d2ad_43_r1');
   assert.equal(mapStoredId('683c2de19204ce088206d2ad'), '683c2de19204ce088206d2ad');
+});
+
+test('virtual story IDs map deterministically to 24-hex public IDs and middleware redirects legacy URLs', () => {
+  const id = toVirtualStoryPublicId('vstory_vuser_16_0');
+  assert.equal(id, toVirtualStoryPublicId('vstory_vuser_16_0'));
+  assert.match(id, /^f1d1[0-9a-f]{20}$/);
+  assert.equal(isPublicVirtualStoryIdShape(id), true);
+  assert.equal(isVirtualStoryId(id), true);
+  assert.equal(isVirtualStoryId('vstory_vuser_16_0'), true);
+  assert.equal(isLegacyVirtualStoryId('vstory_vuser_16_0'), true);
+  assert.equal(isLegacyVirtualStoryId(id), false);
+  assert.notEqual(id, toVirtualStoryPublicId('vstory_vuser_16_1'));
+
+  const ts = fs.readFileSync(new URL('../../apps/web/src/utils/virtualPostIds.ts', import.meta.url), 'utf8');
+  const middleware = fs.readFileSync(new URL('../../apps/web/src/middleware.ts', import.meta.url), 'utf8');
+  assert.match(ts, /VIRTUAL_STORY_ID_PREFIX = "f1d1"/);
+  assert.match(middleware, /isLegacyVirtualStoryId/);
+  assert.match(middleware, /toVirtualStoryPublicId/);
+
+  const js = ts
+    .replace(/export const/g, 'const')
+    .replace(/export function/g, 'function')
+    .replace(/\(legacyId: string\): string/g, '(legacyId)')
+    .replace(/\(id: string\): boolean/g, '(id)')
+    .replace(/\(str: string, seed: number\): number/g, '(str, seed)')
+    .replace(/export /g, '');
+  const fn = new Function(`${js}; return toVirtualStoryPublicId;`);
+  assert.equal(fn()('vstory_vuser_16_0'), id);
 });

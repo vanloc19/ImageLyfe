@@ -1,5 +1,5 @@
 import { User, Post, Comment, VirtualInteraction, IssueReport, Story } from '@imagelyfe/db';
-import { VIRTUAL_USERS, EXTENDED_USERS, getVirtualUserByIdentifier, getVirtualPostById, getVirtualPostsByUsername, getBuffedFollowersForUsername, getVirtualStoryStatusMap, getCache, setCache, invalidateUserCaches, invalidateFeedCaches, formatGeoPlace, buildHasCheckMarkExpr, buildIsRealUserExpr, buildScoreExpr, isProfileIndexWorthy, pingPublicPaths } from '@imagelyfe/common';
+import { VIRTUAL_USERS, EXTENDED_USERS, getVirtualUserByIdentifier, getVirtualPostById, getVirtualPostsByUsername, getBuffedFollowersForUsername, getVirtualStoryStatusMap, getCache, setCache, getOrSetCache, invalidateUserCaches, invalidateFeedCaches, formatGeoPlace, buildHasCheckMarkExpr, buildIsRealUserExpr, buildScoreExpr, isProfileIndexWorthy, pingPublicPaths } from '@imagelyfe/common';
 import { uploadImage, deleteMedia } from '@imagelyfe/media';
 import mongoose from "mongoose";
 import { ensureVirtualUserDoc } from "../services/virtualMessengerSeed.js";
@@ -445,89 +445,98 @@ export const getPublicSitemapUsers = async (req, res) => {
     const requestedLimit = Number.parseInt(String(req.query.limit || "200"), 10);
     const limit = Number.isNaN(requestedLimit)
       ? 200
-      : Math.min(Math.max(requestedLimit, 1), 500);
+      : Math.min(Math.max(requestedLimit, 1), 5000);
+    const includeExtended = String(req.query.includeAll || "") === "1";
 
-    const dbUserDocs = await User.find({
-      isPrivate: { $ne: true },
-      username: { $exists: true, $ne: "" },
-    })
-      .sort({ updatedAt: -1, createdAt: -1 })
-      .limit(500)
-      .select("_id username fullName bio profilePicture checkMark email isFake isVirtual updatedAt createdAt")
-      .lean();
+    const cacheKey = `sitemap:users:${limit}:${includeExtended ? 1 : 0}`;
+    const payload = await getOrSetCache(cacheKey, 300_000, async () => {
+      const dbUserDocs = await User.find({
+        isPrivate: { $ne: true },
+        username: { $exists: true, $ne: "" },
+      })
+        .sort({ updatedAt: -1, createdAt: -1 })
+        .limit(5000)
+        .select("_id username fullName bio profilePicture checkMark email isFake isVirtual updatedAt createdAt")
+        .lean();
 
-    const realPostsAuthorIds = new Set();
-    const realPostAuthorRows = await Post.aggregate([
-      { $group: { _id: "$author", count: { $sum: 1 } } },
-    ]);
-    for (const row of realPostAuthorRows) {
-      if (row.count > 0) realPostsAuthorIds.add(String(row._id));
-    }
-
-    const seen = new Set();
-    const users = [];
-    const virtualUsernames = new Set(
-      [...VIRTUAL_USERS, ...EXTENDED_USERS].map((u) => String(u.username || "").toLowerCase())
-    );
-
-    const pushIfWorthy = (candidate) => {
-      const uname = String(candidate.username || "").trim();
-      if (!uname || seen.has(uname.toLowerCase())) return;
-      seen.add(uname.toLowerCase());
-      if (!isProfileIndexWorthy(candidate)) return;
-      users.push({
-        username: uname,
-        fullName: candidate.fullName || uname,
-        bio: candidate.bio || "",
-        profilePicture: candidate.profilePicture || "",
-        postsCount: candidate.postsCount || 0,
-        // Never fabricate a date: unknown profile dates stay null so the sitemap omits lastmod.
-        updatedAt: candidate.updatedAt || null,
-      });
-    };
-
-    for (const u of dbUserDocs) {
-      const uname = String(u.username || "").trim();
-      if (!uname) continue;
-      const isVirtualDoc =
-        String(u.email || "").toLowerCase().endsWith("@virtual.ig.local") ||
-        Boolean(u.isFake) ||
-        Boolean(u.isVirtual) ||
-        virtualUsernames.has(uname.toLowerCase());
-      if (isVirtualDoc) {
-        // Virtual DB docs are shadow rows; handle curated personas separately below with curated metadata.
-        continue;
+      const realPostsAuthorIds = new Set();
+      const realPostAuthorRows = await Post.aggregate([
+        { $group: { _id: "$author", count: { $sum: 1 } } },
+      ]);
+      for (const row of realPostAuthorRows) {
+        if (row.count > 0) realPostsAuthorIds.add(String(row._id));
       }
-      const hasRealPosts = realPostsAuthorIds.has(String(u._id));
-      pushIfWorthy({
-        username: uname,
-        fullName: u.fullName,
-        bio: u.bio || "",
-        profilePicture: u.profilePicture || "",
-        postsCount: hasRealPosts ? 1 : 0,
-        updatedAt: u.updatedAt || u.createdAt || null,
-      });
-    }
 
-    // Curated virtual personas: only those with a real bio, avatar, and generated posts.
-    for (const vu of VIRTUAL_USERS) {
-      if (users.length >= limit) break;
-      const vPosts = getVirtualPostsByUsername(vu.username) || [];
-      pushIfWorthy({
-        username: vu.username,
-        fullName: vu.fullName,
-        bio: vu.bio || "",
-        profilePicture: vu.profilePicture || "",
-        postsCount: vPosts.length,
-        updatedAt: null,
-      });
-    }
+      const seen = new Set();
+      const users = [];
+      const virtualUsernames = new Set(
+        [...VIRTUAL_USERS, ...EXTENDED_USERS].map((u) => String(u.username || "").toLowerCase())
+      );
 
-    res.set("Cache-Control", "public, max-age=300, s-maxage=600");
-    return res.status(200).json({
-      success: true,
-      users: users.slice(0, limit),
+      const pushIfWorthy = (candidate, isReal = false) => {
+        const uname = String(candidate.username || "").trim();
+        if (!uname || seen.has(uname.toLowerCase())) return;
+        seen.add(uname.toLowerCase());
+        if (!isReal && !isProfileIndexWorthy(candidate)) return;
+        users.push({
+          username: uname,
+          fullName: candidate.fullName || uname,
+          bio: candidate.bio || "",
+          profilePicture: candidate.profilePicture || "",
+          postsCount: candidate.postsCount || 0,
+          // Never fabricate a date: unknown/virtual profile dates stay null so the sitemap omits lastmod.
+          updatedAt: candidate.updatedAt || null,
+        });
+      };
+
+      for (const u of dbUserDocs) {
+        const uname = String(u.username || "").trim();
+        if (!uname) continue;
+        const isVirtualDoc =
+          String(u.email || "").toLowerCase().endsWith("@virtual.ig.local") ||
+          Boolean(u.isFake) ||
+          Boolean(u.isVirtual) ||
+          virtualUsernames.has(uname.toLowerCase());
+        if (isVirtualDoc) continue;
+        const hasRealPosts = realPostsAuthorIds.has(String(u._id));
+        pushIfWorthy(
+          {
+            username: uname,
+            fullName: u.fullName,
+            bio: u.bio || "",
+            profilePicture: u.profilePicture || "",
+            postsCount: hasRealPosts ? 1 : 0,
+            updatedAt: u.updatedAt || u.createdAt || null,
+          },
+          true
+        );
+      }
+
+      const personaPool = includeExtended
+        ? [...VIRTUAL_USERS, ...EXTENDED_USERS]
+        : VIRTUAL_USERS;
+      for (const vu of personaPool) {
+        if (users.length >= limit) break;
+        const vPosts = getVirtualPostsByUsername(vu.username) || [];
+        pushIfWorthy({
+          username: vu.username,
+          fullName: vu.fullName,
+          bio: vu.bio || "",
+          profilePicture: vu.profilePicture || "",
+          postsCount: vPosts.length,
+          updatedAt: null,
+        });
+      }
+
+      return {
+        success: true,
+        total: users.length,
+        users: users.slice(0, limit),
+      };
     });
+
+    res.set("Cache-Control", "public, max-age=300, s-maxage=600, stale-while-revalidate=600");
+    return res.status(200).json(payload);
   } catch (error) {
     console.error("Lỗi khi lấy sitemap người dùng:", error);
     return res.status(500).json({ success: false, message: "Lỗi máy chủ" });

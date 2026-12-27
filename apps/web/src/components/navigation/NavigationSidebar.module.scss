@@ -14,7 +14,9 @@
   left: 0;
   overflow: visible;
   scrollbar-width: none;
-  transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  transition:
+    width 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    border-right-color 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 
   &::-webkit-scrollbar {
     display: none;
@@ -420,6 +422,14 @@
     .navItem {
       padding: 0 !important;
     }
+  }
+}
+
+/* Hide the rail's right divider while Search / Notification drawer is open
+   so the sidebar visually expands seamlessly into the drawer width. */
+@media (min-width: 769px) {
+  .sidebar.panelOpen {
+    border-right-color: transparent;
   }
 }
 

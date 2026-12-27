@@ -1,6 +1,6 @@
 // server/home.ts
 import { SuggestUsersResponse } from "@/types/User";
-import { invalidateSWR } from "@/utils/fastCache";
+import { dedupeRequest, invalidateSWR, readSWR, writeSWR } from "@/utils/fastCache";
 import { apiFetch, getApiBaseUrl, getUploadApiBaseUrl } from "@/utils/authSession";
 
 const getBaseUrl = () => `${getApiBaseUrl()}/home`;
@@ -30,9 +30,17 @@ export const getHomePosts = async (page = 1, limit = 10, seed?: number) => {
 
 export const suggestUsers = async (
   page = 1,
-  limit = 5
+  limit = 5,
+  options?: { forceFresh?: boolean }
 ): Promise<SuggestUsersResponse> => {
-  try {
+  const cacheKey = `suggest:${page}:${limit}`;
+  if (!options?.forceFresh) {
+    const cached = readSWR<SuggestUsersResponse>(cacheKey, 120_000);
+    if (cached?.isFresh) {
+      return cached.data;
+    }
+  }
+  return dedupeRequest(`req:${cacheKey}`, async () => {
     const response = await apiFetch(
       `${getBaseUrl()}/suggestUsers?page=${page}&limit=${limit}`,
       {
@@ -46,20 +54,59 @@ export const suggestUsers = async (
       throw new Error(errorData.message || "Không thể lấy danh sách gợi ý");
     }
 
-    const data = await response.json();
-    return data as SuggestUsersResponse;
-  } catch (error) {
-    throw error;
-  }
+    const data = (await response.json()) as SuggestUsersResponse;
+    writeSWR(cacheKey, data);
+    return data;
+  });
 };
 
-// Lấy stories cho trang chủ
-export const getStoryHome = async () => {
-  try {
-    const response = await apiFetch(`${getBaseUrl()}/getStoryHome`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-    });
+export interface StoryHomePageResponse {
+  stories: unknown[];
+  page: number;
+  limit: number;
+  totalAuthors: number;
+  hasMore: boolean;
+  seed: number;
+}
+
+// Lấy stories cho trang chủ (mặc định limit=10 tác giả/lần, seed mới khi reload trang)
+export const getStoryHome = async (options?: {
+  page?: number;
+  limit?: number;
+  seed?: number;
+  forceFresh?: boolean;
+}): Promise<StoryHomePageResponse> => {
+  const page = options?.page && options.page > 0 ? Math.floor(options.page) : 1;
+  const limit =
+    options?.limit && options.limit > 0 ? Math.min(Math.floor(options.limit), 50) : 10;
+  const seed = options?.seed && options.seed > 0 ? options.seed : undefined;
+
+  const canUseCache = Boolean(seed) && !options?.forceFresh;
+  const cacheKey = `stories:home:${page}:${limit}:${seed || "fresh"}`;
+  if (canUseCache) {
+    const cached = readSWR<StoryHomePageResponse>(cacheKey, 60_000);
+    if (cached?.isFresh) {
+      return cached.data;
+    }
+  }
+
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+  });
+  if (seed) {
+    params.set("seed", String(seed));
+  }
+
+  const fetcher = async (): Promise<StoryHomePageResponse> => {
+    const response = await apiFetch(
+      `${getBaseUrl()}/getStoryHome?${params.toString()}`,
+      {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
+        ...(options?.forceFresh || !seed ? { cache: "no-store" as const } : {}),
+      }
+    );
 
     if (!response.ok) {
       const errorData = await response.json();
@@ -67,10 +114,21 @@ export const getStoryHome = async () => {
     }
 
     const data = await response.json();
-    return data.stories; // vì trong controller trả về { success, stories }
-  } catch (error) {
-    throw error;
-  }
+    const result: StoryHomePageResponse = {
+      stories: Array.isArray(data?.stories) ? data.stories : [],
+      page: Number(data?.page) || page,
+      limit: Number(data?.limit) || limit,
+      totalAuthors: Number(data?.totalAuthors) || 0,
+      hasMore: Boolean(data?.hasMore),
+      seed: Number(data?.seed) || seed || 0,
+    };
+    if (result.seed > 0) {
+      writeSWR(`stories:home:${result.page}:${result.limit}:${result.seed}`, result);
+    }
+    return result;
+  };
+
+  return canUseCache ? dedupeRequest(`req:${cacheKey}`, fetcher) : fetcher();
 };
 
 // Tạo story mới

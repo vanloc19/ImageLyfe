@@ -17,14 +17,19 @@ import { useHandleUserClick } from "@/hooks/useHandleUserClick";
 import { SuggestionsSkeleton } from "@/components/skeleton/FeedSkeleton";
 import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import AccountSwitcherModal from "@/components/auth/AccountSwitcherModal";
+import { readSWR } from "@/utils/fastCache";
+import type { SuggestUsersResponse } from "@/types/User";
 
 interface RootState {
   followUnfollow: FollowUnfollowSliceState;
 }
 
 export default function Suggestions() {
-  const [suggestedUsers, setSuggestedUsers] = useState<UserSuggestion[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedSuggest = readSWR<SuggestUsersResponse>("suggest:1:5", 120_000);
+  const [suggestedUsers, setSuggestedUsers] = useState<UserSuggestion[]>(
+    () => (cachedSuggest?.data?.users as UserSuggestion[]) || []
+  );
+  const [loading, setLoading] = useState(() => !cachedSuggest?.data?.users?.length);
   const [showAll, setShowAll] = useState(false);
   const [isSwitchAccountOpen, setIsSwitchAccountOpen] = useState(false);
   const dispatch = useDispatch<AppDispatch>();

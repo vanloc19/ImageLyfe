@@ -6,29 +6,55 @@ import { getStoriesByUser } from "@/services/StoryService";
 import { socketService } from "@/libs/SocketClient";
 import { initialState, Story, GroupedStory } from "@/types/Story";
 
-// Thunk async để lấy stories từ API
+export interface FetchStoryHomeArgs {
+  page?: number;
+  limit?: number;
+  seed?: number;
+  append?: boolean;
+  forceFresh?: boolean;
+}
+
+function groupStoriesByAuthor(stories: Story[]): GroupedStory[] {
+  const grouped: Record<string, Story[]> = {};
+  stories.forEach((story) => {
+    const authorId = story?.author?._id;
+    if (!authorId) return;
+    if (!grouped[authorId]) {
+      grouped[authorId] = [];
+    }
+    grouped[authorId].push(story);
+  });
+  return Object.values(grouped).map((storyArr) => ({
+    author: storyArr[0].author,
+    stories: storyArr,
+    allViewed:
+      storyArr.length > 0 && storyArr.every((s) => Boolean(s.hasViewed)),
+  }));
+}
+
+// Thunk async để lấy stories từ API theo từng trang 10 tác giả
 export const fetchStoryHome = createAsyncThunk(
   "story/fetchStoryHome",
-  async (_, { rejectWithValue }) => {
+  async (args: FetchStoryHomeArgs | undefined, { rejectWithValue }) => {
     try {
-      const stories: Story[] = await getStoryHome();
-      // Group stories by author._id
-      const grouped: Record<string, Story[]> = {};
-      stories.forEach((story) => {
-        const authorId = story.author._id;
-        if (!grouped[authorId]) {
-          grouped[authorId] = [];
-        }
-        grouped[authorId].push(story);
+      const page = args?.page ?? 1;
+      const limit = args?.limit ?? 10;
+      const response = await getStoryHome({
+        page,
+        limit,
+        seed: args?.seed,
+        forceFresh: args?.forceFresh,
       });
-      // Convert to array: each item is { author, stories: [...], allViewed }
-      const result: GroupedStory[] = Object.values(grouped).map((storyArr) => ({
-        author: storyArr[0].author,
-        stories: storyArr,
-        allViewed:
-          storyArr.length > 0 && storyArr.every((s) => Boolean(s.hasViewed)),
-      }));
-      return result;
+      const result = groupStoriesByAuthor(response.stories as Story[]);
+      return {
+        groups: result,
+        page: response.page,
+        limit: response.limit,
+        totalAuthors: response.totalAuthors,
+        hasMore: response.hasMore,
+        seed: response.seed,
+        append: Boolean(args?.append && page > 1),
+      };
     } catch (error: unknown) {
       let errorMessage = "Đã xảy ra lỗi";
       if (error instanceof Error) {
@@ -64,6 +90,12 @@ export const storySlice = createSlice({
     currentUserStories: [] as Story[], // stories của user đang xem
     isPlaying: true,
     isMuted: false,
+    page: 0,
+    limit: 10,
+    totalAuthors: 0,
+    hasMore: true,
+    loadingMore: false,
+    seed: null as number | null,
     viewedStoryIds: {} as Record<string, boolean>,
     viewedAuthorIds: {} as Record<string, boolean>,
     storyViewers: {} as Record<string, Array<{ _id: string; username: string; fullName: string; profilePicture?: string; viewedAt: string }>>,
@@ -74,6 +106,11 @@ export const storySlice = createSlice({
       state.stories = [];
       state.error = null;
       state.loading = false;
+      state.loadingMore = false;
+      state.page = 0;
+      state.totalAuthors = 0;
+      state.hasMore = true;
+      state.seed = null;
       state.currentUserStories = [];
       state.isPlaying = true;
       state.isMuted = false;
@@ -135,14 +172,39 @@ export const storySlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchStoryHome.pending, (state) => {
-        state.loading = true;
-        state.error = null;
+      .addCase(fetchStoryHome.pending, (state, action) => {
+        const isAppend = Boolean(
+          action.meta.arg?.append && (action.meta.arg?.page ?? 1) > 1
+        );
+        if (isAppend) {
+          state.loadingMore = true;
+        } else {
+          state.loading = true;
+          state.error = null;
+        }
       })
       .addCase(fetchStoryHome.fulfilled, (state, action) => {
-        state.loading = false;
-        state.stories = action.payload;
-        action.payload.forEach((group) => {
+        const { groups, page, limit, totalAuthors, hasMore, seed, append } =
+          action.payload;
+        if (append) {
+          state.loadingMore = false;
+          const existingIds = new Set(state.stories.map((g) => g.author._id));
+          groups.forEach((g) => {
+            if (!existingIds.has(g.author._id)) {
+              existingIds.add(g.author._id);
+              state.stories.push(g);
+            }
+          });
+        } else {
+          state.loading = false;
+          state.stories = groups;
+        }
+        state.page = page;
+        state.limit = limit;
+        state.totalAuthors = totalAuthors;
+        state.hasMore = hasMore;
+        state.seed = seed || state.seed;
+        groups.forEach((group) => {
           group.stories.forEach((s) => {
             if (s.hasViewed) {
               state.viewedStoryIds[s._id] = true;
@@ -160,8 +222,15 @@ export const storySlice = createSlice({
         });
       })
       .addCase(fetchStoryHome.rejected, (state, action) => {
-        state.loading = false;
-        state.error = action.payload as string;
+        const isAppend = Boolean(
+          action.meta.arg?.append && (action.meta.arg?.page ?? 1) > 1
+        );
+        if (isAppend) {
+          state.loadingMore = false;
+        } else {
+          state.loading = false;
+          state.error = action.payload as string;
+        }
       })
       .addCase(getStoryById.pending, (state) => {
         state.loading = true;

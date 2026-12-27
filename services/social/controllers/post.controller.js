@@ -355,6 +355,16 @@ export const deletePostById = async (req, res) => {
     invalidateFeedCaches();
     invalidateUserCaches(currentUserId);
     if (currentUser.username) invalidateUserCaches(currentUser.username);
+    if (!currentUser.isPrivate) {
+      const slugPath =
+        post.type === "video"
+          ? `/reels/${encodeURIComponent(postId)}`
+          : `/post/${encodeURIComponent(postId)}`;
+      void pingPublicPaths([
+        slugPath,
+        ...(currentUser.username ? [`/${encodeURIComponent(currentUser.username)}`] : []),
+      ]).catch(() => {});
+    }
 
     res.status(200).json({ success: true, message: "Xóa bài viết thành công" });
   } catch (error) {
@@ -404,6 +414,18 @@ export const updatePost = async (req, res) => {
 
     invalidateFeedCaches();
     invalidateUserCaches(currentUserId);
+    if (updatedPost?.author && !updatedPost.author.isPrivate) {
+      const slugPath =
+        updatedPost.type === "video"
+          ? `/reels/${encodeURIComponent(postId)}`
+          : `/post/${encodeURIComponent(postId)}`;
+      void pingPublicPaths([
+        slugPath,
+        ...(updatedPost.author.username
+          ? [`/${encodeURIComponent(updatedPost.author.username)}`]
+          : []),
+      ]).catch(() => {});
+    }
 
     res.status(200).json({
       success: true,
@@ -1324,114 +1346,128 @@ export const getPublicSitemapPosts = async (req, res) => {
     const requestedLimit = Number.parseInt(String(req.query.limit || "200"), 10);
     const limit = Number.isNaN(requestedLimit)
       ? 200
-      : Math.min(Math.max(requestedLimit, 1), 500);
-    const videoOnly = String(req.query.type || "").toLowerCase() === "video";
+      : Math.min(Math.max(requestedLimit, 1), 5000);
+    const rawType = String(req.query.type || "all").toLowerCase();
+    const videoOnly = rawType === "video";
+    const imageOnly = rawType === "image";
+    const includeAll = String(req.query.includeAll || "") === "1";
+    const ratioParam = Number(req.query.videoRatio ?? (videoOnly || imageOnly ? 0 : 0.4));
+    const ratio = Number.isFinite(ratioParam) ? Math.max(0, ratioParam) : 0;
 
-    const realQuery = videoOnly ? { type: "video" } : {};
-    const realPosts = await Post.find(realQuery)
-      .sort({ updatedAt: -1, createdAt: -1 })
-      .limit(500)
-      .select("_id caption desc fileUrl posterUrl type media author createdAt updatedAt")
-      .populate("author", "username fullName profilePicture isPrivate checkMark")
-      .lean();
+    const sitemapCacheKey = `sitemap:posts:${rawType}:${limit}:${ratio}:${includeAll ? 1 : 0}`;
+    const cachedPayload = await getOrSetCache(sitemapCacheKey, 300_000, async () => {
+      const realQuery = videoOnly
+        ? { type: "video" }
+        : imageOnly
+        ? { type: { $ne: "video" } }
+        : {};
+      const realPosts = await Post.find(realQuery)
+        .sort({ updatedAt: -1, createdAt: -1 })
+        .limit(5000)
+        .select("_id caption desc fileUrl posterUrl type media author createdAt updatedAt")
+        .populate("author", "username fullName profilePicture isPrivate checkMark")
+        .lean();
 
-    // Full virtual feeds (not truncated to limit) so the gate sees every candidate caption and
-    // duplicates are removed deterministically across the whole virtual catalog.
-    const virtualPool = videoOnly
-      ? VIRTUAL_REELS_FEED.slice()
-      : (() => {
-          const pool = [];
-          const maxLen = Math.max(VIRTUAL_HOME_FEED.length, VIRTUAL_REELS_FEED.length);
-          for (let i = 0; i < maxLen; i++) {
-            if (i < VIRTUAL_HOME_FEED.length) pool.push(VIRTUAL_HOME_FEED[i]);
-            if (i < VIRTUAL_REELS_FEED.length) pool.push(VIRTUAL_REELS_FEED[i]);
+      const virtualPool = videoOnly
+        ? VIRTUAL_REELS_FEED.slice()
+        : imageOnly
+        ? VIRTUAL_HOME_FEED.filter((p) => p?.type !== "video")
+        : (() => {
+            const pool = [];
+            const maxLen = Math.max(VIRTUAL_HOME_FEED.length, VIRTUAL_REELS_FEED.length);
+            for (let i = 0; i < maxLen; i++) {
+              if (i < VIRTUAL_HOME_FEED.length) pool.push(VIRTUAL_HOME_FEED[i]);
+              if (i < VIRTUAL_REELS_FEED.length) pool.push(VIRTUAL_REELS_FEED[i]);
+            }
+            return pool;
+          })();
+
+      const candidates = [];
+      const candidateIds = new Set();
+      const addCandidate = (post, source) => {
+        if (!post || post.author?.isPrivate) return;
+        const id = String(post._id || "");
+        if (!id || candidateIds.has(id)) return;
+        candidateIds.add(id);
+        candidates.push({ seo: buildPublicPostSeoPayload(post), source });
+      };
+      for (const post of realPosts) addCandidate(post, "real");
+      for (const vpost of virtualPool) addCandidate(vpost, "virtual");
+
+      const captionFreq = new Map();
+      if (!includeAll) {
+        for (const { seo } of candidates) {
+          const key = normalizeQualityCaptionKey(seo.caption);
+          if (!key) continue;
+          captionFreq.set(key, (captionFreq.get(key) || 0) + 1);
+        }
+      }
+
+      const worthy = (list) =>
+        list.filter(({ seo, source }) => {
+          if (includeAll) {
+            if (seo.type === "video") {
+              return Boolean((seo.videoUrl || seo.fileUrl) && seo.thumbnailUrl);
+            }
+            return Boolean(seo.fileUrl || (Array.isArray(seo.images) && seo.images.length > 0));
           }
-          return pool;
-        })();
+          if (source === "real") {
+            return Boolean(seo.fileUrl || seo.thumbnailUrl);
+          }
+          const key = normalizeQualityCaptionKey(seo.caption);
+          const duplicateCaption = (captionFreq.get(key) || 0) > 1;
+          return isPostIndexWorthy(seo, { duplicateCaption });
+        });
 
-    // Count caption repeats across lookup candidates so duplicates are excluded coherently.
-    // Dedupe by public ID first: the virtual reels feed overlaps the home feed, and the same
-    // post appearing twice must not look like a duplicate caption.
-    const candidates = [];
-    const candidateIds = new Set();
-    const addCandidate = (post, source) => {
-      if (!post || post.author?.isPrivate) return;
-      const id = String(post._id || "");
-      if (!id || candidateIds.has(id)) return;
-      candidateIds.add(id);
-      candidates.push({ seo: buildPublicPostSeoPayload(post), source });
-    };
-    for (const post of realPosts) addCandidate(post, "real");
-    for (const vpost of virtualPool) addCandidate(vpost, "virtual");
+      const seenIds = new Set();
+      const publicPosts = [];
+      const push = (seo) => {
+        if (publicPosts.length >= limit || seenIds.has(seo._id)) return;
+        seenIds.add(seo._id);
+        publicPosts.push(toSitemapItem(seo));
+      };
 
-    const captionFreq = new Map();
-    for (const { seo } of candidates) {
-      const key = normalizeQualityCaptionKey(seo.caption);
-      if (!key) continue;
-      captionFreq.set(key, (captionFreq.get(key) || 0) + 1);
-    }
-
-    // Order: 6 videos, 4 photos, 5 videos, 4 photos ... but keep dates descending inside each type so
-    // both media types are represented in the sitemap regardless of the limit.
-    const worthy = (list) =>
-      list.filter(({ seo }) => {
-        const key = normalizeQualityCaptionKey(seo.caption);
-        const duplicateCaption = (captionFreq.get(key) || 0) > 1;
-        return isPostIndexWorthy(seo, { duplicateCaption });
-      });
-
-    const seenIds = new Set();
-    const publicPosts = [];
-    const push = (seo) => {
-      if (publicPosts.length >= limit || seenIds.has(seo._id)) return;
-      seenIds.add(seo._id);
-      publicPosts.push(toSitemapItem(seo));
-    };
-
-    const photoCandidates = worthy(candidates.filter((c) => c.seo.type !== "video"));
-    const videoCandidates = worthy(candidates.filter((c) => c.seo.type === "video"));
-    const ratio = Math.max(0, Number(req.query.videoRatio ?? 0.4));
-    if (ratio > 0 && videoCandidates.length > 0) {
-      const totalTarget = Math.min(limit, photoCandidates.length + videoCandidates.length);
-      const videoQuota = Math.min(videoCandidates.length, Math.round(totalTarget * ratio));
-      const photoQuota = Math.min(
-        photoCandidates.length,
-        Math.max(0, totalTarget - videoQuota)
-      );
-      // Interleave in small blocks so both media types appear near the top of the sitemap.
-      const blockSize = 5;
-      let vi = 0;
-      let pi = 0;
-      while (publicPosts.length < limit && (vi < videoQuota || pi < photoQuota)) {
-        for (let n = 0; n < blockSize && vi < videoQuota && publicPosts.length < limit; n++) {
-          push(videoCandidates[vi++].seo);
+      const photoCandidates = worthy(candidates.filter((c) => c.seo.type !== "video"));
+      const videoCandidates = worthy(candidates.filter((c) => c.seo.type === "video"));
+      if (ratio > 0 && videoCandidates.length > 0) {
+        const totalTarget = Math.min(limit, photoCandidates.length + videoCandidates.length);
+        const videoQuota = Math.min(videoCandidates.length, Math.round(totalTarget * ratio));
+        const photoQuota = Math.min(
+          photoCandidates.length,
+          Math.max(0, totalTarget - videoQuota)
+        );
+        const blockSize = 5;
+        let vi = 0;
+        let pi = 0;
+        while (publicPosts.length < limit && (vi < videoQuota || pi < photoQuota)) {
+          for (let n = 0; n < blockSize && vi < videoQuota && publicPosts.length < limit; n++) {
+            push(videoCandidates[vi++].seo);
+          }
+          for (let n = 0; n < blockSize && pi < photoQuota && publicPosts.length < limit; n++) {
+            push(photoCandidates[pi++].seo);
+          }
+          if (vi >= videoQuota && pi >= photoQuota) break;
         }
-        for (let n = 0; n < blockSize && pi < photoQuota && publicPosts.length < limit; n++) {
-          push(photoCandidates[pi++].seo);
+        for (const c of [...videoCandidates.slice(vi), ...photoCandidates.slice(pi)]) {
+          if (publicPosts.length >= limit) break;
+          push(c.seo);
         }
-        if (vi >= videoQuota && pi >= photoQuota) break;
+      } else {
+        for (const c of worthy(candidates)) {
+          if (publicPosts.length >= limit) break;
+          push(c.seo);
+        }
       }
-      // Top up any remaining slots from whichever side still has worthy candidates.
-      for (const c of [...videoCandidates.slice(vi), ...photoCandidates.slice(pi)]) {
-        if (publicPosts.length >= limit) break;
-        push(c.seo);
-      }
-    } else {
-      for (const { seo } of candidates) {
-        if (publicPosts.length >= limit) break;
-        const key = normalizeQualityCaptionKey(seo.caption);
-        const duplicateCaption = (captionFreq.get(key) || 0) > 1;
-        if (!isPostIndexWorthy(seo, { duplicateCaption })) continue;
-        push(seo);
-      }
-    }
 
-    res.set("Cache-Control", "public, max-age=300, s-maxage=600");
-    return res.status(200).json({
-      success: true,
-      totalCandidates: candidates.length,
-      posts: publicPosts,
+      return {
+        success: true,
+        totalCandidates: candidates.length,
+        posts: publicPosts,
+      };
     });
+
+    res.set("Cache-Control", "public, max-age=300, s-maxage=600, stale-while-revalidate=600");
+    return res.status(200).json(cachedPayload);
   } catch (error) {
     console.error("Lỗi khi lấy sitemap bài viết:", error);
     return res.status(500).json({ success: false, message: "Lỗi máy chủ" });

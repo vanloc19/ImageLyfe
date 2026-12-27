@@ -1,5 +1,5 @@
 import { Story, User, ArchivedStorie, StoryMusic } from '@imagelyfe/db';
-import { getVirtualStoriesByUser, isVirtualStoryId, markVirtualStoryViewed, getVirtualUserByIdentifier, invalidateStoryCaches, getCache, setCache } from '@imagelyfe/common';
+import { getVirtualStoriesByUser, isVirtualStoryId, markVirtualStoryViewed, getVirtualUserByIdentifier, invalidateStoryCaches, invalidateCacheByPrefix, getCache, setCache, sendJsonWithEtag } from '@imagelyfe/common';
 import { uploadImage, uploadVideo, uploadAudio } from '@imagelyfe/media';
 import { viewStory } from '../services/story.service.js';
 import { getSocialIO } from '../sockets/socialIO.js';
@@ -277,11 +277,11 @@ export const getStoriesByUser = async (req, res) => {
     const storyUserCacheKey = `story:user:${String(userId).toLowerCase()}:${viewerId || "anon"}`;
     const cachedStoryUser = getCache(storyUserCacheKey);
     if (cachedStoryUser !== undefined) {
-      return res.status(200).json(cachedStoryUser);
+      return sendJsonWithEtag(req, res, cachedStoryUser, 30);
     }
     const sendStoryUser = (payload) => {
       setCache(storyUserCacheKey, payload, 60_000);
-      return res.status(200).json(payload);
+      return sendJsonWithEtag(req, res, payload, 30);
     };
 
     if (!user) {
@@ -365,12 +365,14 @@ export const markStoryViewed = async (req, res) => {
     }
     if (isVirtualStoryId(storyId)) {
       const viewers = markVirtualStoryViewed(storyId, userId);
+      invalidateCacheByPrefix(`story:home:groups:${String(userId)}:`);
       return res.status(200).json({ success: true, storyId, viewers });
     }
     const viewers = await viewStory(storyId, userId);
     if (!viewers) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy story' });
     }
+    invalidateCacheByPrefix(`story:home:groups:${String(userId)}:`);
     const io = getSocialIO();
     if (io) {
       io.emit('story:viewed', { storyId, viewers });

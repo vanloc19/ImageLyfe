@@ -31,9 +31,9 @@ import {
   resetSessionFeedSeed,
   writeSWR,
 } from "@/utils/fastCache";
+import { getAccessToken, subscribeAuthSession } from "@/utils/authSession";
 import { prefetchHomePostsWindow } from "@/utils/mediaPrefetch";
-
-let hasMountedHomeOnce = false;
+import { primeMediaDurationsFromItems } from "@/utils/mediaDurationCache";
 
 export default function Home() {
   const { posts, setPosts, handleLikeRealtime } = usePostContext();
@@ -139,27 +139,19 @@ export default function Home() {
   const notificationItem = navItems.find((item) => item.label === "Thông báo");
   const hasUnreadNotifications = useUnreadNotifications();
 
-  // Load posts đầu tiên (instant SWR hydration on first boot; rotate fresh feed seed on every page switch back to Home)
-  const homeSeedRef = useRef<number>(getSessionFeedSeed("home"));
+  // Load posts đầu tiên (mỗi lần F5 tạo seed mới để cập nhật bài mới; chuyển trang trong SPA giữ nguyên cache + ETag 304)
+  const homeSeedRef = useRef<number>(0);
   const initialFetchingRef = useRef(false);
   useEffect(() => {
-    if (initialFetchingRef.current) return;
-    initialFetchingRef.current = true;
+    const startInitialFetch = () => {
+      if (initialFetchingRef.current) return;
+      if (!getAccessToken()) return;
+      initialFetchingRef.current = true;
 
-    const isReturningVisit = hasMountedHomeOnce;
-    hasMountedHomeOnce = true;
+      const seed = getSessionFeedSeed("home");
+      homeSeedRef.current = seed;
+      const sessionCacheKey = `home:page1:${seed}`;
 
-    if (isReturningVisit) {
-      homeSeedRef.current = resetSessionFeedSeed("home");
-    }
-
-    const seed = homeSeedRef.current;
-    const sessionCacheKey = `home:page1:${seed}`;
-
-    // Instant paint on first boot if PostContext/SWR already holds posts;
-    // when returning from another page, show Skeleton while fetching the fresh rotated feed (matching Reels)
-    let hadInstantData = false;
-    if (!isReturningVisit) {
       const cachedSession = readSWR<{ posts: Post[]; hasMore: boolean }>(
         sessionCacheKey,
         120_000
@@ -168,7 +160,7 @@ export default function Home() {
         cachedSession ||
         readSWR<{ posts: Post[]; hasMore: boolean }>("home:latest", 600_000);
 
-      hadInstantData = postsRef.current.length > 0;
+      let hadInstantData = postsRef.current.length > 0;
       if (!hadInstantData && cachedLatest?.data?.posts?.length) {
         setPosts(cachedLatest.data.posts);
         setHasMore(Boolean(cachedLatest.data.hasMore));
@@ -185,49 +177,54 @@ export default function Home() {
         initialFetchingRef.current = false;
         return;
       }
-    } else {
-      setLoading(true);
-    }
 
-    async function fetchPosts() {
-      try {
-        if (!hadInstantData) setLoading(true);
-        const response = await dedupeRequest(
-          `req:home:1:${seed}`,
-          () => getHomePosts(1, limit, seed)
-        );
-        const fetchedPosts: Post[] = Array.isArray(response?.posts)
-          ? response.posts
-          : [];
-        setPosts(fetchedPosts);
-        setHasMore(Boolean(response?.hasMore));
-        setPage(1);
-        if (fetchedPosts.length > 0) {
-          writeSWR(
-            sessionCacheKey,
-            { posts: fetchedPosts, hasMore: Boolean(response?.hasMore) },
-            { persist: false }
+      async function fetchPosts() {
+        try {
+          if (!hadInstantData) setLoading(true);
+          const response = await dedupeRequest(
+            `req:home:1:${seed}`,
+            () => getHomePosts(1, limit, seed)
           );
-          writeSWR(
-            "home:latest",
-            {
-              posts: fetchedPosts.slice(0, 12),
-              hasMore: Boolean(response?.hasMore),
-            },
-            { persist: true }
-          );
-          prefetchHomePostsWindow(fetchedPosts, 0, 8);
+          const fetchedPosts: Post[] = Array.isArray(response?.posts)
+            ? response.posts
+            : [];
+          setPosts(fetchedPosts);
+          setHasMore(Boolean(response?.hasMore));
+          setPage(1);
+          if (fetchedPosts.length > 0) {
+            primeMediaDurationsFromItems(fetchedPosts);
+            writeSWR(
+              sessionCacheKey,
+              { posts: fetchedPosts, hasMore: Boolean(response?.hasMore) },
+              { persist: false }
+            );
+            writeSWR(
+              "home:latest",
+              {
+                posts: fetchedPosts.slice(0, 12),
+                hasMore: Boolean(response?.hasMore),
+              },
+              { persist: true }
+            );
+            prefetchHomePostsWindow(fetchedPosts, 0, 8);
+          }
+        } catch (err) {
+          if (!hadInstantData && postsRef.current.length === 0) {
+            setError((err as Error).message);
+          }
+        } finally {
+          initialFetchingRef.current = false;
+          setLoading(false);
         }
-      } catch (err) {
-        if (!hadInstantData && postsRef.current.length === 0) {
-          setError((err as Error).message);
-        }
-      } finally {
-        initialFetchingRef.current = false;
-        setLoading(false);
       }
-    }
-    fetchPosts();
+      void fetchPosts();
+    };
+
+    startInitialFetch();
+    const unsubscribe = subscribeAuthSession(startInitialFetch);
+    return () => {
+      unsubscribe();
+    };
   }, [setPosts, limit]);
 
   // Optimized load more with synchronous ref lock (consistent session seed)

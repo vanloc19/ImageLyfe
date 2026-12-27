@@ -14,6 +14,8 @@ import AddStoryItem from "./AddStoryItem";
 import SeketonStory from "./StoryBarSkeleton";
 import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import { isMobileVideoEnvironment } from "@/utils/iosVideoPool";
+import { getAccessToken, subscribeAuthSession } from "@/utils/authSession";
+import { getSessionFeedSeed, resetSessionFeedSeed } from "@/utils/fastCache";
 import CreateStoryModal from "./CreateStoryModal";
 
 interface StoryAuthor {
@@ -26,36 +28,69 @@ interface StoryAuthor {
 export default function StoryUserHome() {
   const dispatch = useAppDispatch();
   const { openStory, prefetchStoryAuthors } = useStory();
-  const { stories, loading, error } = useAppSelector((state) => state.story);
+  const { stories, loading, loadingMore, hasMore, page, seed, error } =
+    useAppSelector((state) => state.story);
   const [showCreateStory, setShowCreateStory] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(15);
   const [canSlidePrev, setCanSlidePrev] = useState(false);
   const [canSlideNext, setCanSlideNext] = useState(false);
   const swiperRef = useRef<SwiperCore | null>(null);
+  const loadingMoreRef = useRef(false);
+  loadingMoreRef.current = loadingMore;
 
   const showSkeleton = useDelayedLoading(
     loading && stories.length === 0,
     180
   );
 
+  const hasRequestedInitialRef = useRef(false);
   useEffect(() => {
-    dispatch(fetchStoryHome());
+    if (stories.length > 0) return;
+    const trigger = () => {
+      if (hasRequestedInitialRef.current || !getAccessToken()) return;
+      hasRequestedInitialRef.current = true;
+      dispatch(
+        fetchStoryHome({
+          page: 1,
+          limit: 10,
+          seed: getSessionFeedSeed("story"),
+        })
+      );
+    };
+    trigger();
+    const unsubscribe = subscribeAuthSession(trigger);
+    return () => {
+      unsubscribe();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const loadNextStoryPage = useCallback(() => {
+    if (!hasMore || loading || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    dispatch(
+      fetchStoryHome({
+        page: page + 1,
+        limit: 10,
+        seed: seed ?? undefined,
+        append: true,
+      })
+    );
+  }, [dispatch, hasMore, loading, page, seed]);
 
   const syncNavArrows = useCallback(
     (swiper?: SwiperCore | null) => {
       const inst = swiper || swiperRef.current;
       if (!inst) return;
       setCanSlidePrev(!inst.isBeginning);
-      setCanSlideNext(!inst.isEnd || visibleCount < stories.length);
-      // Render the tray in windows of 15 instead of mounting every author
-      // (and every priority avatar image) on first load.
-      if (inst.activeIndex > visibleCount - 7 && visibleCount < stories.length) {
-        setVisibleCount((c) => Math.min(stories.length, c + 15));
+      setCanSlideNext(!inst.isEnd || hasMore);
+      if (hasMore && !loading && !loadingMoreRef.current) {
+        const nearEnd = inst.isEnd || inst.activeIndex >= Math.max(0, stories.length - 5);
+        if (nearEnd && stories.length > 0) {
+          loadNextStoryPage();
+        }
       }
     },
-    [stories.length, visibleCount]
+    [hasMore, loading, stories.length, loadNextStoryPage]
   );
 
   useEffect(() => {
@@ -66,7 +101,7 @@ export default function StoryUserHome() {
       }
     }, 120);
     return () => window.clearTimeout(timer);
-  }, [stories.length, syncNavArrows]);
+  }, [stories.length, hasMore, syncNavArrows]);
 
   // Proactively warm upcoming story authors (capped on mobile/iOS to preserve Home active video bandwidth)
   useEffect(() => {
@@ -84,6 +119,9 @@ export default function StoryUserHome() {
   const handleSlideBy = (delta: number) => {
     const inst = swiperRef.current;
     if (!inst) return;
+    if (delta > 0 && hasMore && inst.activeIndex >= Math.max(0, stories.length - 6)) {
+      loadNextStoryPage();
+    }
     const nextIdx = Math.max(
       0,
       Math.min(inst.slides.length - 1, inst.activeIndex + delta)
@@ -99,7 +137,12 @@ export default function StoryUserHome() {
     [openStory, stories]
   );
 
-  if (showSkeleton) {
+  if (
+    showSkeleton ||
+    (stories.length === 0 &&
+      !error &&
+      (loading || !hasRequestedInitialRef.current || !getAccessToken()))
+  ) {
     return <SeketonStory />;
   }
 
@@ -150,7 +193,7 @@ export default function StoryUserHome() {
             <AddStoryItem onClick={() => setShowCreateStory(true)} />
           </SwiperSlide>
 
-          {stories.slice(0, visibleCount).map((grouped, idx) => (
+          {stories.map((grouped, idx) => (
             <SwiperSlide key={grouped.author._id} className="!w-auto">
               <StoryAvatar
                 author={grouped.author}
@@ -171,7 +214,14 @@ export default function StoryUserHome() {
         open={showCreateStory}
         onClose={() => setShowCreateStory(false)}
         onCreated={() => {
-          dispatch(fetchStoryHome());
+          dispatch(
+            fetchStoryHome({
+              page: 1,
+              limit: 10,
+              seed: resetSessionFeedSeed("story"),
+              forceFresh: true,
+            })
+          );
         }}
       />
     </div>

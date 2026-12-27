@@ -8,6 +8,34 @@ import type { User } from "@/types/User";
 //   proxied via same-origin `/api/*`, rotated on every refresh with reuse detection.
 
 const USER_AVATAR_CACHE_KEY = "ig_user_avatar_url";
+const HOME_SESSION_BOOTED_KEY = "ig_home_booted";
+
+export function hasHomeSessionBooted(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.sessionStorage.getItem(HOME_SESSION_BOOTED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function markHomeSessionBooted(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(HOME_SESSION_BOOTED_KEY, "1");
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
+export function clearHomeSessionBooted(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(HOME_SESSION_BOOTED_KEY);
+  } catch {
+    // Ignore storage restrictions
+  }
+}
 
 const SENSITIVE_LEGACY_KEYS = [
   "authToken",
@@ -345,6 +373,7 @@ export function setAuthSession(
     resolvedTtlSec = params.expiresIn && params.expiresIn > 0 ? params.expiresIn : 3600;
     accessExpiresAt = accessToken ? Date.now() + resolvedTtlSec * 1000 : 0;
     if (accessToken) {
+      markHomeSessionBooted();
       clearRetryRefreshTimer();
       scheduleProactiveRefresh(resolvedTtlSec);
     } else {
@@ -401,6 +430,7 @@ export function clearAuthSession(): void {
   clearRetryRefreshTimer();
   purgeSensitiveLocalStorage();
   clearCachedUserAvatar();
+  clearHomeSessionBooted();
   notifyListeners();
 }
 

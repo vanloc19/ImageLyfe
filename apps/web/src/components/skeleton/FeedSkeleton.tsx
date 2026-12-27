@@ -32,20 +32,52 @@ export function SuggestionsSkeleton({ count = 5 }: { count?: number }) {
 }
 
 export function NotificationListSkeleton({ count = 6 }: { count?: number }) {
-  return (
-    <div aria-hidden="true" className="pt-1">
-      <div className="px-5 pt-3.5 pb-2">
-        <SkeletonBox className="h-5 w-20 rounded" />
-      </div>
-      {Array.from({ length: count }).map((_, idx) => (
-        <div key={idx} className="flex items-center gap-3 px-5 py-2.5">
-          <SkeletonBox className="w-11 h-11 rounded-full flex-shrink-0" />
-          <div className="flex-1 min-w-0">
-            <SkeletonBox className="h-[18px] w-4/5 max-w-[240px] rounded" />
-          </div>
-          <SkeletonBox className="w-11 h-11 rounded-ig-button flex-shrink-0" />
+  const firstGroup = Math.min(3, count);
+  const secondGroup = Math.max(0, count - firstGroup);
+  const renderRow = (idx: number) => {
+    const isFollowRow = idx % 3 === 1;
+    return (
+      <div key={idx} className="flex items-center gap-3 px-5 py-2.5">
+        <SkeletonBox className="w-11 h-11 rounded-full flex-shrink-0" />
+        <div className="flex-1 min-w-0 space-y-1.5">
+          <SkeletonBox
+            className={`h-3.5 rounded ${
+              idx % 2 === 0 ? "w-[88%]" : "w-[74%]"
+            }`}
+          />
+          <SkeletonBox
+            className={`h-3 rounded ${
+              isFollowRow ? "w-[52%]" : "w-[60%]"
+            }`}
+          />
         </div>
-      ))}
+        {isFollowRow ? (
+          <SkeletonBox className="h-8 w-[76px] rounded-lg flex-shrink-0" />
+        ) : (
+          <SkeletonBox className="w-11 h-11 rounded-ig-button flex-shrink-0" />
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div aria-hidden="true">
+      <section className="border-t border-[var(--ig-border-subtle)] pt-1">
+        <div className="px-5 pt-3.5 pb-2">
+          <SkeletonBox className="h-4 w-20 rounded" />
+        </div>
+        {Array.from({ length: firstGroup }).map((_, idx) => renderRow(idx))}
+      </section>
+      {secondGroup > 0 && (
+        <section className="border-t border-[var(--ig-border-subtle)] mt-2 pt-1">
+          <div className="px-5 pt-3.5 pb-2">
+            <SkeletonBox className="h-4 w-24 rounded" />
+          </div>
+          {Array.from({ length: secondGroup }).map((_, idx) =>
+            renderRow(idx + firstGroup)
+          )}
+        </section>
+      )}
     </div>
   );
 }

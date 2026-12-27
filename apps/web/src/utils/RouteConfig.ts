@@ -23,6 +23,7 @@ export function isPublicContentRoute(pathname: string): boolean {
   if (
     pathname === "/" ||
     pathname === "/about" ||
+    pathname.startsWith("/about/") ||
     pathname === "/privacy" ||
     pathname === "/terms" ||
     pathname === "/explore" ||
@@ -62,6 +63,8 @@ export function isPublicViewRoute(pathname: string | null): boolean {
   if (isRestrictedPrefix) return false;
 
   if (
+    pathname === "/about" ||
+    pathname.startsWith("/about/") ||
     pathname === "/explore" ||
     pathname.startsWith("/explore/") ||
     pathname === "/reels" ||

@@ -1,4 +1,5 @@
 import { Notification } from '@imagelyfe/db';
+import { invalidateNotificationCaches } from '@imagelyfe/common';
 
 let socketIO = null;
 
@@ -39,6 +40,7 @@ export async function createNotification({ user, type, fromUser, post = null, co
     const existed = await Notification.findOne({ user, type: notificationType, fromUser, post, comment });
     if (existed) return;
     const notification = await Notification.create({ user, type: notificationType, fromUser, post, comment });
+    invalidateNotificationCaches(user);
     await emitPopulatedNotification(notification, user);
     return;
   }
@@ -47,17 +49,20 @@ export async function createNotification({ user, type, fromUser, post = null, co
     const existed = await Notification.findOne({ user, type: 'reply', fromUser, post, comment });
     if (existed) return;
     const notification = await Notification.create({ user, type: 'reply', fromUser, post, comment });
+    invalidateNotificationCaches(user);
     await emitPopulatedNotification(notification, user);
     return;
   }
   // Các loại khác (follow...)
   const notification = await Notification.create({ user, type, fromUser, post, comment });
+  invalidateNotificationCaches(user);
   await emitPopulatedNotification(notification, user);
 }
 
 // Xóa notification like khi unlike
 export async function removeLikeNotification({ user, fromUser, post }) {
   await Notification.deleteOne({ user, type: 'like', fromUser, post });
+  invalidateNotificationCaches(user);
 }
 
 // Đổi export sang CommonJS cho notification service

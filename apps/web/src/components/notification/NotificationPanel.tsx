@@ -15,6 +15,15 @@ import { getVideoPosterUrl } from "@/utils/mediaUrl";
 import { NotificationListSkeleton } from "@/components/skeleton/FeedSkeleton";
 import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import { notifyNotificationsRead } from "@/hooks/useUnreadNotifications";
+import { readSWR, writeSWR } from "@/utils/fastCache";
+
+type CachedNotifState = {
+  notifications: NotificationType[];
+  hasMore: boolean;
+  nextCursor: string | null;
+};
+
+const NOTIF_CACHE_TTL_MS = 60_000;
 
 type FilterTab = "all" | "like" | "comment" | "follow";
 
@@ -167,11 +176,16 @@ function getActionCopy(n: NotificationType): string {
 export default function Notification({
   onClose,
 }: { onClose?: () => void } = {}) {
-  const [notifications, setNotifications] = useState<NotificationType[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCache = readSWR<CachedNotifState>("notif:tab:all", NOTIF_CACHE_TTL_MS);
+  const [notifications, setNotifications] = useState<NotificationType[]>(
+    () => initialCache?.data?.notifications || []
+  );
+  const [loading, setLoading] = useState(() => !initialCache?.data);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(false);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(() => Boolean(initialCache?.data?.hasMore));
+  const [nextCursor, setNextCursor] = useState<string | null>(
+    () => initialCache?.data?.nextCursor ?? null
+  );
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
   const loadingMoreRef = useRef(false);
@@ -201,10 +215,24 @@ export default function Notification({
   };
 
   useEffect(() => {
+    const cacheKey = `notif:tab:${activeTab}`;
+    const cached = readSWR<CachedNotifState>(cacheKey, NOTIF_CACHE_TTL_MS);
+    if (cached?.data) {
+      setNotifications(cached.data.notifications);
+      setHasMore(cached.data.hasMore);
+      setNextCursor(cached.data.nextCursor);
+      setLoading(false);
+      setError(null);
+      if (cached.isFresh) {
+        return;
+      }
+    } else {
+      setLoading(true);
+      setError(null);
+    }
+
     const controller = new AbortController();
     let ignore = false;
-    setLoading(true);
-    setError(null);
     loadingMoreRef.current = false;
 
     fetchNotificationsPage<NotificationType>({
@@ -218,6 +246,11 @@ export default function Notification({
         setNotifications(list);
         setHasMore(page.hasMore);
         setNextCursor(page.nextCursor);
+        writeSWR<CachedNotifState>(cacheKey, {
+          notifications: list,
+          hasMore: page.hasMore,
+          nextCursor: page.nextCursor,
+        });
         if (!markedReadOnceRef.current) {
           markedReadOnceRef.current = true;
           if (list.some((n) => !n.isRead)) {
@@ -225,9 +258,15 @@ export default function Notification({
             markNotificationsAsRead()
               .then(() => {
                 if (!ignore) {
-                  setNotifications((prev) =>
-                    prev.map((item) => ({ ...item, isRead: true })),
-                  );
+                  setNotifications((prev) => {
+                    const next = prev.map((item) => ({ ...item, isRead: true }));
+                    writeSWR<CachedNotifState>(cacheKey, {
+                      notifications: next,
+                      hasMore: page.hasMore,
+                      nextCursor: page.nextCursor,
+                    });
+                    return next;
+                  });
                 }
               })
               .catch(() => {});
@@ -237,7 +276,7 @@ export default function Notification({
         }
       })
       .catch(() => {
-        if (!ignore && !controller.signal.aborted) {
+        if (!ignore && !controller.signal.aborted && !cached?.data) {
           setError("Không thể tải thông báo");
         }
       })
@@ -287,14 +326,20 @@ export default function Notification({
       if (!incoming?._id) return;
       setNotifications((prev) => {
         if (prev.some((n) => n._id === incoming._id)) return prev;
-        return [incoming, ...prev];
+        const next = [incoming, ...prev];
+        writeSWR<CachedNotifState>(`notif:tab:all`, {
+          notifications: next,
+          hasMore,
+          nextCursor,
+        });
+        return next;
       });
     };
     socketService.onNotificationNew(handleNewNotification);
     return () => {
       socketService.offNotificationNew(handleNewNotification);
     };
-  }, []);
+  }, [hasMore, nextCursor]);
 
   const filteredNotifications = useMemo(() => {
     if (activeTab === "all") return notifications;

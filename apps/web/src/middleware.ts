@@ -3,7 +3,9 @@ import type { NextRequest } from "next/server";
 import { isAuthRoute, isPublicContentRoute } from "@/utils/RouteConfig";
 import {
   isLegacyVirtualPostId,
+  isLegacyVirtualStoryId,
   toVirtualPostPublicId,
+  toVirtualStoryPublicId,
 } from "@/utils/virtualPostIds";
 
 export function middleware(request: NextRequest) {
@@ -43,6 +45,18 @@ export function middleware(request: NextRequest) {
     }
   }
 
+  // Permanent 301 for legacy virtual story IDs (`vstory_*`) to clean 24-hex public IDs.
+  const legacyStoryMatch = /^\/story\/([^/]+)$/.exec(pathname);
+  if (legacyStoryMatch) {
+    const id = decodeURIComponent(legacyStoryMatch[1]);
+    if (isLegacyVirtualStoryId(id)) {
+      const publicId = toVirtualStoryPublicId(id);
+      const nextUrl = new URL(`/story/${encodeURIComponent(publicId)}`, request.url);
+      nextUrl.search = request.nextUrl.search;
+      return NextResponse.redirect(nextUrl, 301);
+    }
+  }
+
   // Canonicalize plural /posts/<id> to /post/<id> with a clean HTTP 308 permanent redirect
   if (pathname.startsWith("/posts/") && pathname.length > "/posts/".length) {
     const rest = pathname.slice("/posts/".length);
@@ -70,6 +84,6 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!api|_next/static|_next/image|favicon\\.ico|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico|css|js|woff2?|ttf|map|html)$).*)",
+    "/((?!api|_next/static|_next/image|favicon\\.ico|robots\\.txt|sitemap(?:-[a-z]+)?\\.xml|video-sitemap\\.xml|manifest\\.webmanifest|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico|css|js|woff2?|ttf|map|html|txt)$).*)",
   ],
 };

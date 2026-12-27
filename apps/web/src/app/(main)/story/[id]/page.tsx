@@ -7,6 +7,7 @@ import { fetchStoryHome, getStoryById } from "@/store/story";
 import StoryModal, {
   type StoryAuthorCarouselItem,
 } from "@/components/story/StoryModal";
+import LoadingSpinner from "@/components/common/LoadingSpinner";
 import { getVideoPosterUrl } from "@/utils/mediaUrl";
 import { pauseAllStoryVideos } from "@/utils/iosVideoPool";
 
@@ -322,19 +323,8 @@ export default function StoryPageDetail() {
         className="hidden"
       />
       {!group || !modalStories.length ? (
-        <div
-          data-story-stage-loading="true"
-          className="fixed inset-0 z-[1000] flex items-center justify-center bg-[#1a1a1a]"
-        >
-          <div
-            className="relative flex items-center justify-center rounded-xl bg-[#262626]"
-            style={{
-              width: "min(92vw, 420px)",
-              height: "min(88dvh, 748px)",
-            }}
-          >
-            <div className="w-7 h-7 rounded-full border-2 border-white/25 border-t-white animate-spin" />
-          </div>
+        <div data-story-stage-loading="true">
+          <LoadingSpinner />
         </div>
       ) : (
         <StoryModal

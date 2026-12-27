@@ -6,6 +6,7 @@ import LoginComponent from "@/components/auth/LoginContainer";
 import LoadingSpinner from "@/components/common/LoadingSpinner";
 import {
   getAccessToken,
+  hasHomeSessionBooted,
   hasSessionHintCookie,
   isAccountSwitchInProgress,
   isOAuthInFlight,
@@ -33,10 +34,21 @@ export default function HomeGate({
           new URLSearchParams(window.location.search).has("oauthCode")))
   );
   const [restoring, setRestoring] = useState<boolean>(
-    () => (initialHasSession || hasSessionHintCookie()) && !getAccessToken()
+    () =>
+      (initialHasSession || hasSessionHintCookie()) &&
+      !getAccessToken() &&
+      !hasHomeSessionBooted()
+  );
+  const [alreadyBooted, setAlreadyBooted] = useState<boolean>(() =>
+    hasHomeSessionBooted()
+  );
+
+  const [authResolved, setAuthResolved] = useState<boolean>(() =>
+    Boolean(getAccessToken())
   );
 
   useEffect(() => {
+    setAlreadyBooted(hasHomeSessionBooted());
     let cancelled = false;
     const syncAuth = () => {
       if (cancelled) return;
@@ -45,11 +57,15 @@ export default function HomeGate({
         isOAuthInFlight();
       const authed = Boolean(getAccessToken());
       const switching = isAccountSwitchInProgress();
+      const booted = hasHomeSessionBooted();
+      setAlreadyBooted(booted);
       setHasSession(authed);
       setPendingOAuth(Boolean((hasOAuthCode || switching) && !authed));
       if (authed) {
+        setAuthResolved(true);
         setRestoring(false);
       } else if (!hasOAuthCode && !switching && !hasSessionHintCookie()) {
+        setAuthResolved(true);
         setRestoring(false);
       }
     };
@@ -76,13 +92,22 @@ export default function HomeGate({
     };
   }, [initialHasSession]);
 
-  if (pendingOAuth || restoring || isOAuthInFlight() || isAccountSwitchInProgress()) {
+  if (pendingOAuth || isOAuthInFlight() || isAccountSwitchInProgress()) {
     return <LoadingSpinner />;
   }
 
-  if (!hasSession) {
-    return <LoginComponent />;
+  // When a session cookie exists (including reloads), render HomeClient skeletons directly
+  // instead of covering the viewport with the full-screen "from ImageLyfe" splash.
+  if (hasSession || initialHasSession || (alreadyBooted && hasSessionHintCookie())) {
+    if (authResolved && !hasSession && !hasSessionHintCookie()) {
+      return <LoginComponent />;
+    }
+    return <HomeClient />;
   }
 
-  return <HomeClient />;
+  if (restoring) {
+    return <LoadingSpinner />;
+  }
+
+  return <LoginComponent />;
 }
