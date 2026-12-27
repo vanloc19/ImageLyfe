@@ -70,6 +70,8 @@ export {
 
 interface VideoPlayerProps {
   src: string;
+  postId?: string;
+  slideIndex?: number;
   posterUrl?: string;
   caption?: string;
   initialTime?: number;
@@ -79,6 +81,7 @@ interface VideoPlayerProps {
   onLoadedMetadata?: (e: React.SyntheticEvent<HTMLVideoElement, Event>) => void;
   onPlay?: () => void;
   onPause?: () => void;
+  onEnded?: () => void;
   onMuteChange?: (muted: boolean) => void;
   onVideoElement?: (el: HTMLVideoElement | null) => void;
   autoPlay?: boolean;
@@ -103,6 +106,8 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
   (
     {
       src,
+      postId,
+      slideIndex,
       posterUrl: posterUrlProp,
       caption,
       initialTime = 0,
@@ -112,6 +117,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       onLoadedMetadata,
       onPlay,
       onPause,
+      onEnded,
       onMuteChange,
       onVideoElement,
       autoPlay = false,
@@ -143,6 +149,10 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     const policyMutedRef = useRef(false);
     const lastPolicyUnlockAtRef = useRef(0);
     const userPausedRef = useRef(false);
+    const hasSeekedInitialRef = useRef(!(isModalPlayer && initialTime > 0.1));
+    const modalSeekFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const modalPausedTimeRef = useRef<number | null>(null);
+    const prevAutoPlayRef = useRef(autoPlay);
     const suspendedRef = useRef(suspended);
     suspendedRef.current = suspended;
 
@@ -166,6 +176,8 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     );
     const [showControls, setShowControls] = useState(false);
     const [showCenterBadge, setShowCenterBadge] = useState(false);
+    const [badgeIcon, setBadgeIcon] = useState<"play" | "pause">("pause");
+    const [badgeSeq, setBadgeSeq] = useState(0);
     const [hasError, setHasError] = useState(false);
     const [hasFirstFrame, setHasFirstFrame] = useState(false);
     const [posterLoaded, setPosterLoaded] = useState(false);
@@ -177,6 +189,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
     const onPlayRef = useRef(onPlay);
     const onPauseRef = useRef(onPause);
+    const onEndedRef = useRef(onEnded);
     const onLoadedMetadataRef = useRef(onLoadedMetadata);
     const fallbackStageRef = useRef(fallbackStage);
     const initialTimeRef = useRef(initialTime);
@@ -184,6 +197,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     const styleRef = useRef(style);
     onPlayRef.current = onPlay;
     onPauseRef.current = onPause;
+    onEndedRef.current = onEnded;
     onLoadedMetadataRef.current = onLoadedMetadata;
     fallbackStageRef.current = fallbackStage;
     initialTimeRef.current = initialTime;
@@ -200,8 +214,13 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       return primarySrc;
     }, [fallbackStage, primarySrc, src]);
     const posterSrc = useMemo(
-      () => getOptimizedImageUrl(posterUrlProp || getVideoPosterUrl(src), undefined, "thumb"),
-      [posterUrlProp, src],
+      () =>
+        getOptimizedImageUrl(
+          posterUrlProp || getVideoPosterUrl(src),
+          undefined,
+          compact ? "thumb" : "feed",
+        ),
+      [posterUrlProp, src, compact],
     );
 
     const getActiveVideo = useCallback((): HTMLVideoElement | null => {
@@ -217,6 +236,12 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       setPosterFailed(false);
       setPosterDismissed(false);
       setFallbackStage(0);
+      setCurrentTime(0);
+      hasSeekedInitialRef.current = !(isModalPlayer && initialTimeRef.current > 0.1);
+      if (modalSeekFallbackTimerRef.current) {
+        clearTimeout(modalSeekFallbackTimerRef.current);
+        modalSeekFallbackTimerRef.current = null;
+      }
       setDuration(getCachedMediaDuration(src));
       if (retryTimerRef.current) {
         clearTimeout(retryTimerRef.current);
@@ -228,7 +253,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           retryTimerRef.current = null;
         }
       };
-    }, [src]);
+    }, [src, isModalPlayer]);
 
     useEffect(() => {
       setPosterLoaded(false);
@@ -286,15 +311,17 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     }, []);
 
     useEffect(() => {
+      const effectiveMuted =
+        !isModalPlayer && isVideoModalLocked() ? true : isMutedState;
       if (sharedVideoRef.current) {
-        sharedVideoRef.current.muted = isMutedState;
+        sharedVideoRef.current.muted = effectiveMuted;
         sharedVideoRef.current.volume = volumeState;
       }
       if (localRef.current) {
-        localRef.current.muted = shouldUseSharedPool ? true : isMutedState;
+        localRef.current.muted = shouldUseSharedPool ? true : effectiveMuted;
         localRef.current.volume = volumeState;
       }
-    }, [isMutedState, volumeState, sharedActive, shouldUseSharedPool]);
+    }, [isMutedState, volumeState, sharedActive, shouldUseSharedPool, isModalPlayer]);
 
     // Set initial playback timestamp when provided (e.g. opening modal from feed)
     useEffect(() => {
@@ -742,9 +769,15 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     useEffect(() => {
       const video = localRef.current;
       if (!video) return;
+      const turnedActive = autoPlay && !prevAutoPlayRef.current;
+      prevAutoPlayRef.current = autoPlay;
       if (shouldUseSharedPool) {
         if (!video.paused) video.pause();
         return;
+      }
+      if (turnedActive && (!isModalPlayer || initialTimeRef.current <= 0)) {
+        userPausedRef.current = false;
+        delete video.dataset.userPaused;
       }
       if (isActiveCallMediaLocked()) {
         if (!video.paused) video.pause();
@@ -752,6 +785,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       }
       if (!isModalPlayer && isVideoModalLocked()) {
         if (!video.paused) video.pause();
+        video.muted = true;
         return;
       }
       if (autoPlay && !userPausedRef.current && !video.dataset.userPaused) {
@@ -851,30 +885,57 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       return subscribeActiveCallMediaLock(listener);
     }, [isModalPlayer, autoPlay, attemptPlay, getActiveVideo]);
 
-    // Subscribe feed videos to modal lock so background videos pause when modal/story opens & resume cleanly on close
+    // Subscribe feed videos to modal lock so background videos pause+mute immediately on open & resume from synced modal state (or exact paused position if another post) on close
     useEffect(() => {
       if (isModalPlayer) return;
       const listener = (locked: boolean) => {
         const video = getActiveVideo();
         if (!video) return;
         if (locked) {
+          if (modalPausedTimeRef.current === null && Number.isFinite(video.currentTime)) {
+            modalPausedTimeRef.current = video.currentTime;
+          }
           if (!video.paused) {
             video.pause();
           }
+          video.muted = true;
         } else {
           const pendingState = peekLastModalVideoState();
-          if (pendingState && pendingState.src === compatibleSrc) {
-            video.currentTime = pendingState.currentTime;
-            setCurrentTime(pendingState.currentTime);
+          const matchesThisVideo = Boolean(
+            pendingState &&
+              pendingState.src === compatibleSrc &&
+              (!postId || !pendingState.postId || pendingState.postId === postId) &&
+              (slideIndex === undefined ||
+                pendingState.slideIndex === undefined ||
+                pendingState.slideIndex === slideIndex),
+          );
+          const resumeAt = matchesThisVideo && pendingState
+            ? pendingState.currentTime
+            : modalPausedTimeRef.current;
+          if (matchesThisVideo) {
             consumeLastModalVideoState();
           }
+          modalPausedTimeRef.current = null;
+          if (
+            resumeAt !== null &&
+            Number.isFinite(resumeAt) &&
+            Math.abs(video.currentTime - resumeAt) > 0.05
+          ) {
+            video.currentTime = resumeAt;
+            setCurrentTime(resumeAt);
+          }
+          const desiredMuted =
+            mutedProp !== undefined ? mutedProp : getGlobalMutedState();
+          video.muted = desiredMuted;
+          video.volume = getGlobalVolumeState();
+          setIsMutedState(desiredMuted);
           if (autoPlay && !userPausedRef.current && !video.dataset.userPaused) {
             attemptPlay(video);
           }
         }
       };
       return subscribeModalLock(listener);
-    }, [isModalPlayer, compatibleSrc, autoPlay, attemptPlay, getActiveVideo]);
+    }, [isModalPlayer, compatibleSrc, postId, slideIndex, mutedProp, autoPlay, attemptPlay, getActiveVideo]);
 
     useEffect(() => {
       const video = localRef.current;
@@ -887,17 +948,22 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         if (hideBadgeTimerRef.current) {
           clearTimeout(hideBadgeTimerRef.current);
         }
+        if (modalSeekFallbackTimerRef.current) {
+          clearTimeout(modalSeekFallbackTimerRef.current);
+        }
       };
     }, [ownerId]);
 
-    const flashCenterBadge = useCallback(() => {
+    const flashCenterBadge = useCallback((icon: "play" | "pause") => {
+      setBadgeIcon(icon);
+      setBadgeSeq((s) => s + 1);
       setShowCenterBadge(true);
       if (hideBadgeTimerRef.current) {
         clearTimeout(hideBadgeTimerRef.current);
       }
       hideBadgeTimerRef.current = setTimeout(() => {
         setShowCenterBadge(false);
-      }, 650);
+      }, 360);
     }, []);
 
     useEffect(() => {
@@ -957,7 +1023,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
                 markSharedVideoUnlocked();
                 primeSharedVideoOnGesture();
               }
-              flashCenterBadge();
+              flashCenterBadge("play");
             })
             .catch(() => {
               video.muted = true;
@@ -968,7 +1034,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           userPausedRef.current = true;
           video.dataset.userPaused = "true";
           video.pause();
-          setShowCenterBadge(true);
+          flashCenterBadge("pause");
         }
       },
       [flashCenterBadge, mutedProp, getActiveVideo],
@@ -1103,11 +1169,9 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       ? sharedActive && sharedFrameReady
       : hasFirstFrame;
     const expectsPoster = !compact && Boolean(posterSrc) && !posterFailed;
-    // Show center Play/Pause badge ONLY when the user explicitly paused the video or just tapped to toggle —
-    // NEVER flash a play button during Reels/Feed autoplay startup or fast swipe transitions!
-    const shouldShowCenterBadge =
-      !hasError &&
-      (showCenterBadge || (userPausedRef.current && !isPlayingState));
+    // Show center Play/Pause badge ONLY briefly (<= 400ms) right after an explicit toggle —
+    // never permanently stuck while paused or during normal playback.
+    const shouldShowCenterBadge = !hasError && showCenterBadge;
 
     return (
       <div
@@ -1153,7 +1217,15 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             if (localRef.current) {
               const v = localRef.current;
               const t = Number.isFinite(v.currentTime) ? v.currentTime : 0;
-              if (t > 0 && !hasFirstFrame) setHasFirstFrame(true);
+              if (
+                t > 0 &&
+                !hasFirstFrame &&
+                (hasSeekedInitialRef.current ||
+                  Math.abs(t - initialTimeRef.current) < 0.5)
+              ) {
+                hasSeekedInitialRef.current = true;
+                setHasFirstFrame(true);
+              }
               if (showProgressBar || isModalPlayer) {
                 if (Number.isFinite(v.duration) && v.duration > 0) {
                   setCachedMediaDuration(compatibleSrc, v.duration);
@@ -1162,7 +1234,12 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
                 setCurrentTime(t);
               }
               if (isModalPlayer) {
-                setActiveModalPlayback({ src: compatibleSrc, currentTime: t });
+                setActiveModalPlayback({
+                  postId,
+                  slideIndex,
+                  src: compatibleSrc,
+                  currentTime: t,
+                });
               }
             }
           }}
@@ -1187,7 +1264,15 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
                 setDuration(localRef.current.duration);
               }
               if (initialTime > 0 && localRef.current.currentTime < 0.1) {
+                hasSeekedInitialRef.current = false;
                 localRef.current.currentTime = initialTime;
+                if (modalSeekFallbackTimerRef.current) {
+                  clearTimeout(modalSeekFallbackTimerRef.current);
+                }
+                modalSeekFallbackTimerRef.current = setTimeout(() => {
+                  hasSeekedInitialRef.current = true;
+                  setHasFirstFrame(true);
+                }, 600);
               }
             }
             if (!sharedActive) {
@@ -1197,7 +1282,9 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           onLoadedData={() => {
             if (shouldUseSharedPool) return;
             setHasError(false);
-            if (isModalPlayer) setHasFirstFrame(true);
+            if (isModalPlayer && hasSeekedInitialRef.current) {
+              setHasFirstFrame(true);
+            }
             if (
               autoPlay &&
               localRef.current?.paused &&
@@ -1210,7 +1297,9 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           onCanPlay={() => {
             if (shouldUseSharedPool) return;
             setHasError(false);
-            if (isModalPlayer) setHasFirstFrame(true);
+            if (isModalPlayer && hasSeekedInitialRef.current) {
+              setHasFirstFrame(true);
+            }
             if (
               autoPlay &&
               localRef.current?.paused &&
@@ -1234,7 +1323,9 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
                 markSharedVideoUnlocked();
               }
             }
-            setHasFirstFrame(true);
+            if (hasSeekedInitialRef.current) {
+              setHasFirstFrame(true);
+            }
             setIsPlayingState(true);
           }}
           onPlay={() => {
@@ -1255,6 +1346,28 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             if (shouldUseSharedPool) return;
             setIsPlayingState(false);
             onPause?.();
+          }}
+          onSeeked={() => {
+            if (shouldUseSharedPool || !localRef.current) return;
+            const t = Number.isFinite(localRef.current.currentTime)
+              ? localRef.current.currentTime
+              : 0;
+            setCurrentTime(t);
+            if (!hasSeekedInitialRef.current) {
+              hasSeekedInitialRef.current = true;
+              if (modalSeekFallbackTimerRef.current) {
+                clearTimeout(modalSeekFallbackTimerRef.current);
+                modalSeekFallbackTimerRef.current = null;
+              }
+              setHasFirstFrame(true);
+            }
+          }}
+          onEnded={() => {
+            if (shouldUseSharedPool) return;
+            if (isActiveCallMediaLocked() || (!isModalPlayer && isVideoModalLocked())) {
+              return;
+            }
+            onEndedRef.current?.();
           }}
           onError={() => {
             if (shouldUseSharedPool) return;
@@ -1303,7 +1416,8 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             draggable={false}
             onLoad={() => setPosterLoaded(true)}
             onError={() => setPosterFailed(true)}
-            fetchPriority={autoPlay ? "high" : "low"}
+            fetchPriority={autoPlay || effectivePreload === "auto" ? "high" : "low"}
+            loading={compact ? "lazy" : "eager"}
             className={`absolute inset-0 w-full h-full pointer-events-none select-none z-[2] transition-opacity duration-200 ${
               posterLoaded && !isVideoFrameVisible ? "opacity-100" : "opacity-0"
             }`}
@@ -1318,17 +1432,18 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           </div>
         )}
 
-        {/* Center play/pause badge: visible when paused or briefly after toggling (never over initial black/skeleton autoplay load) */}
+        {/* Center play/pause badge: flashes briefly (360ms) only when user clicks to toggle */}
         {shouldShowCenterBadge && (
           <div className={styles.centerIconOverlay}>
             <div
+              key={badgeSeq}
               className={
                 compact
                   ? `${styles.centerBadge} ${styles.centerBadgeCompact}`
                   : styles.centerBadge
               }
             >
-              {isPlayingState ? (
+              {badgeIcon === "pause" ? (
                 <BsPauseFill
                   className={
                     compact
@@ -1474,7 +1589,11 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
               <div className={styles.progressTrack}>
                 <div
                   className={styles.progressFill}
-                  style={{ width: `${progressPercent}%` }}
+                  style={{
+                    width: `${progressPercent}%`,
+                    transition:
+                      safeCurrentTime > 0.25 ? "width 120ms linear" : "none",
+                  }}
                 />
                 <input
                   type="range"

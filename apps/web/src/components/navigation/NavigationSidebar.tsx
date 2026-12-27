@@ -57,6 +57,23 @@ const getAbsolutePath = (href: string | undefined) => {
 
 function SiderBarComponent() {
   const pathname = usePathname();
+  const [modalOriginPath, setModalOriginPath] = useState<string | null>(null);
+
+  useEffect(() => {
+    const syncModalOrigin = () => {
+      const root = document.documentElement;
+      if (root.classList.contains("ig-post-modal-open")) {
+        setModalOriginPath(root.dataset.postModalOrigin || "/");
+      } else {
+        setModalOriginPath(null);
+      }
+    };
+    syncModalOrigin();
+    window.addEventListener("ig:post-modal-change", syncModalOrigin);
+    return () => {
+      window.removeEventListener("ig:post-modal-change", syncModalOrigin);
+    };
+  }, []);
   const router = useRouter();
   const { user } = useUser();
   const hasUnreadNotifications = useUnreadNotifications();
@@ -211,11 +228,17 @@ function SiderBarComponent() {
     };
   }, []);
 
-  // Collapse desktop sidebar to 72px icon-rail on Reels, Explore, Profile, Setting, Messages, and Post detail
-  const isHomeRoute = !pathname || pathname === "/";
+  // Collapse desktop sidebar to 72px icon-rail on Reels, Explore, Profile, Setting, Messages, and Post detail.
+  // Keep sidebar matched to the page behind an open PostModal so replaceState("/post/:id") never collapses/jumps it.
+  const effectivePathname =
+    typeof document !== "undefined" &&
+    document.documentElement.classList.contains("ig-post-modal-open")
+      ? modalOriginPath || document.documentElement.dataset.postModalOrigin || pathname
+      : pathname;
+  const isHomeRoute = !effectivePathname || effectivePathname === "/";
   const mobileAutoHideScope: "home" | "reels" | "none" = isHomeRoute
     ? "home"
-    : pathname?.startsWith("/reels")
+    : effectivePathname?.startsWith("/reels")
     ? "reels"
     : "none";
   const isMobileAutoHideRoute = mobileAutoHideScope !== "none";

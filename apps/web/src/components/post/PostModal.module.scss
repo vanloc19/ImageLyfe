@@ -1,39 +1,45 @@
-@keyframes postOverlayIn {
+@keyframes postDialogIn {
   from {
-    opacity: 0;
+    opacity: 1;
   }
   to {
     opacity: 1;
   }
 }
 
-@keyframes postDialogIn {
+@keyframes postDialogOut {
   from {
-    opacity: 0;
-    transform: scale(1.03);
+    opacity: 1;
   }
   to {
     opacity: 1;
-    transform: scale(1);
   }
 }
 
 .modalOverlay {
   position: fixed;
   inset: 0;
-  background-color: rgba(0, 0, 0, 0.8);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px 56px;
   z-index: 1100;
-  animation: postOverlayIn 160ms ease-out;
+  background-color: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 1;
+
+  :global(html[data-theme="light"]) & {
+    background-color: rgba(0, 0, 0, 0.72);
+  }
 
   @media (max-width: 768px) {
     padding: 0;
   }
+}
+
+.modalOverlayClosing {
+  pointer-events: none;
 }
 
 .ambientShell {
@@ -64,7 +70,8 @@
     background-color: #ffffff;
     box-shadow: 0 24px 68px rgba(0, 0, 0, 0.24);
   }
-  animation: postDialogIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  opacity: 1;
+  animation: postDialogIn 200ms cubic-bezier(0.22, 1, 0.36, 1);
   transition:
     width 200ms cubic-bezier(0.22, 1, 0.36, 1),
     height 200ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -78,6 +85,10 @@
     border: 0;
     transition: none;
   }
+}
+
+.modalContentClosing {
+  animation: postDialogOut 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .closeButton {
@@ -151,6 +162,10 @@
   padding: 0 !important;
   overflow: hidden;
   background-color: #0b0e12;
+
+  :global(html[data-theme="light"]) & {
+    background-color: #ffffff;
+  }
 
   @media (max-width: 768px) {
     flex-direction: column;
@@ -251,17 +266,8 @@
   }
 }
 
-@keyframes postMediaFadeIn {
-  from {
-    opacity: 0.72;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
 .mediaFadeStage {
-  animation: postMediaFadeIn 180ms ease-out;
+  opacity: 1;
 }
 
 /* Subtle top/bottom gradient scrim inside media stage so carousel dots and controls read crisply */
