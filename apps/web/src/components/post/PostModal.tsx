@@ -21,6 +21,7 @@ import ShortenCaption from "@/components/common/ShortenCaption";
 import MediaCarousel, { getPostMediaItems } from "@/components/common/MediaCarousel";
 import AmbientGlow from "@/components/common/AmbientGlow";
 import type { PostMediaItem } from "@/types/Home";
+import { getOptimizedImageUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 import {
   acquireVideoModalLock,
   releaseVideoModalLock,
@@ -54,6 +55,8 @@ interface ReplyData {
 
 // Persist measured media dimensions across Explore/Profile post switches to eliminate 1:1 flash/layout jump
 const postMediaDimsCache = new Map<string, { width: number; height: number }>();
+// Persist per-slide aspect ratios per post so mixed landscape/portrait carousels lock to the tallest slide on mobile
+const postSlideRatiosCache = new Map<string, Record<number, number>>();
 
 export default function PostModal({
   post,
@@ -135,6 +138,35 @@ export default function PostModal({
       mediaItems[safeInitialSlideIndex]?.url || mediaItems[0]?.url;
     return initialUrl ? postMediaDimsCache.get(initialUrl) || null : null;
   });
+  const [mediaRatios, setMediaRatios] = useState<Record<number, number>>(() => ({
+    ...(postSlideRatiosCache.get(currentPost._id) || {}),
+  }));
+  const isMultiMedia = mediaItems.length > 1;
+  const mediaProbeKey = useMemo(
+    () =>
+      mediaItems
+        .map((m) => `${m.type}:${m.posterUrl || ""}:${m.url}`)
+        .join("|"),
+    [mediaItems],
+  );
+  const recordSlideRatio = useCallback(
+    (idx: number, dims: { width: number; height: number }) => {
+      if (dims.width <= 0 || dims.height <= 0) return;
+      const ratio = dims.width / dims.height;
+      const cached = postSlideRatiosCache.get(currentPost._id) || {};
+      const prevRatio = cached[idx];
+      if (prevRatio !== undefined && Math.abs(prevRatio - ratio) < 0.005) {
+        return;
+      }
+      postSlideRatiosCache.set(currentPost._id, { ...cached, [idx]: ratio });
+      setMediaRatios((prev) => {
+        const cur = prev[idx];
+        if (cur !== undefined && Math.abs(cur - ratio) < 0.005) return prev;
+        return { ...prev, [idx]: ratio };
+      });
+    },
+    [currentPost._id],
+  );
   const [activeVideoEl, setActiveVideoEl] = useState<HTMLVideoElement | null>(
     null,
   );
@@ -173,11 +205,48 @@ export default function PostModal({
       if (cachedDims) {
         setActiveMediaDims(cachedDims);
       }
+      setMediaRatios({ ...(postSlideRatiosCache.get(post._id) || {}) });
       setReplyTo(null);
       setShowMobileComments(false);
       postContainerRef.current?.scrollTo({ top: 0 });
     }
   }, [post._id, mediaItems]);
+
+  // Probe all slides for multi-media posts so mobile Explore/Detail locks to the tallest slide height
+  useEffect(() => {
+    if (!isMultiMedia || typeof window === "undefined") return;
+    let cancelled = false;
+    const probes: HTMLImageElement[] = [];
+    mediaItems.forEach((item, idx) => {
+      const cachedDims = item.url ? postMediaDimsCache.get(item.url) : undefined;
+      if (cachedDims && cachedDims.width > 0 && cachedDims.height > 0) {
+        recordSlideRatio(idx, cachedDims);
+        return;
+      }
+      const probeUrl =
+        item.type === "video"
+          ? getVideoPosterUrl(item.url, item.posterUrl)
+          : getOptimizedImageUrl(item.url);
+      if (!probeUrl) return;
+      const probe = new window.Image();
+      probe.onload = () => {
+        if (cancelled || probe.naturalWidth <= 0 || probe.naturalHeight <= 0) {
+          return;
+        }
+        const dims = { width: probe.naturalWidth, height: probe.naturalHeight };
+        if (item.url) postMediaDimsCache.set(item.url, dims);
+        recordSlideRatio(idx, dims);
+      };
+      probe.src = probeUrl;
+      probes.push(probe);
+    });
+    return () => {
+      cancelled = true;
+      probes.forEach((p) => {
+        p.onload = null;
+      });
+    };
+  }, [isMultiMedia, mediaProbeKey, mediaItems, recordSlideRatio]);
 
   useEffect(() => {
     return () => {
@@ -520,7 +589,30 @@ export default function PostModal({
       activeMediaDims && activeMediaDims.height > 0
         ? activeMediaDims.width / activeMediaDims.height
         : 1;
-    const mobileAspect = Math.max(0.5625, Math.min(1.85, mediaAspect));
+    const carouselRatioValues = Object.values(mediaRatios).filter(
+      (r) => Number.isFinite(r) && r > 0,
+    );
+    const minCarouselRatio =
+      carouselRatioValues.length > 0 ? Math.min(...carouselRatioValues) : null;
+    const maxCarouselRatio =
+      carouselRatioValues.length > 0 ? Math.max(...carouselRatioValues) : null;
+    const hasMixedCarouselAspect = Boolean(
+      isMultiMedia &&
+        minCarouselRatio !== null &&
+        maxCarouselRatio !== null &&
+        maxCarouselRatio / minCarouselRatio > 1.08,
+    );
+    // Lock mobile carousel height to the tallest slide in the post and clamp directly
+    // to max-height (never letting aspect-ratio exceed max-height on iOS WebKit).
+    const mobileMaxMediaH = Math.max(240, Math.min(viewport.h - 196, 560));
+    const mobileMinAspect =
+      viewport.w > 0 ? Math.max(0.5625, viewport.w / mobileMaxMediaH) : 0.69;
+    const lockedMobileRatio =
+      isMultiMedia && minCarouselRatio !== null ? minCarouselRatio : mediaAspect;
+    const mobileAspect = Math.max(
+      mobileMinAspect,
+      Math.min(1.85, lockedMobileRatio),
+    );
 
     const headerNode = (
       <div className={styles.postHeader}>
@@ -705,7 +797,13 @@ export default function PostModal({
               alt={
                 currentPost.caption || currentPost.author?.username || "Post"
               }
-              objectFit={isMobileViewport ? "cover" : "contain"}
+              objectFit={
+                isMobileViewport
+                  ? hasMixedCarouselAspect
+                    ? "contain"
+                    : "cover"
+                  : "contain"
+              }
               rounded={!isMobileViewport}
               dotsPlacement="overlay"
               autoPlayVideo
@@ -717,6 +815,7 @@ export default function PostModal({
               videoRef={videoRef}
               onActiveIndexChange={handleActiveIndexChange}
               onActiveMediaDimensions={handleActiveMediaDimensions}
+              onMediaDimensions={recordSlideRatio}
               onActiveVideoElement={handleActiveVideoElementChange}
               hasPrevBoundary={isMobileViewport && hasPrevPost}
               hasNextBoundary={isMobileViewport && hasNextPost}

@@ -1168,7 +1168,22 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     const isVideoFrameVisible = shouldUseSharedPool
       ? sharedActive && sharedFrameReady
       : hasFirstFrame;
-    const expectsPoster = !compact && Boolean(posterSrc) && !posterFailed;
+    const expectsPoster = Boolean(posterSrc) && !posterFailed;
+    // On iOS Safari, compact chat videos without a stored poster stay black/blank until tapped;
+    // appending #t=0.001 prompts WebKit to decode and paint the opening frame immediately.
+    const localVideoSrc = useMemo(() => {
+      if (!shouldAttachLocalSrc || !compatibleSrc) return undefined;
+      if (
+        compact &&
+        !posterSrc &&
+        !/#t=/.test(compatibleSrc) &&
+        !compatibleSrc.startsWith("blob:") &&
+        !compatibleSrc.startsWith("data:")
+      ) {
+        return `${compatibleSrc}#t=0.001`;
+      }
+      return compatibleSrc;
+    }, [shouldAttachLocalSrc, compatibleSrc, compact, posterSrc]);
     // Show center Play/Pause badge ONLY briefly (<= 400ms) right after an explicit toggle —
     // never permanently stuck while paused or during normal playback.
     const shouldShowCenterBadge = !hasError && showCenterBadge;
@@ -1188,7 +1203,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         {!shouldUseSharedPool && (
         <video
           ref={localRef}
-          src={shouldAttachLocalSrc ? compatibleSrc : undefined}
+          src={localVideoSrc}
           crossOrigin={
             shouldAttachLocalSrc &&
             shouldUseVideoCrossOrigin(compatibleSrc) &&
@@ -1416,8 +1431,8 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             draggable={false}
             onLoad={() => setPosterLoaded(true)}
             onError={() => setPosterFailed(true)}
-            fetchPriority={autoPlay || effectivePreload === "auto" ? "high" : "low"}
-            loading={compact ? "lazy" : "eager"}
+            fetchPriority={autoPlay || effectivePreload === "auto" || compact ? "high" : "low"}
+            loading="eager"
             className={`absolute inset-0 w-full h-full pointer-events-none select-none z-[2] transition-opacity duration-200 ${
               posterLoaded && !isVideoFrameVisible ? "opacity-100" : "opacity-0"
             }`}

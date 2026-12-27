@@ -24,6 +24,7 @@ export const sendMessage = async (req, res) => {
       replyTo,
       mediaUrl: bodyMediaUrl,
       mediaType: bodyMediaType,
+      posterUrl: bodyPosterUrl,
       storyReply: rawStoryReply,
     } = req.body;
     const senderId = req.user._id;
@@ -37,7 +38,10 @@ export const sendMessage = async (req, res) => {
         : null;
     let mediaProvider = null;
     let mediaStorageKey = null;
-    let posterUrl = null;
+    let posterUrl =
+      typeof bodyPosterUrl === 'string' && /^https?:\/\//i.test(bodyPosterUrl.trim())
+        ? bodyPosterUrl.trim()
+        : null;
     let posterStorageKey = null;
     let storyReply = undefined;
     if (rawStoryReply && typeof rawStoryReply === 'object') {
@@ -163,6 +167,7 @@ export const sendMessage = async (req, res) => {
           replyTo: populatedMessage.replyTo || null,
           mediaUrl: populatedMessage.mediaUrl,
           mediaType: populatedMessage.mediaType,
+          posterUrl: populatedMessage.posterUrl || null,
           ...(populatedMessage.storyReply ? { storyReply: populatedMessage.storyReply } : {}),
         };
         io.to(receiverId.toString()).emit('receiveMessage', socketPayload);
@@ -303,6 +308,7 @@ export const getMessages = async (req, res) => {
         message: msg.isRecalled ? '' : msg.message,
         mediaUrl: msg.isRecalled ? null : msg.mediaUrl,
         mediaType: msg.isRecalled ? null : msg.mediaType,
+        posterUrl: msg.isRecalled ? null : msg.posterUrl || null,
         ...(msg.storyReply ? { storyReply: msg.storyReply } : {}),
         isRecalled: Boolean(msg.isRecalled),
         recalledAt: msg.recalledAt || null,
@@ -364,6 +370,7 @@ export const getMessagesWithPagination = async (req, res) => {
         message: msg.isRecalled ? '' : msg.message,
         mediaUrl: msg.isRecalled ? null : msg.mediaUrl,
         mediaType: msg.isRecalled ? null : msg.mediaType,
+        posterUrl: msg.isRecalled ? null : msg.posterUrl || null,
         ...(msg.storyReply ? { storyReply: msg.storyReply } : {}),
         isRecalled: Boolean(msg.isRecalled),
         recalledAt: msg.recalledAt || null,

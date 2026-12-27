@@ -23,6 +23,7 @@
   --stage-shift-x: 0px;
 
   background: var(--ig-primary-background, #0c1014);
+  isolation: isolate;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -39,6 +40,9 @@
     background: #0c1014;
     opacity: 1;
     transition: none;
+    position: fixed;
+    inset: 0;
+    z-index: 1300;
   }
 }
 

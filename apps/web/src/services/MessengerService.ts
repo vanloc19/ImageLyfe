@@ -147,6 +147,7 @@ export const sendMessage = async (
   storyMedia?: {
     mediaUrl: string;
     mediaType: "image" | "video";
+    posterUrl?: string;
     storyId?: string;
     authorId?: string;
     authorUsername?: string;
@@ -180,6 +181,7 @@ export const sendMessage = async (
           ? {
               mediaUrl: storyMedia.mediaUrl,
               mediaType: storyMedia.mediaType,
+              ...(storyMedia.posterUrl ? { posterUrl: storyMedia.posterUrl } : {}),
               storyReply: {
                 storyId: storyMedia.storyId || "",
                 authorId: storyMedia.authorId || "",

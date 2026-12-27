@@ -1,5 +1,5 @@
 import { Story, User, ArchivedStorie, StoryMusic } from '@imagelyfe/db';
-import { getVirtualStoriesByUser, isVirtualStoryId, markVirtualStoryViewed, getVirtualUserByIdentifier, invalidateStoryCaches, invalidateCacheByPrefix, getCache, setCache, sendJsonWithEtag } from '@imagelyfe/common';
+import { getVirtualStoriesByUser, getVirtualStoryGroupByStoryId, isVirtualStoryId, markVirtualStoryViewed, getVirtualUserByIdentifier, invalidateStoryCaches, invalidateCacheByPrefix, getCache, setCache, sendJsonWithEtag } from '@imagelyfe/common';
 import { uploadImage, uploadVideo, uploadAudio } from '@imagelyfe/media';
 import { viewStory } from '../services/story.service.js';
 import { getSocialIO } from '../sockets/socialIO.js';
@@ -352,6 +352,77 @@ export const getStoriesByUser = async (req, res) => {
   } catch (error) {
     console.error('Lỗi khi lấy stories theo user:', error);
     res.status(500).json({ success: false, message: 'Lỗi server khi lấy stories theo user' });
+  }
+};
+
+// Lấy nhóm story theo một storyId cụ thể (hỗ trợ mở trực tiếp /story/:id trên mobile & PC)
+export const getStoryByStoryId = async (req, res) => {
+  try {
+    const { storyId } = req.params;
+    if (!storyId) {
+      return res.status(400).json({ success: false, message: 'Thiếu storyId' });
+    }
+    const viewerId = req.user?.id?.toString() || req.user?._id?.toString() || null;
+
+    if (isVirtualStoryId(storyId)) {
+      const virtualGroup = await getVirtualStoryGroupByStoryId(storyId, viewerId);
+      if (!virtualGroup) {
+        return res.status(404).json({ success: false, message: 'Không tìm thấy story' });
+      }
+      return res.status(200).json({
+        success: true,
+        ...virtualGroup,
+      });
+    }
+
+    if (!/^[0-9a-fA-F]{24}$/.test(storyId)) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy story' });
+    }
+
+    const targetStory = await Story.findOne({ _id: storyId, isArchived: false })
+      .populate('author', 'username profilePicture checkMark')
+      .lean();
+    if (!targetStory || !targetStory.author?._id) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy story' });
+    }
+
+    const authorStories = await Story.find({
+      author: targetStory.author._id,
+      isArchived: false,
+    })
+      .populate('author', 'username profilePicture checkMark')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const mapped = authorStories.map((story) => ({
+      ...story,
+      hasAudio: !!story.audio,
+      isVideoWithAudio: story.mediaType === 'video/audio',
+      isImageWithAudio: story.mediaType === 'image/audio',
+      hasViewed: viewerId
+        ? Boolean(
+            story.viewers?.some(
+              (v) => (v.user || v._id)?.toString() === viewerId
+            )
+          )
+        : false,
+    }));
+
+    const initialIndex = Math.max(
+      0,
+      mapped.findIndex((s) => String(s._id) === String(storyId))
+    );
+
+    return res.status(200).json({
+      success: true,
+      storyId: String(storyId),
+      initialIndex,
+      author: targetStory.author,
+      stories: mapped,
+    });
+  } catch (error) {
+    console.error('Lỗi khi lấy story theo storyId:', error);
+    return res.status(500).json({ success: false, message: 'Lỗi server khi lấy story' });
   }
 };
 

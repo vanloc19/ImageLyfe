@@ -47,6 +47,24 @@ export const getStoriesByUser = async (userIdOrUsername: string) => {
   return data.stories;
 };
 
+export const getStoryByStoryId = async (storyId: string) => {
+  const response = await apiFetch(
+    `${getBaseUrl()}/item/${encodeURIComponent(storyId)}`,
+    {
+      method: "GET",
+      headers: { "Content-Type": "application/json" },
+    }
+  );
+  if (response.status === 404) {
+    return null;
+  }
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.message || "Không thể tải story");
+  }
+  return await response.json();
+};
+
 export const markStoryViewedApi = async (storyId: string) => {
   try {
     const response = await apiFetch(`${getBaseUrl()}/view/${storyId}`, {

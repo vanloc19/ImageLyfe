@@ -9,6 +9,7 @@ import { RotateCcw, Trash2 } from "lucide-react";
 import { useTime } from "@/hooks/useTime";
 import type { Message } from "@/types/User";
 import VideoPlayer from "@/components/common/VideoPlayer";
+import { getVideoPosterUrl } from "@/utils/mediaUrl";
 import { computeChatMediaBox } from "@/utils/compressMedia";
 import { ReplyMessageDisplayText, ReplyMessageBubble } from "./ReplyMessage";
 import { extractFirstUrl, MentionText } from "@/components/common/MentionText";
@@ -621,7 +622,11 @@ export default function MessageList({
                             >
                               <VideoPlayer
                                 src={msg.mediaUrl}
-                                posterUrl={msg.posterUrl || undefined}
+                                posterUrl={
+                                  msg.posterUrl ||
+                                  getVideoPosterUrl(msg.mediaUrl, msg.posterUrl) ||
+                                  undefined
+                                }
                                 compact
                                 showProgressBar={false}
                                 showVolumeSlider={false}
