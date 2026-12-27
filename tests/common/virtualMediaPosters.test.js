@@ -98,3 +98,34 @@ test('frontend enables CORS only for configured ImageLyfe R2 public bucket hosts
   assert.match(prefetch, /if \(!isVideoCorsHost\(compatible\)\) return compatible;/);
   assert.match(prefetch, /if \(!isVideoCorsHost\(trimmed\)\) return trimmed;/);
 });
+
+test('Home virtual video feed mixes single videos, video+photo carousels, and 5-6 slide multi-video posts while keeping Reels single-video', () => {
+  const homeVideos = VIRTUAL_HOME_FEED.filter((p) => p.type === 'video');
+  const singleVideos = homeVideos.filter((p) => (p.media || []).length === 1);
+  const videoPlusPhotos = homeVideos.filter((p) => {
+    const m = p.media || [];
+    const vids = m.filter((i) => i.type === 'video').length;
+    const imgs = m.filter((i) => i.type === 'image').length;
+    return vids === 1 && imgs >= 2;
+  });
+  const multiVideo5to6 = homeVideos.filter((p) => {
+    const m = p.media || [];
+    const vids = m.filter((i) => i.type === 'video').length;
+    return m.length >= 5 && m.length <= 6 && vids >= 3;
+  });
+  assert.ok(singleVideos.length > 0, 'expected some single videos');
+  assert.ok(videoPlusPhotos.length > 0, 'expected video+photo carousels');
+  assert.ok(multiVideo5to6.length > 0, 'expected 5-6 slide multi-video posts');
+  for (const post of homeVideos) {
+    const urls = (post.media || []).map((m) => m.url);
+    assert.equal(new Set(urls).size, urls.length, `no duplicate media URLs in ${post._id}`);
+    assert.equal(post.media[0]?.type, 'video', `primary slide stays video in ${post._id}`);
+    for (const slide of post.media || []) {
+      if (slide.type === 'video' && String(slide.url).includes('.r2.dev')) {
+        assert.ok(String(slide.posterUrl || '').startsWith(IMAGEKIT));
+      }
+    }
+  }
+  const reelsMulti = VIRTUAL_REELS_FEED.filter((r) => (r.media || []).length > 1);
+  assert.equal(reelsMulti.length, 0, 'Reels entries must remain single-video');
+});

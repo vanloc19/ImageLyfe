@@ -404,6 +404,7 @@ export default function MediaCarousel({
                 <VideoPlayer
                   ref={idx === 0 ? videoRef : undefined}
                   src={item.url}
+                  posterUrl={item.posterUrl || undefined}
                   initialTime={idx === 0 ? initialVideoTime : 0}
                   autoPlay={autoPlayVideo && idx === safeIndex}
                   preload={
