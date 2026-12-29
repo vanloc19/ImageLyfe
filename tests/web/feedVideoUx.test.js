@@ -49,7 +49,7 @@ test("Modal lock pauses/mutes background videos and syncs slide + currentTime se
   assert.match(postModal, /releaseVideoModalLock\(snapshot\)/);
   assert.match(mediaCarousel, /subscribeModalSync/);
   assert.match(videoPlayer, /matchesThisVideo && pendingState/);
-  assert.match(videoPlayer, /!isModalPlayer && isVideoModalLocked\(\) \? true : isMutedState/);
+  assert.match(videoPlayer, /silentPreviewRef\.current \|\| \(!isModalPlayer && isVideoModalLocked\(\)\) \|\| isMutedState/);
   assert.match(videoPlayer, /onSeeked=\{\(\) =>/);
   assert.match(videoPlayer, /onEnded=\{\(\) =>/);
 });
@@ -90,9 +90,9 @@ test("NavigationSidebar preserves origin layout width while PostModal replaceSta
   assert.match(sidebar, /const isHomeRoute = !effectivePathname \|\| effectivePathname === "\/"/);
 });
 
-test("HomeFeed carousel enables continuous auto-advance with neighbor preload and crisp posters", () => {
+test("HomeFeed carousel disables auto-advance while keeping neighbor preload and crisp posters", () => {
   assert.match(videoPlayer, /compact \? "thumb" : "feed"/);
-  assert.match(homeFeed, /autoPlayVideo=\{isVisible\}\s*autoAdvance/);
+  assert.doesNotMatch(homeFeed, /\bautoAdvance\b/);
   assert.match(mediaCarousel, /autoAdvance\?:\s*boolean/);
   assert.match(mediaCarousel, /const shouldLoop = !\(autoAdvance && hasMultiple\);/);
   assert.match(mediaCarousel, /idx === safeIndex \|\| idx === nextIdx \|\| idx === prevIdx/);

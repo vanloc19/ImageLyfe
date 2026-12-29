@@ -5,7 +5,12 @@ import fs from 'node:fs';
 const reelsView = fs.readFileSync(new URL('../../apps/web/src/components/reels/ReelsView.tsx', import.meta.url), 'utf8');
 const slideCard = fs.readFileSync(new URL('../../apps/web/src/components/reels/ReelSlideCard.tsx', import.meta.url), 'utf8');
 
-test('reels scroll activity commits the incoming slide early without pausing the outgoing video', () => {
+test('only a confirmed target can unmute during snap; comments block all playback', () => {
+  assert.match(slideCard, /muted=\{!useSharedPool && !ownsPlayback \? true : undefined\}/);
+  assert.match(slideCard, /silentPreview=\{silentPreview && !previewAudioAllowed\}/);
+  assert.match(reelsView, /const onTouchMove = \(\) => \{\s*dragging = true;/);
+  assert.match(reelsView, /const onTouchEnd = \(event: TouchEvent\) => \{[\s\S]*?dragging = false;/);
+  assert.match(reelsView, /const onScrollEnd = \(\) => \{\s*if \(dragging \|\| touchHeld\) return;/);
   assert.match(reelsView, /const \[isScrolling, setIsScrolling\] = useState\(false\)/);
   assert.match(reelsView, /const beginScroll = \(\) => \{\s*setIsScrolling\(true\);/);
   assert.match(reelsView, /const endScroll = \(\) => \{\s*setIsScrolling\(false\);/);
@@ -23,15 +28,31 @@ test('reels scroll activity commits the incoming slide early without pausing the
   assert.match(reelsView, /isScrolling=\{isScrolling\}/);
 });
 
+test('only a committed Home overlay can mount Reel media, without a second feed preload', () => {
+  const feed = fs.readFileSync(new URL('../../apps/web/src/components/feed/HomeFeed.tsx', import.meta.url), 'utf8');
+  assert.match(feed, /preload=\{!backgroundPaused && \(isVisible \|\|/);
+  assert.match(reelsView, /\[canMountPlayers, setCanMountPlayers\] = useState\(!isOverlayMode\)/);
+  assert.match(reelsView, /useLayoutEffect\(\(\) => \{\s*if \(!isOverlayMode\) return;\s*setCanMountPlayers\(true\)/);
+  assert.match(reelsView, /canMountPlayers && shouldMountCard \? \(\s*<ReelSlideCard/);
+});
+
+test('silent handoff does not retain the preview mute as the settled user preference', () => {
+  const player = fs.readFileSync(new URL('../../apps/web/src/components/common/VideoPlayer.tsx', import.meta.url), 'utf8');
+  assert.match(player, /if \(silentPreviewRef\.current\) \{\s*video\.muted = true;\s*\} else \{\s*video\.muted = baseDesiredMuted;\s*setIsMutedState\(baseDesiredMuted\);\s*\}/);
+});
 test('reel slide card gates autoplay and fallback audio on scroll activity and stale retries', () => {
-  // TikTok keeps the outgoing Reel playing through the swipe; only fallback
-  // audio is gated on scroll activity.
-  assert.match(slideCard, /autoPlay=\{isActive\}/);
+  // Keep ownership stable: forcePaused stops playback, not autoPlay.
+  assert.match(slideCard, /autoPlay=\{ownsPlayback\}/);
+  assert.match(slideCard, /muted=\{!useSharedPool && !ownsPlayback \? true : undefined\}/);
+  assert.ok(slideCard.includes('const ownsPlayback = isActive || silentPreview;'));
+  assert.ok(slideCard.includes('[useSharedPool, ownsPlayback, videoEl]'));
+  assert.ok(reelsView.includes('previewAudioAllowed={idx === incoming && idx === audioTarget}'));
   assert.match(slideCard, /suspended=\{false\}/);
   assert.doesNotMatch(slideCard, /autoPlay=\{isActive && !isScrolling\}/);
-  assert.match(slideCard, /\}, \[isActive, isScrolling\]\);/);
-  assert.ok(slideCard.includes('isActive &&\n      !isScrolling &&\n      !pausedByOverlay'));
-  assert.match(slideCard, /if \(cancelled \|\| retryBound\) return;/);
-  assert.match(slideCard, /if \(cancelled \|\| !audio\.paused \|\| isActiveCallMediaLocked\(\)\) return;/);
-  assert.match(slideCard, /\}, \[fallbackTrack, isActive, isScrolling, pausedByOverlay, isVideoPlaying, isVideoMuted\]\);/);
+  assert.ok(slideCard.includes('const ownsAudio = (isActive && !isScrolling) || previewAudioAllowed;'));
+  assert.ok(slideCard.includes('audio.muted = isVideoMuted || !ownsAudio;'));
+  assert.ok(slideCard.includes('runTrack &&\n      !pausedByOverlay'));
+  assert.ok(slideCard.includes('preload={ownsPlayback || preloadNext ? "auto" : "none"}'));
+  assert.ok(slideCard.includes('if (cancelled || retryBound) return;'));
+  assert.ok(slideCard.includes('if (cancelled || !audio.paused || isActiveCallMediaLocked()) return;'));
 });

@@ -12,7 +12,8 @@ export default function MainContent({
 }) {
   const pathname = usePathname();
   const mainRef = useRef<HTMLElement>(null);
-  useMobileTabSwipe(mainRef);
+  const previewRef = useRef<HTMLDivElement>(null);
+  useMobileTabSwipe(mainRef, previewRef);
 
   const dataPage = pathname?.startsWith("/setting")
     ? "setting"
@@ -29,14 +30,30 @@ export default function MainContent({
     : undefined;
 
   return (
-    <main
-      ref={mainRef}
-      className={
-        dataPage ? `${styles.main} ${styles.collapsed}` : styles.main
-      }
-      data-page={dataPage}
-    >
-      {children}
-    </main>
+    <>
+      <main
+        ref={mainRef}
+        className={
+          dataPage ? `${styles.main} ${styles.collapsed}` : styles.main
+        }
+        data-page={dataPage}
+      >
+        {children}
+      </main>
+      <div
+        ref={previewRef}
+        hidden
+        aria-hidden="true"
+        data-tab-swipe-preview="true"
+        className={styles.swipePreview}
+      >
+        <div className={styles.swipePreviewHeader}>
+          <span data-tab-swipe-label className={styles.swipePreviewLabel} />
+        </div>
+        <div className={styles.swipePreviewBody}>
+          <div className={styles.swipePreviewPulse} />
+        </div>
+      </div>
+    </>
   );
 }

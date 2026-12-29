@@ -5,7 +5,7 @@
 //   instead of waiting for a fresh R2 request + decode.
 
 import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
-import { isIOSWebKit, isVideoCorsHost } from "@/utils/iosVideoPool";
+import { canPreloadNextVideo, isIOSWebKit, isVideoCorsHost } from "@/utils/iosVideoPool";
 
 const MEDIA_CACHE_NAME = "ig-media-prefetch-v1";
 const MAX_PREFETCHED_URL_SET = 180;
@@ -42,6 +42,7 @@ const prefetchedImages = new Set<string>();
 const prefetchedMedia = new Set<string>();
 const activeTasks = new Map<string, AbortController>();
 const pendingQueue: QueueTask[] = [];
+let prefetchSuspensionCount = 0;
 let runningCount = 0;
 
 // iOS Blob URL LRU (compatibleHttpsUrl -> objectUrl)
@@ -180,7 +181,7 @@ export function invalidateVideoBlobUrl(compatibleUrl: string): void {
 }
 
 export function prefetchImage(url?: string | null): void {
-  if (typeof window === "undefined" || !url) return;
+  if (prefetchSuspensionCount > 0 || typeof window === "undefined" || !url) return;
   const trimmed = url.trim();
   if (
     !trimmed ||
@@ -215,12 +216,17 @@ async function storeInCacheApi(url: string, response: Response): Promise<void> {
 }
 
 function pumpQueue(): void {
+  if (prefetchSuspensionCount > 0) return;
   const maxConc = getMaxConcurrency();
   while (runningCount < maxConc && pendingQueue.length > 0) {
     let idx = pendingQueue.findIndex((t) => t.priority === "high");
     if (idx === -1) idx = 0;
     const task = pendingQueue.splice(idx, 1)[0];
     if (!task || task.controller.signal.aborted) continue;
+    if (prefetchSuspensionCount > 0) {
+      pendingQueue.unshift(task);
+      return;
+    }
     if (task.blobMode) {
       if (videoBlobCache.has(task.url) || skippedBlobUrls.has(task.url)) continue;
     } else if (prefetchedMedia.has(task.url)) {
@@ -264,6 +270,7 @@ function pumpQueue(): void {
           }
           // Explicit video/mp4 MIME type is required by iOS AVFoundation for Blob URLs
           const blob = new Blob([buf], { type: "video/mp4" });
+          if (task.controller.signal.aborted) return;
           const blobUrl = URL.createObjectURL(blob);
           storeVideoBlobUrl(task.url, blobUrl, buf.byteLength);
           prefetchedMedia.add(task.url);
@@ -273,6 +280,7 @@ function pumpQueue(): void {
 
         // Non-iOS: consume range so Chromium/Firefox commits bytes to HTTP disk cache
         await res.arrayBuffer();
+        if (task.controller.signal.aborted) return;
         prefetchedMedia.add(task.url);
         trimSet(prefetchedMedia, MAX_PREFETCHED_URL_SET);
         void storeInCacheApi(task.url, res);
@@ -281,7 +289,7 @@ function pumpQueue(): void {
         // Ignore aborted or CORS-blocked prefetches cleanly
       })
       .finally(() => {
-        activeTasks.delete(task.id);
+        if (activeTasks.get(task.id) === task.controller) activeTasks.delete(task.id);
         runningCount = Math.max(0, runningCount - 1);
         pumpQueue();
       });
@@ -348,6 +356,34 @@ function cancelGroupOutside(group: string, keepUrls: Set<string>): void {
   }
 }
 
+export function pumpMediaPrefetch(): void {
+  pumpQueue();
+}
+
+export function suspendMediaPrefetch(): () => void {
+  prefetchSuspensionCount += 1;
+  if (prefetchSuspensionCount === 1) {
+    for (const timer of iosGraceTimers.values()) {
+      if (typeof window !== "undefined") window.clearTimeout(timer);
+    }
+    iosGraceTimers.clear();
+    for (const [, controller] of activeTasks) {
+      controller.abort();
+    }
+    activeTasks.clear();
+    for (const task of pendingQueue) task.controller.abort();
+    pendingQueue.length = 0;
+  }
+
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    prefetchSuspensionCount = Math.max(0, prefetchSuspensionCount - 1);
+    if (prefetchSuspensionCount === 0) pumpQueue();
+  };
+}
+
 export function cancelGroupPrefetch(group: string): void {
   const timer = iosGraceTimers.get(group);
   if (timer !== undefined) {
@@ -387,6 +423,7 @@ export function prefetchVideoChunk(
     posterUrl?: string | null;
   } = {}
 ): string | null {
+  if (prefetchSuspensionCount > 0) return null;
   if (!rawUrl) return null;
   const poster = getVideoPosterUrl(rawUrl, options.posterUrl);
   if (poster) prefetchImage(poster);
@@ -429,6 +466,7 @@ export function prefetchAudioChunk(
   url?: string | null,
   group = "audio"
 ): string | null {
+  if (prefetchSuspensionCount > 0) return null;
   if (!url) return null;
   const trimmed = url.trim();
   if (!trimmed) return null;
@@ -454,6 +492,7 @@ export function prefetchReelsWindow(
   activeIndex: number,
   lookahead = 9
 ): void {
+  if (prefetchSuspensionCount > 0) return;
   if (typeof window === "undefined" || !Array.isArray(reels) || reels.length === 0) {
     return;
   }
@@ -464,7 +503,9 @@ export function prefetchReelsWindow(
   const keepUrls = new Set<string>();
   const iosNextBlobUrls: string[] = [];
   const start = Math.max(0, activeIndex);
-  const end = Math.min(reels.length - 1, activeIndex + effectiveLookahead);
+  // Fast swipes can outrun the video window. Only the smaller posters get a head start.
+  const posterLookahead = isDataSaverEnabled() ? effectiveLookahead : effectiveLookahead * 2;
+  const end = Math.min(reels.length - 1, activeIndex + posterLookahead);
 
   for (let i = start; i <= end; i++) {
     const reel = reels[i];
@@ -473,7 +514,11 @@ export function prefetchReelsWindow(
       ? reel.media.find((m) => m?.type === "video" && m?.url)
       : null;
     const rawVideo = videoMedia?.url || reel.fileUrl;
+    const poster = getVideoPosterUrl(rawVideo, videoMedia?.posterUrl || reel.posterUrl);
+    if (poster) prefetchImage(poster);
 
+    const distance = i - activeIndex;
+    if (distance > effectiveLookahead) continue;
     if (reel.author?.profilePicture) {
       prefetchImage(reel.author.profilePicture);
     }
@@ -482,16 +527,13 @@ export function prefetchReelsWindow(
       const compatible = getCompatibleVideoUrl(rawVideo);
       if (compatible) keepUrls.add(compatible);
 
-      const poster = getVideoPosterUrl(rawVideo, videoMedia?.posterUrl || reel.posterUrl);
-      if (poster) prefetchImage(poster);
-
-      if (i > activeIndex) {
-        const distance = i - activeIndex;
+      if (distance > 0) {
         if (ios) {
-          if (distance <= 3 && compatible && isVideoCorsHost(compatible)) {
+          if (compatible && isVideoCorsHost(compatible)) {
             iosNextBlobUrls.push(compatible);
           }
-        } else if (distance <= 3) {
+        } else if (activeIndex < 0 || distance !== 1 || !canPreloadNextVideo()) {
+          // Boot has no mounted player. In the viewer, the next clip loads natively.
           const priority = distance === 1 ? "high" : "normal";
           const bytes =
             distance === 1
@@ -537,6 +579,7 @@ export function prefetchStoryItems(
   startIndex = 0,
   count = 8
 ): void {
+  if (prefetchSuspensionCount > 0) return;
   if (typeof window === "undefined" || !Array.isArray(items) || items.length === 0) {
     return;
   }
@@ -552,10 +595,10 @@ export function prefetchStoryItems(
     if (mediaUrl) {
       if (isVideo) {
         const distance = i - startIndex;
-        if (ios) {
+        if (ios || canPreloadNextVideo()) {
           const poster = getVideoPosterUrl(mediaUrl, item.posterUrl);
           if (poster) prefetchImage(poster);
-          if (distance <= 1) {
+          if (ios && distance <= 1) {
             const compatible = getCompatibleVideoUrl(mediaUrl);
             if (compatible) iosBlobUrls.push(compatible);
           }
@@ -597,6 +640,7 @@ export function prefetchHomePostsWindow(
   startIndex = 0,
   count = 8
 ): void {
+  if (prefetchSuspensionCount > 0) return;
   if (typeof window === "undefined" || !Array.isArray(posts) || posts.length === 0) {
     return;
   }
@@ -623,7 +667,7 @@ export function prefetchHomePostsWindow(
       if (item.type === "video") {
         const poster = getVideoPosterUrl(item.url, item.posterUrl);
         if (poster) prefetchImage(poster);
-        if (!ios && videosQueued < 2) {
+        if (!ios && videosQueued < 2 && !(mediaList.length === 1 && canPreloadNextVideo())) {
           videosQueued += 1;
           prefetchVideoChunk(item.url, {
             priority: videosQueued === 1 ? "high" : "normal",

@@ -16,6 +16,7 @@ import { scheduleAppBootWarmup } from "@/utils/profilePrefetch";
 import { getSessionUserId, subscribeAuthSession } from "@/utils/authSession";
 import CallProvider from "@/components/call/CallProvider";
 import InboxSync from '@/components/messenger/InboxSync';
+import { observeDialogs } from '@/components/common/dialogMedia';
 
 function AuthenticatedCallProvider() {
   const { user } = useUser();
@@ -44,6 +45,7 @@ export default function ClientProviders({
 }: {
   children: React.ReactNode;
 }) {
+  useEffect(observeDialogs, []);
   useEffect(() => {
     initGlobalMediaAudioUnlock();
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { memo, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import VideoPlayer from "@/components/common/VideoPlayer";
 import AmbientGlow from "@/components/common/AmbientGlow";
@@ -20,7 +20,8 @@ import {
   IgShareIcon,
   IgVerifiedIcon,
 } from "./ReelsIcons";
-import { formatReelCount, getReelVideoUrl } from "./ReelHelpers";
+import { getVideoPosterUrl } from "@/utils/mediaUrl";
+import { formatReelCount, getReelVideoMedia } from "./ReelHelpers";
 import type { ReelPost } from "./ReelTypes";
 import styles from "./ReelsView.module.scss";
 
@@ -28,9 +29,14 @@ export interface ReelSlideCardProps {
   reel: ReelPost;
   isActive: boolean;
   preloadVideo?: boolean;
+  preloadNext?: boolean;
   pausedByOverlay?: boolean;
   isScrolling?: boolean;
+  silentPreview?: boolean;
+  previewAudioAllowed?: boolean;
   isMobile: boolean;
+  useSharedPool?: boolean;
+  initialTime?: number;
   isOwnPost: boolean;
   isSaved: boolean;
   isReposted: boolean;
@@ -50,9 +56,14 @@ export const ReelSlideCard = memo(function ReelSlideCard({
   reel,
   isActive,
   preloadVideo = false,
+  preloadNext = false,
   pausedByOverlay = false,
   isScrolling = false,
+  silentPreview = false,
+  previewAudioAllowed = false,
   isMobile,
+  useSharedPool = true,
+  initialTime = 0,
   isOwnPost,
   isSaved,
   isReposted,
@@ -74,33 +85,35 @@ export const ReelSlideCard = memo(function ReelSlideCard({
   const [isVideoMuted, setIsVideoMuted] = useState(false);
   const fallbackAudioRef = useRef<HTMLAudioElement | null>(null);
 
-  const videoUrl = getReelVideoUrl(reel);
+  const videoMedia = getReelVideoMedia(reel);
+  const videoUrl = videoMedia?.url || reel.fileUrl;
+  const posterUrl = getVideoPosterUrl(videoUrl, videoMedia?.posterUrl || reel.posterUrl);
   const caption = (reel.caption || "").trim();
   const hasLongCaption = caption.length > 72 || caption.includes("\n");
   const avatarSrc = reel.author?.profilePicture || "";
   const username = reel.author?.username || "imagelyfe";
   const fallbackTrack = reel.fallbackAudio?.url ? reel.fallbackAudio : null;
 
-  // Pause fallback audio synchronously before the next active Reel's shared <video> calls play(),
-  // avoiding iOS WebKit's "another audible media element is already playing" autoplay denial.
-  useLayoutEffect(() => {
-    const audio = fallbackAudioRef.current;
-    return () => {
-      if (audio && !audio.paused) audio.pause();
-    };
-  }, [isActive, isScrolling]);
+  const ownsPlayback = isActive || silentPreview;
+  const ownsAudio = (isActive && !isScrolling) || previewAudioAllowed;
+  const runTrack = (isActive && !isScrolling) || silentPreview;
 
-  // Lightweight synced fallback audio ONLY for silent stock videos without native audio
-  useEffect(() => {
+  // Use the same confirmed destination for native and separate audio. Layout
+  // cleanup silences the old track before the next card can start its own.
+  useLayoutEffect(() => {
     const audio = fallbackAudioRef.current;
     if (!audio || !fallbackTrack) return;
 
-    audio.muted = isVideoMuted;
+    audio.muted = isVideoMuted || !ownsAudio;
+  }, [isVideoMuted, ownsAudio, fallbackTrack]);
+
+  useLayoutEffect(() => {
+    const audio = fallbackAudioRef.current;
+    if (!audio || !fallbackTrack) return;
     audio.volume = 0.72;
 
     if (
-      isActive &&
-      !isScrolling &&
+      runTrack &&
       !pausedByOverlay &&
       isVideoPlaying &&
       !isVideoMuted &&
@@ -141,12 +154,13 @@ export const ReelSlideCard = memo(function ReelSlideCard({
       });
       return () => {
         cancelled = true;
+        if (!audio.paused) audio.pause();
         unsubCallLock();
         cleanupRetry();
       };
     } else {
       audio.pause();
-      if (!isActive) {
+      if (!ownsPlayback) {
         try {
           audio.currentTime = 0;
         } catch {
@@ -154,7 +168,7 @@ export const ReelSlideCard = memo(function ReelSlideCard({
         }
       }
     }
-  }, [fallbackTrack, isActive, isScrolling, pausedByOverlay, isVideoPlaying, isVideoMuted]);
+  }, [fallbackTrack, ownsPlayback, runTrack, pausedByOverlay, isVideoPlaying, isVideoMuted]);
 
   const handleDoubleClick = () => {
     if (!hasClientAuthSession()) {
@@ -254,6 +268,23 @@ export const ReelSlideCard = memo(function ReelSlideCard({
     </>
   );
 
+  // Revoke local playback on ownership loss, not when a preview becomes active.
+  useLayoutEffect(() => {
+    if (useSharedPool) return;
+    const video = videoEl;
+    if (!video) return;
+    const stopVideo = () => {
+      try {
+        if (!video.paused) video.pause();
+        video.muted = true;
+      } catch {
+        // Ignore detached media errors
+      }
+    };
+    if (!ownsPlayback) stopVideo();
+    return stopVideo;
+  }, [useSharedPool, ownsPlayback, videoEl]);
+
   return (
     <div className={styles.reelStage} data-reel-id={reel._id}>
       <div className={styles.desktopMetaCol}>
@@ -274,16 +305,20 @@ export const ReelSlideCard = memo(function ReelSlideCard({
           <div className={styles.videoInner}>
             <VideoPlayer
               src={videoUrl}
-              posterUrl={reel.posterUrl}
-              autoPlay={isActive}
-              // Keep the current Reel playing through the swipe, like TikTok.
-              // Pausing on scroll-start froze/tore the outgoing frame before
-              // the incoming slide had presented its first frame.
+              posterUrl={posterUrl}
+              initialTime={initialTime}
+              autoPlay={ownsPlayback}
+              routeEmbeddedAudio={isMobile && !fallbackTrack}
               suspended={false}
-              preload={isActive || preloadVideo ? "auto" : "none"}
+              silentPreview={silentPreview && !previewAudioAllowed}
+              forcePaused={pausedByOverlay || (isScrolling && !silentPreview)}
+              preload={isActive || (!useSharedPool && preloadNext) ? "auto" : "none"}
+              preloadPreview={preloadVideo}
               loop
+              muted={!useSharedPool && !ownsPlayback ? true : undefined}
               playsInline
-              useSharedPool
+              useSharedPool={useSharedPool}
+              isModalPlayer={!useSharedPool}
               objectFit="cover"
               showProgressBar={false}
               containerStyle={
@@ -307,7 +342,7 @@ export const ReelSlideCard = memo(function ReelSlideCard({
                     }
                   : undefined
               }
-              onVideoElement={isMobile ? undefined : setVideoEl}
+              onVideoElement={isMobile && useSharedPool ? undefined : setVideoEl}
               onPlay={fallbackTrack ? () => setIsVideoPlaying(true) : undefined}
               onPause={fallbackTrack ? () => setIsVideoPlaying(false) : undefined}
               onMuteChange={fallbackTrack ? setIsVideoMuted : undefined}
@@ -317,7 +352,7 @@ export const ReelSlideCard = memo(function ReelSlideCard({
                 ref={fallbackAudioRef}
                 src={fallbackTrack.url}
                 loop
-                preload={isActive ? "auto" : "none"}
+                preload={ownsPlayback || preloadNext ? "auto" : "none"}
                 aria-hidden="true"
               />
             )}

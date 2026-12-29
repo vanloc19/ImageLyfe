@@ -4,6 +4,10 @@ All notable changes to ImageLyfe, built from the repository git history.
 
 ## Unreleased
 
+### Mobile playback
+- Start audio on confirmed Reels and Story swipes before the transition finishes. Keep passing clips silent and respect mute, manual pause and call interruptions.
+- Reuse prepared video across Home, carousels, posts and Highlights, and resume the correct clip after closing comments.
+
 ### Same-origin API proxy
 - Web REST/auth calls now use relative `/api/*` backed by a Next.js rewrite to server-only `BACKEND_ORIGIN` (Render fallback), so the gateway domain no longer appears in the Google OAuth flow or normal browser API traffic.
 - Google OAuth callback moved to `GOOGLE_CALLBACK_URL` (production default `https://imagelyfe.vercel.app/api/auth/google/callback`); auth cookies use `SameSite=Lax` without a hardcoded domain and trust proxy stays enabled.

@@ -17,12 +17,12 @@
 
 .ringGradient {
   background:
-    radial-gradient(circle at 20% 90%, #ffe600 0%, rgba(255, 230, 0, 0) 48%),
-    linear-gradient(42deg, #ff9900 10%, #ff0069 52%, #d300c5 92%);
+    radial-gradient(circle at 22% 88%, #ffd600 0%, rgba(255, 214, 0, 0) 48%),
+    linear-gradient(45deg, #ff9500 8%, #ff0169 52%, #d300c5 94%);
 }
 
 .ringViewed {
-  background: #3b3e45;
+  background: #32353b;
 
   :global(html[data-theme="light"]) & {
     background: var(--ig-separator);
@@ -62,6 +62,14 @@
 
   .ringGap {
     padding: 2.5px;
+  }
+
+  @media (max-width: 768px) {
+    padding: 3px;
+
+    .ringGap {
+      padding: 3px;
+    }
   }
 
   &.ringViewed {

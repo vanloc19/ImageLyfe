@@ -39,7 +39,7 @@
   @media (max-width: 768px) {
     display: flex;
     width: 100% !important;
-    height: calc(56px + var(--pwa-bottom-inset, 0px));
+    height: calc(54px + max(env(safe-area-inset-bottom, 0px), var(--pwa-bottom-inset, 0px)));
     position: fixed;
     top: auto;
     bottom: 0;
@@ -48,7 +48,7 @@
     z-index: 950;
     flex-direction: row;
     align-items: stretch;
-    padding: 0 0 var(--pwa-bottom-inset, 0px) 0;
+    padding: 0 0 max(env(safe-area-inset-bottom, 0px), var(--pwa-bottom-inset, 0px)) 0;
     border-right: none;
     border-top: 1px solid var(--ig-border-subtle);
     background-color: var(--ig-primary-background, #0c1014);
@@ -253,11 +253,12 @@
     min-width: 0;
     width: 100%;
     height: 100%;
-    min-height: 56px;
+    min-height: 48px;
     justify-content: center;
     align-items: center;
     padding: 0 !important;
     border-radius: 0;
+    touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
 }
@@ -416,8 +417,8 @@
   }
 
   @media (max-width: 768px) {
-    height: calc(56px + var(--pwa-bottom-inset, 0px));
-    padding: 0 0 var(--pwa-bottom-inset, 0px) 0;
+    height: calc(54px + max(env(safe-area-inset-bottom, 0px), var(--pwa-bottom-inset, 0px)));
+    padding: 0 0 max(env(safe-area-inset-bottom, 0px), var(--pwa-bottom-inset, 0px)) 0;
 
     .navItem {
       padding: 0 !important;
@@ -453,12 +454,12 @@
   .avatar {
     order: 5;
     .iconBox {
-      width: 30px;
-      height: 30px;
+      width: 28px;
+      height: 28px;
     }
     img {
-      width: 30px;
-      height: 30px;
+      width: 28px;
+      height: 28px;
       max-width: none;
     }
   }

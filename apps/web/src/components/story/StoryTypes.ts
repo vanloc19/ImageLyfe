@@ -48,6 +48,24 @@ export interface StoryAuthorCarouselItem {
   allViewed?: boolean;
 }
 
+export function shouldMuteStoryVideo(
+  story: Pick<Story, "audioUrl" | "muteOriginalAudio">,
+  muted: boolean,
+): boolean {
+  return muted || (Boolean(story.audioUrl) && story.muteOriginalAudio !== false);
+}
+
+export function selectStoryAudio(
+  active: HTMLAudioElement | null,
+  standby: HTMLAudioElement | null,
+  url: string | undefined,
+  canPromote: boolean,
+) {
+  return canPromote && url && standby?.dataset.preloadSrc === url && !standby.error
+    ? standby
+    : active;
+}
+
 export function getStoryMediaFit(
   width: number,
   height: number,

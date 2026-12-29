@@ -9,9 +9,13 @@ import React, {
   useEffect,
   useRef,
 } from "react";
+import { createPortal } from "react-dom";
+import { X } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchStoryHome, getStoryById } from "@/store/story";
 import { getStoriesByUser } from "@/services/StoryService";
+import { useBodyScrollLock } from "@/utils/bodyScrollLock";
+import { isActiveCallMediaLocked } from "@/utils/callMediaLock";
 import StoryModal, {
   type StoryAuthorCarouselItem,
 } from "@/components/story/StoryModal";
@@ -28,7 +32,6 @@ import {
   pauseAllStoryVideos,
   prepareStoryVideoOnGesture,
   primeStoryVideoOnGesture,
-  warmStoryVideoUrl,
 } from "@/utils/iosVideoPool";
 import { dedupeRequest } from "@/utils/fastCache";
 
@@ -145,11 +148,20 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
   const isHomeQueueRef = useRef(false);
 
   const [showModal, setShowModal] = useState(false);
+  const showModalRef = useRef(false);
+  showModalRef.current = showModal;
   const [modalAuthor, setModalAuthor] = useState<StoryAuthorType | null>(null);
   const [modalInitialIndex, setModalInitialIndex] = useState(0);
   const [modalStories, setModalStories] = useState<StoryModalItem[]>([]);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [isSwitchingAuthor, setIsSwitchingAuthor] = useState(false);
   const authorSwitchTokenRef = useRef(0);
+  const openRequestTokenRef = useRef(0);
+  const pendingOpenArgsRef = useRef<{
+    author: StoryAuthorType;
+    initialIndex: number;
+    explicitQueue?: StoryAuthorType[];
+  } | null>(null);
   const [modalDurations, setModalDurations] = useState<number[]>([]);
   const [authorQueue, setAuthorQueue] = useState<StoryAuthorType[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -174,7 +186,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const primeSharedAudioOnGesture = useCallback(() => {
     const audio = sharedAudioRef.current;
-    if (!audio) return;
+    if (!audio || isActiveCallMediaLocked() || audio.dataset.preloadSrc) return;
     try {
       audio.muted = false;
       if (!audio.getAttribute("data-story-src")) {
@@ -225,7 +237,9 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         if (transformed.length > 0) {
           prefetchedByAuthorRef.current[author._id] = transformed;
           prefetchedAtRef.current[author._id] = Date.now();
-          setPrefetchVersion((v) => v + 1);
+          if (showModalRef.current) {
+            setPrefetchVersion((v) => v + 1);
+          }
           prefetchStoryItems(transformed, 0, 8);
         }
         return transformed;
@@ -254,7 +268,11 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         if (list.length > 0) {
           prefetchedByAuthorRef.current[author._id] = list;
           prefetchedAtRef.current[author._id] = Date.now();
-          setPrefetchVersion((v) => v + 1);
+          // Skip state bump while modal is closed so mobile touchstart prefetch
+          // never re-renders the Story tray between touchstart and click.
+          if (showModalRef.current) {
+            setPrefetchVersion((v) => v + 1);
+          }
           prefetchStoryItems(list, 0, mediaCount);
         }
         return list;
@@ -357,6 +375,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     ) => {
       setModalAuthor(author);
       setModalStories(transformed);
+      setModalError(null);
       setModalDurations(
         transformed.map((s) =>
           s.mediaType === "video" && !s.audioUrl
@@ -369,12 +388,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
       );
       setShowModal(true);
       setIsSwitchingAuthor(false);
-      // Warm NEXT slide (not active slide 0) in the standby pool slot; active slide is claimed immediately by StoryPooledVideoHost
-      const safeStart = Math.max(0, Math.min(startIndex, transformed.length - 1));
-      const nextSlide = transformed[safeStart + 1];
-      if (nextSlide?.mediaType === "video" && nextSlide.mediaUrl) {
-        warmStoryVideoUrl(getCompatibleVideoUrl(nextSlide.mediaUrl));
-      }
+      setIsLoading(false);
       // Warm remaining slides of the current author (capped on mobile/iOS to protect active video bandwidth)
       prefetchStoryItems(
         transformed,
@@ -392,7 +406,10 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
       initialIndex: number = 0,
       explicitQueue?: StoryAuthorType[]
     ) => {
-      if (isLoading) return;
+      if (!author?._id) return;
+      const reqToken = ++openRequestTokenRef.current;
+      authorSwitchTokenRef.current += 1;
+      pendingOpenArgsRef.current = { author, initialIndex, explicitQueue };
       primeSharedAudioOnGesture();
 
       // Synchronously start first video inside the user's tap gesture when already cached or present in Home stories
@@ -410,7 +427,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         ? Math.max(0, Math.min(initialIndex, immediateList.length - 1))
         : 0;
       const firstSlide = immediateList?.[safeIdx];
-      if (firstSlide?.mediaType === "video" && firstSlide.mediaUrl) {
+      if (firstSlide?.mediaType === "video" && firstSlide.mediaUrl && !isActiveCallMediaLocked()) {
         const shouldMuteFirst = firstSlide.audioUrl
           ? firstSlide.muteOriginalAudio !== false
           : false;
@@ -437,6 +454,8 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
       setAuthorQueue(finalQueue);
       setModalAuthor(author);
       setModalInitialIndex(initialIndex);
+      setModalError(null);
+      activeAuthorIdRef.current = author._id;
 
       // Instant 0ms open if already prefetched or available from homeStoryGroups, with silent background revalidation when stale
       const fetchedAt = prefetchedAtRef.current[author._id] || 0;
@@ -447,7 +466,11 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         applyAuthorStories(author, immediateList, initialIndex, finalQueue);
         if (!isFresh) {
           void loadAuthorStories(author, { forceFresh: true }).then((fresh) => {
-            if (fresh.length > 0 && activeAuthorIdRef.current === author._id) {
+            if (
+              reqToken === openRequestTokenRef.current &&
+              fresh.length > 0 &&
+              activeAuthorIdRef.current === author._id
+            ) {
               setModalStories((prev) => {
                 // Keep reference stable if slide IDs/URLs are identical so active video never restarts
                 const sameSlides =
@@ -466,22 +489,31 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         return;
       }
 
+      // Immediately open the full-screen modal portal with loading state in the SAME tap turn
+      // so mobile never appears unresponsive while /api/story/getStoryId/:id is in flight.
+      setModalStories([]);
+      setModalDurations([]);
+      setIsSwitchingAuthor(false);
+      setShowModal(true);
       setIsLoading(true);
       try {
         const transformed = await loadAuthorStories(author, { forceFresh: true });
+        if (reqToken !== openRequestTokenRef.current) return;
         if (transformed.length > 0) {
           applyAuthorStories(author, transformed, initialIndex, finalQueue);
         } else {
-          setModalAuthor(null);
+          setModalError("Không thể tải tin này. Vui lòng thử lại.");
         }
       } catch {
-        setModalAuthor(null);
+        if (reqToken !== openRequestTokenRef.current) return;
+        setModalError("Kết nối chậm hoặc lỗi khi tải tin. Vui lòng thử lại.");
       } finally {
-        setIsLoading(false);
+        if (reqToken === openRequestTokenRef.current) {
+          setIsLoading(false);
+        }
       }
     },
     [
-      isLoading,
       homeStoryGroups,
       loadAuthorStories,
       applyAuthorStories,
@@ -509,7 +541,9 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
   const handleCloseModal = useCallback(() => {
     pauseAllStoryVideos();
     silenceSharedAudio();
+    openRequestTokenRef.current += 1;
     authorSwitchTokenRef.current += 1;
+    pendingOpenArgsRef.current = null;
     setIsSwitchingAuthor(false);
     activeAuthorIdRef.current = null;
     pendingSelectAuthorRef.current = null;
@@ -517,6 +551,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     setShowModal(false);
     setModalAuthor(null);
     setModalStories([]);
+    setModalError(null);
     setModalDurations([]);
     setModalInitialIndex(0);
     setPrevAuthorPreview(null);
@@ -569,33 +604,19 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     [homeStoryGroups]
   );
 
-  const prepareIncomingStoryVideo = useCallback((stories: StoryModalItem[], index = 0) => {
-    const incoming = stories[index];
-    if (incoming?.mediaType === "video" && incoming.mediaUrl) {
-      const canonicalUrl = getCompatibleVideoUrl(incoming.mediaUrl);
-      prepareStoryVideoOnGesture(
-        canonicalUrl,
-        incoming.audioUrl ? incoming.muteOriginalAudio !== false : false,
-        getPlayableVideoUrl(canonicalUrl)
-      );
-    } else {
-      primeStoryVideoOnGesture();
-    }
-  }, []);
-
   const applyImmediateAuthor = useCallback(
     (candidate: StoryAuthorType, start: 0 | "last", queue: StoryAuthorType[]) => {
       const immediate = getImmediateAuthorStories(candidate);
       if (!immediate.length) return false;
       const startIndex = start === "last" ? immediate.length - 1 : 0;
-      prepareIncomingStoryVideo(immediate, startIndex);
+      // The mounted host claims the prepared video with the viewer's mute and call state.
       applyAuthorStories(candidate, immediate, startIndex, queue);
       if (immediate !== prefetchedByAuthorRef.current[candidate._id]) {
         void warmSingleAuthor(candidate, 1);
       }
       return true;
     },
-    [applyAuthorStories, getImmediateAuthorStories, prepareIncomingStoryVideo, warmSingleAuthor]
+    [applyAuthorStories, getImmediateAuthorStories, warmSingleAuthor]
   );
 
   const handleSelectAuthor = useCallback(
@@ -739,6 +760,14 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [modalAuthor, authorQueue, loadAuthorStories, applyAuthorStories, silenceSharedAudio, applyImmediateAuthor]);
 
   const viewedStatusVersion = Object.keys(viewedAuthorIds).length;
+  const showPendingShell = Boolean(showModal && modalAuthor && modalStories.length === 0);
+  useBodyScrollLock(showPendingShell);
+
+  const handleRetryOpen = useCallback(() => {
+    const args = pendingOpenArgsRef.current;
+    if (!args) return;
+    void openStory(args.author, args.initialIndex, args.explicitQueue);
+  }, [openStory]);
 
   return (
     <StoryContext.Provider
@@ -757,6 +786,87 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         playsInline
         className="hidden"
       />
+      {showPendingShell &&
+        modalAuthor &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            data-story-modal-root="true"
+            data-story-pending-shell="true"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Tin của ${modalAuthor.username}`}
+            className="fixed inset-0 z-[1300] flex flex-col bg-[#000] text-white"
+            style={{ touchAction: "manipulation", isolation: "isolate" }}
+          >
+            <div className="flex items-center justify-between px-3 pt-[max(12px,env(safe-area-inset-top))] pb-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-[34px] h-[34px] rounded-full overflow-hidden bg-[#25292e] shrink-0 flex items-center justify-center">
+                  {modalAuthor.profilePicture ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={modalAuthor.profilePicture}
+                      alt={modalAuthor.username}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span className="text-[13px] font-semibold text-white/85">
+                      {(modalAuthor.username || "?").slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[14px] font-semibold tracking-[-0.01em] truncate">
+                  {modalAuthor.username}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleCloseModal}
+                aria-label="Đóng tin"
+                className="w-10 h-10 rounded-full flex items-center justify-center text-white hover:bg-white/10 active:scale-95 transition"
+              >
+                <X className="w-6 h-6" />
+              </button>
+            </div>
+
+            <div className="flex-1 flex flex-col items-center justify-center px-6 text-center gap-4">
+              {modalError ? (
+                <>
+                  <p className="text-[15px] text-white/85 max-w-[280px] leading-snug">
+                    {modalError}
+                  </p>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleRetryOpen}
+                      className="px-5 py-2.5 rounded-lg bg-[#4a5df9] text-white text-[14px] font-semibold active:scale-95 transition"
+                    >
+                      Thử lại
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCloseModal}
+                      className="px-5 py-2.5 rounded-lg bg-white/12 text-white text-[14px] font-semibold active:scale-95 transition"
+                    >
+                      Đóng
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="w-9 h-9 rounded-full border-2 border-white/20 border-t-white animate-spin"
+                  />
+                  <span className="text-[13px] text-white/65">
+                    Đang tải tin...
+                  </span>
+                </>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
       {showModal && modalStories.length > 0 && modalAuthor && (
         <StoryModal
           open={showModal}

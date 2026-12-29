@@ -23,6 +23,70 @@ test('mobile reels active-stage animation stays reverted', () => {
   assert.doesNotMatch(reelsScss, /reelStageActive|reelMobileContentIn/);
 });
 
+// A continuous gesture can cross the entire initial page without settling playback.
+test('Reels prepares cards and loads more from the moving viewport, not the last playing video', () => {
+  const view = fs.readFileSync(new URL('../../apps/web/src/components/reels/ReelsView.tsx', import.meta.url), 'utf8');
+  assert.match(view, /useVirtualizer\(\{[\s\S]*?scrollMode: "container"/);
+  assert.match(view, /onNearEnd: .*loadReelsPage\(page \+ 1, true\)/);
+  assert.doesNotMatch(view, /activeIndex >= reels.length - 7|!isMobile \|\| distance <= 3/);
+  assert.match(view, /const previewIndex = isScrolling \? startIndex : activeIndex/);
+  assert.match(view, /prefetchReelsWindow\(reels, previewIndex, 3\)/);
+  assert.match(reelsScss, /\.reelStage \{\s*width: 100%;\s*height: 100%;/);
+  assert.doesNotMatch(reelsScss, /--reel-h: calc\(100dvh - 56px/);
+});
+
+test('first Reels navigation keeps its warm page and binds scrolling only to the mounted list', () => {
+  const view = fs.readFileSync(new URL('../../apps/web/src/components/reels/ReelsView.tsx', import.meta.url), 'utf8');
+  assert.match(view, /if \(initialLoadRef\.current === loadReelsPage\) return;\s*initialLoadRef\.current = loadReelsPage;\s*loadReelsPage\(1, false\)/);
+  assert.match(view, /count: hasReelsList \? reels.length : 0/);
+});
+
+test('cold Reel previews stay covered until a poster, muted preview or playback frame is ready', () => {
+  const player = fs.readFileSync(new URL('../../apps/web/src/components/common/VideoPlayer.tsx', import.meta.url), 'utf8');
+  assert.match(player, /preloadPreview && !hasError && !isVideoFrameVisible &&\s*!\(expectsPoster && posterLoaded\) && !hasPreviewFrame/);
+  assert.match(player, /showPreviewPlaceholder && \([\s\S]*?ig-skeleton/);
+});
+
+// Cold swipes: six lightweight covers, but still only three video requests.
+test('Reels warms distant posters without increasing video or Data Saver traffic', async (t) => {
+  const { registerHooks } = await import('node:module');
+  const hooks = registerHooks({
+    resolve(name, context, next) {
+      if (name.startsWith('@/utils/')) name = new URL(`../../apps/web/src/${name.slice(2)}.ts`, import.meta.url).href;
+      return next(name, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+  const { prefetchReelsWindow } = await import('../../apps/web/src/utils/mediaPrefetch.ts');
+  const images = [], videos = [];
+  globalThis.window = { innerWidth: 390, Image: class { set src(url) { images.push(url); } } };
+  t.after(() => { delete globalThis.window; delete navigator.connection; });
+  t.mock.method(globalThis, 'fetch', async url => {
+    videos.push(url);
+    return new Response(null, { status: 206 });
+  });
+  const items = Array.from({ length: 16 }, (_, i) => ({ fileUrl: `https://example.test/${i}.mp4`, posterUrl: `${i}.jpg` }));
+  prefetchReelsWindow(items, 0, 3);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(images, ['0.jpg', '1.jpg', '2.jpg', '3.jpg', '4.jpg', '5.jpg', '6.jpg']);
+  // The next clip uses its native player; do not also issue a Range fetch for it.
+  assert.deepEqual(videos, [2, 3].map(i => items[i].fileUrl));
+  navigator.connection = { saveData: true };
+  images.length = videos.length = 0;
+  prefetchReelsWindow(items, 8, 3);
+  assert.deepEqual(images, ['8.jpg', '9.jpg', '10.jpg', '11.jpg']);
+  assert.deepEqual(videos, []);
+});
+
+test('Reels shares the boot request and falls back when a nearby poster fails', () => {
+  const view = fs.readFileSync(new URL('../../apps/web/src/components/reels/ReelsView.tsx', import.meta.url), 'utf8');
+  const player = fs.readFileSync(new URL('../../apps/web/src/components/common/VideoPlayer.tsx', import.meta.url), 'utf8');
+  assert.match(view, /`req:reels:page\$\{pageNum\}:\$\{seed\}`/);
+  assert.match(slideCard, /preloadPreview=\{preloadVideo\}/);
+  assert.match(player, /preloadPreview && !expectsPoster/);
+  assert.match(player, /if \(useSharedPool && !expectsPoster\) setPreviewSrc\(compatibleSrc\)/);
+});
+
 test('mobile story reveal animation stays reverted and native transition rules restored', () => {
   assert.doesNotMatch(storyScss, /storySlideReveal|storyMobileCardIn/);
   assert.doesNotMatch(storyViewer, /storySlideReveal/);
@@ -55,7 +119,7 @@ test('video player keeps poster until presented frame and prefetches three reels
   assert.match(videoPlayer, /suspended\?: boolean;/);
   assert.match(videoPlayer, /useSharedPool && autoPlay && !isModalPlayer && !compact/);
   assert.match(videoPlayer, /if \(suspended\) \{\s*if \(!video\.paused\) video\.pause\(\);/);
-  assert.match(videoPlayer, /\}, \[suspended, shouldUseSharedPool, autoPlay, attemptPlay, getActiveVideo\]\);/);
+  assert.match(videoPlayer, /\}, \[suspended, shouldUseSharedPool, autoPlay, attemptPlay, getActiveVideo, isModalPlayer\]\);/);
   assert.match(videoPlayer, /requestVideoFrameCallback/);
   assert.match(videoPlayer, /posterLoaded && !isVideoFrameVisible/);
   assert.match(slideCard, /suspended=\{false\}/);

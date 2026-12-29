@@ -95,6 +95,8 @@ export const storySlice = createSlice({
     totalAuthors: 0,
     hasMore: true,
     loadingMore: false,
+    authorLoading: false,
+    authorError: null as string | null,
     seed: null as number | null,
     viewedStoryIds: {} as Record<string, boolean>,
     viewedAuthorIds: {} as Record<string, boolean>,
@@ -107,6 +109,8 @@ export const storySlice = createSlice({
       state.error = null;
       state.loading = false;
       state.loadingMore = false;
+      state.authorLoading = false;
+      state.authorError = null;
       state.page = 0;
       state.totalAuthors = 0;
       state.hasMore = true;
@@ -233,12 +237,15 @@ export const storySlice = createSlice({
         }
       })
       .addCase(getStoryById.pending, (state) => {
-        state.loading = true;
-        state.error = null;
+        // Keep tray loading/error isolated from single-author Story fetches
+        // so opening or failing one Story never flickers or wipes the Story bar.
+        state.authorLoading = true;
+        state.authorError = null;
         state.currentUserStories = [];
       })
       .addCase(getStoryById.fulfilled, (state, action) => {
-        state.loading = false;
+        state.authorLoading = false;
+        state.authorError = null;
         state.currentUserStories = action.payload;
         action.payload.forEach((s) => {
           if (s.hasViewed) {
@@ -253,8 +260,8 @@ export const storySlice = createSlice({
         }
       })
       .addCase(getStoryById.rejected, (state, action) => {
-        state.loading = false;
-        state.error = action.payload as string;
+        state.authorLoading = false;
+        state.authorError = (action.payload as string) || "Không thể tải story";
         state.currentUserStories = [];
       });
   },

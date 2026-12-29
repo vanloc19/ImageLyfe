@@ -1086,29 +1086,31 @@
 .count {
   display: none;
 
-  @media (max-width: 480px) {
+  @media (max-width: 768px) {
     display: block;
-    margin-left: 4px;
+    margin-left: 5px;
+    font-variant-numeric: tabular-nums;
   }
 }
 
-/* Mobile: larger action icons + counts (feed & post modal) */
+/* Mobile: crisp Instagram-proportioned action icons + tabular counts */
 @media (max-width: 768px) {
   .interactionBar {
     .actionButton svg {
-      width: 29px;
-      height: 29px;
+      width: 24px;
+      height: 24px;
     }
 
     .count {
-      font-size: var(--ig-text-body-size);
-      font-weight: 500;
-      line-height: var(--ig-text-body-line);
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 18px;
+      letter-spacing: -0.01em;
     }
   }
 
   .leftButtons {
-    gap: 16px;
+    gap: 14px;
   }
 }
 

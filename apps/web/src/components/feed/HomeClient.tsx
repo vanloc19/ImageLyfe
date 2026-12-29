@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import dynamic from "next/dynamic";
 import { Plus } from "lucide-react";
+import type { ReelPost } from "@/components/reels/ReelTypes";
 import HomeUi from "./HomeFeed";
 import styles from "./HomeClient.module.scss";
 import { getHomePosts } from "@/services/HomeService";
@@ -33,13 +35,21 @@ import {
 } from "@/utils/fastCache";
 import { getAccessToken, subscribeAuthSession } from "@/utils/authSession";
 import { prefetchHomePostsWindow } from "@/utils/mediaPrefetch";
+import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
+import { canPreloadNextVideo, warmSharedVideoUrl } from "@/utils/iosVideoPool";
 import { primeMediaDurationsFromItems } from "@/utils/mediaDurationCache";
+import { consumeSavedHomeScroll } from "@/hooks/useMobileTabSwipe";
+
+const ReelsView = dynamic(() => import("@/components/reels/ReelsView"), {
+  ssr: false,
+});
 
 export default function Home() {
   const { posts, setPosts, handleLikeRealtime } = usePostContext();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const prevScrollYRef = useRef(0);
+  const restoredScrollRef = useRef(false);
   const [showHeader, setShowHeader] = useState(true);
 
   // Pagination states
@@ -79,6 +89,12 @@ export default function Home() {
     useState("");
   const [mobileOverlayAnimationClass, setMobileOverlayAnimationClass] =
     useState("");
+  const [videoReelsOverlay, setVideoReelsOverlay] = useState<{
+    reel: ReelPost;
+    initialTime: number;
+    originRect: { top: number; left: number; width: number; height: number } | null;
+    postId: string;
+  } | null>(null);
 
   // Function to handle notification click
   const handleNotificationClick = () => {
@@ -93,10 +109,27 @@ export default function Home() {
     },
   };
 
-  // Header & mobile bottom SiderBar scroll handler - stable rAF listener using ref to avoid re-binding on scroll
+  // Header & mobile bottom SiderBar scroll handler:
+  // - Always show near top (scrollY <= 20)
+  // - Scrolling down hides header & bottom nav
+  // - On mobile touch: if the user holds the screen while scrolling up (duration >= 260ms
+  //   or pauses > 100ms before releasing), header & bottom nav stay HIDDEN both during the
+  //   drag AND after releasing (even with scroll momentum).
+  // - Only a quick flick up without holding long (< 260ms, no pause, velocity >= 0.3 px/ms)
+  //   reveals header & bottom nav.
   useEffect(() => {
     let rafId: number | null = null;
     let lastHidden = false;
+    let isTouching = false;
+    let touchStartTime = 0;
+    let lastTouchTime = 0;
+    let lastTouchY = 0;
+    let lastTouchSampleTime = 0;
+    let lastTouchVelocityY = 0; // px/ms, positive = finger moving down (scrolling up)
+    let touchMovedDown = false;
+    let pausedWhileHolding = false;
+    let allowShowOnCurrentScroll = false;
+
     const emitNavVisibility = (hidden: boolean) => {
       if (hidden === lastHidden) return;
       lastHidden = hidden;
@@ -104,33 +137,120 @@ export default function Home() {
         new CustomEvent("ig:mobile-nav-visibility", { detail: { hidden } })
       );
     };
+
+    const setVisibility = (show: boolean) => {
+      setShowHeader(show);
+      emitNavVisibility(!show);
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1 || document.body.classList.contains("modal-open")) return;
+      const now = performance.now();
+      isTouching = true;
+      touchStartTime = now;
+      lastTouchTime = now;
+      lastTouchY = e.touches[0].clientY;
+      lastTouchSampleTime = now;
+      lastTouchVelocityY = 0;
+      touchMovedDown = false;
+      pausedWhileHolding = false;
+      allowShowOnCurrentScroll = false;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!isTouching || e.touches.length !== 1) return;
+      const now = performance.now();
+      const y = e.touches[0].clientY;
+      const dy = y - lastTouchY;
+      const dt = Math.max(1, now - lastTouchSampleTime);
+      if (dt > 100) {
+        pausedWhileHolding = true;
+      }
+      if (Math.abs(dy) >= 2) {
+        const instVel = dy / dt;
+        lastTouchVelocityY = lastTouchVelocityY * 0.35 + instVel * 0.65;
+        if (dy > 2) touchMovedDown = true;
+        lastTouchY = y;
+        lastTouchSampleTime = now;
+      }
+      lastTouchTime = now;
+    };
+
+    const onTouchEnd = () => {
+      if (!isTouching) return;
+      const now = performance.now();
+      const touchDuration = now - touchStartTime;
+      const staleMs = now - lastTouchSampleTime;
+      const isQuickFlickUp =
+        touchMovedDown &&
+        !pausedWhileHolding &&
+        touchDuration < 260 &&
+        staleMs <= 100 &&
+        lastTouchVelocityY >= 0.3;
+
+      isTouching = false;
+      lastTouchTime = now;
+      lastTouchVelocityY = 0;
+      // Hold & scroll up (or release after holding) NEVER reveals header/bottom nav
+      allowShowOnCurrentScroll = isQuickFlickUp;
+    };
+
     const handleScroll = () => {
       if (rafId !== null) return;
       rafId = requestAnimationFrame(() => {
         rafId = null;
-        if (document.documentElement.classList.contains("ig-mobile-comment-open")) {
+        // A fixed body reports scrollY = 0 until the overlay restores the feed.
+        if (
+          document.body.classList.contains("modal-open") ||
+          document.documentElement.classList.contains("ig-mobile-comment-open")
+        ) {
           return;
         }
         const currentScrollY = window.scrollY;
         const prevY = prevScrollYRef.current;
+        const delta = currentScrollY - prevY;
 
         if (currentScrollY <= 20) {
-          setShowHeader(true);
-          emitNavVisibility(false);
+          setVisibility(true);
           prevScrollYRef.current = currentScrollY;
           return;
         }
 
-        if (Math.abs(currentScrollY - prevY) > 10) {
-          const nextShow = !(currentScrollY > prevY && currentScrollY > 20);
-          setShowHeader(nextShow);
-          emitNavVisibility(!nextShow);
+        if (Math.abs(delta) <= 10) return;
+
+        // Scrolling down -> hide header & bottom nav
+        if (delta > 0) {
+          allowShowOnCurrentScroll = false;
+          setVisibility(false);
           prevScrollYRef.current = currentScrollY;
+          return;
         }
+
+        // Scrolling back up (delta < -10):
+        const now = performance.now();
+        const isMobileTouch =
+          window.innerWidth <= 768 && (isTouching || now - lastTouchTime < 1600);
+
+        if (isMobileTouch && (isTouching || !allowShowOnCurrentScroll)) {
+          prevScrollYRef.current = currentScrollY;
+          return;
+        }
+
+        setVisibility(true);
+        prevScrollYRef.current = currentScrollY;
       });
     };
+
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
+    window.addEventListener("touchend", onTouchEnd, { passive: true });
+    window.addEventListener("touchcancel", onTouchEnd, { passive: true });
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => {
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchEnd);
       window.removeEventListener("scroll", handleScroll);
       if (rafId !== null) cancelAnimationFrame(rafId);
       window.dispatchEvent(
@@ -270,6 +390,18 @@ export default function Home() {
   }, [limit, setPosts]);
 
   // Callback mở modal, truyền xuống HomeUi
+  // Restore saved Home scroll position when returning from a swiped tab (not on F5 reload)
+  useEffect(() => {
+    if (loading || posts.length === 0 || restoredScrollRef.current) return;
+    restoredScrollRef.current = true;
+    const savedY = consumeSavedHomeScroll();
+    if (savedY && savedY > 0) {
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: savedY, behavior: "instant" as ScrollBehavior });
+      });
+    }
+  }, [loading, posts.length]);
+
   const handleOpenPostModal = (
     post: Post,
     videoTime = 0,
@@ -386,10 +518,68 @@ export default function Home() {
 
   const postSettingModal = usePostSettingModal(handlePostDeleted);
 
-  const mobileCommentLocked = isMobileView && showMobileComment;
-  useBodyScrollLock(mobileCommentLocked);
+  const handleOpenVideoReels = useCallback(
+    (
+      post: Post,
+      videoUrl: string,
+      posterUrl?: string,
+      currentTime = 0,
+      originRect?: { top: number; left: number; width: number; height: number },
+    ) => {
+      const reelSeed: ReelPost = {
+        ...post,
+        type: "video",
+        fileUrl: videoUrl,
+        posterUrl: posterUrl || post.posterUrl,
+        media: undefined,
+      };
+      setVideoReelsOverlay({
+        reel: reelSeed,
+        initialTime: currentTime,
+        originRect: originRect || null,
+        postId: post._id,
+      });
+    },
+    [],
+  );
 
-  // Pause all background Home feed videos while mobile comment drawer is open
+  const handleCloseVideoReels = useCallback(() => {
+    const closingPostId = videoReelsOverlay?.postId;
+    setVideoReelsOverlay(null);
+    // Resume the underlying Home post video directly (never evicted from shared pool)
+    if (closingPostId) {
+      requestAnimationFrame(() => {
+        const video = document.querySelector<HTMLVideoElement>(
+          `[data-post-id="${closingPostId}"] video`,
+        );
+        if (video && video.paused) {
+          void video.play().catch(() => {});
+        }
+      });
+    }
+  }, [videoReelsOverlay?.postId]);
+
+  const mobileCommentLocked = isMobileView && showMobileComment;
+  const videoReelsLocked = isMobileView && Boolean(videoReelsOverlay);
+  const [visiblePostId, setVisiblePostId] = useState<string>();
+  useEffect(() => () => warmSharedVideoUrl(null), []);
+  useEffect(() => {
+    if (loading || !isMobileView || videoReelsLocked || mobileCommentLocked || !canPreloadNextVideo()) {
+      warmSharedVideoUrl(null);
+      return;
+    }
+    // Virtualized rows only see their own post; choose one candidate from the full feed.
+    const index = Math.max(0, posts.findIndex((post) => post._id === visiblePostId));
+    const next = posts.slice(index + 1, index + 5).find((post) =>
+      post.type === "video" && post.fileUrl && (post.media?.length ?? 0) <= 1,
+    );
+    warmSharedVideoUrl(next ? getCompatibleVideoUrl(next.fileUrl) : null, true);
+  }, [isMobileView, loading, mobileCommentLocked, posts, videoReelsLocked, visiblePostId]);
+  useBodyScrollLock(mobileCommentLocked || videoReelsLocked);
+
+  // Pause background Home feed videos ONLY while mobile comment drawer is open.
+  // Do NOT acquire the global modal lock for videoReelsOverlay — the overlay plays
+  // its own non-pooled <video> so Home's shared pool video stays intact and never turns black!
   useEffect(() => {
     if (!mobileCommentLocked) return;
     acquireVideoModalLock();
@@ -400,13 +590,13 @@ export default function Home() {
 
   // Khi modal mở, body không cuộn được
   useEffect(() => {
-    if (isModalOpen || mobileCommentLocked) {
+    if (isModalOpen || mobileCommentLocked || videoReelsLocked) {
       document.body.classList.add("modal-open");
     } else {
       document.body.classList.remove("modal-open");
     }
     return () => document.body.classList.remove("modal-open");
-  }, [isModalOpen, mobileCommentLocked]);
+  }, [isModalOpen, mobileCommentLocked, videoReelsLocked]);
 
   if (error) return <div>Lỗi: {error}</div>;
 
@@ -425,7 +615,7 @@ export default function Home() {
           </button>
 
           <div className={styles.logoCenter} aria-label="Imagelyfe">
-            <ImagelyfeLogo variant="icon" iconSize={32} />
+            <ImagelyfeLogo variant="wordmark" fontSize="1.65rem" />
           </div>
 
           <div className="flex justify-end">
@@ -481,12 +671,15 @@ export default function Home() {
           renderPost={(post: Post) => (
             <HomeUi
               posts={[post]}
+              onVisiblePost={setVisiblePostId}
               loading={false}
               onLikeRealtime={handleLikeRealtime}
               onOpenPostModal={handleOpenPostModal}
               isMobileView={isMobileView}
+              backgroundPaused={videoReelsLocked}
               onOpenMobileComment={handleOpenMobileComment}
               onOpenPostSettings={postSettingModal.handleOpenPostSettings}
+              onOpenVideoReels={handleOpenVideoReels}
             />
           )}
           // itemHeight={600}
@@ -550,6 +743,21 @@ export default function Home() {
               animationClass={mobileCommentAnimationClass}
             />
           </>,
+          document.body
+        )}
+
+      {/* Mobile Reels-style fullscreen overlay when tapping a VIDEO in Home feed */}
+      {typeof window !== "undefined" &&
+        isMobileView &&
+        videoReelsOverlay &&
+        createPortal(
+          <ReelsView
+            initialReelId={videoReelsOverlay.reel._id}
+            initialReel={videoReelsOverlay.reel}
+            initialTime={videoReelsOverlay.initialTime}
+            originRect={videoReelsOverlay.originRect}
+            onBack={handleCloseVideoReels}
+          />,
           document.body
         )}
 

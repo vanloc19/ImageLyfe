@@ -22,10 +22,10 @@ import VideoPlayer from "@/components/common/VideoPlayer";
 import { getOptimizedImageUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchStoryHome } from "@/store/story";
+import { getAccessToken } from "@/utils/authSession";
+import { getSessionFeedSeed } from "@/utils/fastCache";
 import { prefetchProfileBundle } from "@/utils/profilePrefetch";
-import { prefetchHomePostsWindow } from "@/utils/mediaPrefetch";
-import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
-import { warmSharedVideoUrl } from "@/utils/iosVideoPool";
+import { canPreloadNextVideo } from "@/utils/iosVideoPool";
 import PostTaggedOverlay from "@/components/post/PostTaggedOverlay";
 
 type AuthorType = Post["author"];
@@ -33,6 +33,7 @@ type AuthorType = Post["author"];
 interface HomeUiProps {
   loading: boolean;
   posts: Post[];
+  onVisiblePost?: (id: string) => void;
   onLikeRealtime: (postId: string, isLike: boolean) => void;
   onOpenPostModal?: (
     post: Post,
@@ -135,6 +136,8 @@ const PostItem = memo(
     handleLikeRealtime,
     isMobileView,
     shouldPreloadVideo,
+    backgroundPaused,
+    onOpenVideoReels,
   }: {
     post: Post;
     hasStories: boolean;
@@ -156,6 +159,14 @@ const PostItem = memo(
     handleLikeRealtime: (postId: string, isLike: boolean) => void;
     isMobileView?: boolean;
     shouldPreloadVideo?: boolean;
+    backgroundPaused?: boolean;
+    onOpenVideoReels?: (
+      post: Post,
+      videoUrl: string,
+      posterUrl?: string,
+      currentTime?: number,
+      originRect?: { top: number; left: number; width: number; height: number },
+    ) => void;
   }) => {
     const isVisible = visiblePosts.includes(post._id);
     const mediaItems = useMemo(
@@ -374,9 +385,7 @@ const PostItem = memo(
           : clampedMinCarouselRatio
         : desktopDisplayAspect;
 
-    const buildVideoMatchFrameStyle = (
-      includeAspectRatio = true,
-    ): React.CSSProperties | undefined => {
+    const buildVideoMatchFrameStyle = (): React.CSSProperties | undefined => {
       if (isMobileView) {
         if (!naturalMediaAspect) return undefined;
         return naturalMediaAspect < 1
@@ -386,17 +395,13 @@ const PostItem = memo(
             } as React.CSSProperties)
           : ({
               width: "100%",
-              ...(includeAspectRatio
-                ? { aspectRatio: String(naturalMediaAspect) }
-                : {}),
+              aspectRatio: String(naturalMediaAspect),
               "--mobile-video-aspect": String(naturalMediaAspect),
             } as React.CSSProperties);
       }
       return {
         width: `min(100%, calc(min(88svh, var(--home-video-max-h, 740px)) * ${desktopDisplayAspect}))`,
-        ...(includeAspectRatio
-          ? { aspectRatio: String(desktopDisplayAspect) }
-          : {}),
+        aspectRatio: String(desktopDisplayAspect),
         ...(naturalMediaAspect !== null
           ? {
               "--mobile-video-aspect": String(naturalMediaAspect),
@@ -413,7 +418,7 @@ const PostItem = memo(
         data-post-id={post._id}
         className={`${styles.postItemResponsiveBg} relative border-0 sm:border sm:border-[var(--ig-separator)] sm:rounded-md`}
       >
-        <div className="relative z-[1] flex items-center gap-2.5 sm:gap-3 px-3 py-2.5 sm:p-3 justify-between">
+        <div className="relative z-[1] flex items-center gap-2.5 sm:gap-3 px-3 py-2 sm:p-3 justify-between">
           {/* Avatar */}
           <div
             onClick={() =>
@@ -432,13 +437,13 @@ const PostItem = memo(
                 onClick={() => onAvatarClick(post.author)}
               />
             ) : (
-              <div className="relative w-8 h-8 rounded-full overflow-hidden bg-[var(--ig-secondary-background)]">
+              <div className="relative w-[34px] h-[34px] sm:w-8 sm:h-8 rounded-full overflow-hidden bg-[var(--ig-secondary-background)]">
                 <Image
                   src={post.author.profilePicture}
                   alt={post.author.username}
-                  width={32}
-                  height={32}
-                  className="rounded-full object-cover w-8 h-8"
+                  width={34}
+                  height={34}
+                  className="rounded-full object-cover object-[50%_20%] w-[34px] h-[34px] sm:w-8 sm:h-8"
                 />
               </div>
             )}
@@ -512,20 +517,9 @@ const PostItem = memo(
 
           {mediaItems.length > 1 ? (
             <div className="relative z-[1] w-full flex items-center justify-center bg-transparent">
-              <div
-                className="relative w-full bg-transparent"
-                style={
-                  hasMixedCarouselAspect
-                    ? { width: "100%" }
-                    : buildVideoMatchFrameStyle(false)
-                }
-              >
+              <div className="relative w-full bg-transparent">
                 <div
-                  className={
-                    hasMixedCarouselAspect
-                      ? "w-full [&>div>div:first-child]:[aspect-ratio:var(--carousel-aspect)] [&>div>div:first-child]:[max-height:var(--carousel-max-h)]"
-                      : "w-full [&>div>div:first-child]:[aspect-ratio:var(--carousel-aspect)]"
-                  }
+                  className="w-full [&>div>div:first-child]:[aspect-ratio:var(--carousel-aspect)] [&>div>div:first-child]:[max-height:var(--carousel-max-h)]"
                   style={
                     {
                       "--carousel-aspect": String(carouselAspect),
@@ -539,11 +533,27 @@ const PostItem = memo(
                     postId={post._id}
                     items={mediaItems}
                     alt={post.caption || post.author.username}
-                    objectFit={hasMixedCarouselAspect ? "contain" : "cover"}
+                    mediaRatios={mediaRatios}
+                    isMobile={Boolean(isMobileView)}
+                    objectFit={!isMobileView || hasMixedCarouselAspect ? "contain" : "cover"}
                     rounded
                     dotsPlacement="below"
-                    autoPlayVideo={isVisible}
-                    autoAdvance
+                    autoPlayVideo={isVisible && !backgroundPaused}
+                    forcePaused={Boolean(backgroundPaused)}
+                    showProgressBar={!isMobileView}
+                    onVideoClick={
+                      isMobileView && onOpenVideoReels
+                        ? (item, _idx, time, originRect) => {
+                            onOpenVideoReels(
+                              post,
+                              item.url,
+                              item.posterUrl || getVideoPosterUrl(item.url),
+                              time,
+                              originRect,
+                            );
+                          }
+                        : undefined
+                    }
                     onMediaDimensions={(idx, { width, height }) => {
                       recordSlideRatio(idx, width, height);
                     }}
@@ -557,7 +567,7 @@ const PostItem = memo(
             <div className="relative z-[1] w-full flex items-center justify-center bg-transparent">
               <div
                 className={`relative rounded-ig-media overflow-hidden ${styles.homeVideoFrame} w-full bg-transparent`}
-                style={buildVideoMatchFrameStyle(true)}
+                style={buildVideoMatchFrameStyle()}
               >
                 {post.type === "image" ? (
                   <Image
@@ -591,12 +601,43 @@ const PostItem = memo(
                     postId={post._id}
                     src={post.fileUrl}
                     posterUrl={post.posterUrl || getVideoPosterUrl(post.fileUrl)}
-                    autoPlay={isVisible}
-                    preload={isVisible || shouldPreloadVideo ? "auto" : "none"}
+                    autoPlay={isVisible && !backgroundPaused}
+                    routeEmbeddedAudio={isMobileView}
+                    suspended={Boolean(backgroundPaused)}
+                    forcePaused={Boolean(backgroundPaused)}
+                    preload={!backgroundPaused && (isVisible || (shouldPreloadVideo && !canPreloadNextVideo())) ? "auto" : "none"}
                     loop
+                    muted={backgroundPaused ? true : undefined}
                     playsInline
                     useSharedPool
+                    showProgressBar={!isMobileView}
                     objectFit="cover"
+                    onClick={
+                      isMobileView && onOpenVideoReels
+                        ? (e) => {
+                            e.stopPropagation();
+                            const video = videoRefs.current[post._id];
+                            const time =
+                              video && Number.isFinite(video.currentTime)
+                                ? video.currentTime
+                                : 0;
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            if (video && !video.paused) video.pause();
+                            onOpenVideoReels(
+                              post,
+                              post.fileUrl,
+                              post.posterUrl || getVideoPosterUrl(post.fileUrl),
+                              time,
+                              {
+                                top: rect.top,
+                                left: rect.left,
+                                width: rect.width,
+                                height: rect.height,
+                              },
+                            );
+                          }
+                        : undefined
+                    }
                     onVideoElement={setActiveVideoEl}
                     onLoadedMetadata={(e) => {
                       const v = e.currentTarget;
@@ -698,19 +739,30 @@ PostItem.displayName = "PostItem";
 export default function HomeUi({
   loading,
   posts,
+  onVisiblePost,
   onLikeRealtime,
   onOpenPostModal,
   isMobileView,
   onOpenMobileComment,
   onOpenPostSettings,
+  onOpenVideoReels,
+  backgroundPaused,
 }: HomeUiProps & {
   isMobileView?: boolean;
+  backgroundPaused?: boolean;
   onOpenMobileComment?: (
     post: Post,
     videoTime?: number,
     slideIndex?: number,
   ) => void;
   onOpenPostSettings?: (post: Post, e: React.MouseEvent) => void;
+  onOpenVideoReels?: (
+    post: Post,
+    videoUrl: string,
+    posterUrl?: string,
+    currentTime?: number,
+    originRect?: { top: number; left: number; width: number; height: number },
+  ) => void;
 }) {
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [showComments, setShowComments] = useState(false);
@@ -724,15 +776,21 @@ export default function HomeUi({
   const { format } = useCount();
   const handleUserClick = useHandleUserClick();
   const { openStory } = useStory();
-  const isAnyModalOpen = useRef(false);
   const dispatch = useAppDispatch();
   const storyGroups = useAppSelector((state) => state.story.stories);
+  const storyLoading = useAppSelector((state) => state.story.loading);
 
   useEffect(() => {
-    if (storyGroups.length === 0) {
-      dispatch(fetchStoryHome());
+    if (storyGroups.length === 0 && !storyLoading && getAccessToken()) {
+      dispatch(
+        fetchStoryHome({
+          page: 1,
+          limit: 10,
+          seed: getSessionFeedSeed("story"),
+        })
+      );
     }
-  }, [dispatch, storyGroups.length]);
+  }, [dispatch, storyGroups.length, storyLoading]);
 
   const storyLookup = useMemo(() => {
     const map = new Map<string, { allViewed: boolean }>();
@@ -804,26 +862,10 @@ export default function HomeUi({
     };
   }, [postIdsKey]);
 
-  // Proactively warm upcoming Home feed posts & prime the next single-video post in standby iOS pool slot
+  const visiblePostId = visiblePosts[0];
   useEffect(() => {
-    if (posts.length === 0) return;
-    const activeId = visiblePosts[0];
-    const idx = activeId ? posts.findIndex((p) => p._id === activeId) : 0;
-    const baseIdx = idx >= 0 ? idx : 0;
-    prefetchHomePostsWindow(posts, baseIdx + 1, 6);
-
-    for (let i = baseIdx + 1; i < Math.min(posts.length, baseIdx + 5); i++) {
-      const candidate = posts[i];
-      if (!candidate) continue;
-      const isSingleVideo =
-        candidate.type === "video" &&
-        (!Array.isArray(candidate.media) || candidate.media.length <= 1);
-      if (isSingleVideo && candidate.fileUrl) {
-        warmSharedVideoUrl(getCompatibleVideoUrl(candidate.fileUrl));
-        break;
-      }
-    }
-  }, [visiblePosts, posts]);
+    if (visiblePostId) onVisiblePost?.(visiblePostId);
+  }, [visiblePostId, onVisiblePost]);
 
   // Socket rooms cho realtime updates
   useEffect(() => {
@@ -868,22 +910,11 @@ export default function HomeUi({
           // Ignore tainted-canvas errors; fall back to stored posterUrl
         }
       }
-      Object.values(videoRefs.current).forEach((video) => {
-        if (video) {
-          if (!video.paused) video.pause();
-          video.muted = true;
-        }
-      });
-      isAnyModalOpen.current = true;
       onOpenPostModal(post, activeVideoTime, activeSlideIndex, framePoster);
       return;
     }
 
     if (isMobileView && onOpenMobileComment) {
-      if (activeVideo) {
-        if (!activeVideo.paused) activeVideo.pause();
-        activeVideo.muted = true;
-      }
       onOpenMobileComment(post, activeVideoTime, activeSlideIndex);
       return;
     }
@@ -955,8 +986,7 @@ export default function HomeUi({
             ? posts.findIndex((p) => visiblePosts.includes(p._id))
             : 0;
         const baseIdx = activeVisibleIdx >= 0 ? activeVisibleIdx : 0;
-        // Single-video Home posts warm next video via iosVideoPool standby slot (0ms handoff, no duplicate fetch);
-        // keep local preload enabled only for active post (or multi-media carousel on baseIdx + 1).
+        // Preserve local previews on devices that do not use the feed standby.
         const isMultiMedia = Array.isArray(post.media) && post.media.length > 1;
         const shouldPreloadVideo =
           postIndex === baseIdx || (isMultiMedia && postIndex === baseIdx + 1);
@@ -984,6 +1014,8 @@ export default function HomeUi({
               handleLikeRealtime={onLikeRealtime}
               isMobileView={isMobileView}
               shouldPreloadVideo={shouldPreloadVideo}
+              backgroundPaused={backgroundPaused}
+              onOpenVideoReels={onOpenVideoReels}
             />
           </div>
         );

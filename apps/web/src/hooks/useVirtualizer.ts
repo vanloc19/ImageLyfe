@@ -559,7 +559,8 @@ export function useVirtualizer({
     tryLoadMore,
   ]);
 
-  // rAF-throttled scroll and resize listeners (zero re-renders when range is unchanged)
+  // A container may replace its loading skeleton only when the first page arrives.
+  const hasItems = count > 0;
   useEffect(() => {
     const target: Window | HTMLElement | null =
       scrollMode === "container" ? scrollContainerRef?.current ?? null : window;
@@ -633,6 +634,7 @@ export function useVirtualizer({
     syncRange,
     tryLoadMore,
     resetKey,
+    hasItems,
   ]);
 
   const getItemOffset = useCallback(

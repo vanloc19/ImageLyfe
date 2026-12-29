@@ -1,5 +1,6 @@
 import { initGlobalMediaAudioUnlock } from "@/utils/iosVideoPool";
 import { initGlobalCallMediaGuard } from "@/utils/callMediaLock";
+import { suspendMediaPrefetch, pumpMediaPrefetch } from "@/utils/mediaPrefetch";
 
 // Global mute & volume preference: default UNMUTED so videos play with sound whenever browser policy allows
 let globalMuted = false;
@@ -22,6 +23,7 @@ export interface ModalPlaybackState {
 // Exclusive video playback & modal audio coordinator (guarantees only 1 video plays at a time)
 let activePlayingVideo: HTMLVideoElement | null = null;
 let modalLockCount = 0;
+let modalPrefetchRelease: (() => void) | null = null;
 let activeModalPlayback: ModalPlaybackState | null = null;
 let lastModalVideoState: ModalPlaybackState | null = null;
 const modalLockListeners = new Set<(locked: boolean) => void>();
@@ -76,19 +78,23 @@ export function isVideoModalLocked(): boolean {
 }
 
 export function acquireVideoModalLock(): void {
+  const firstLock = modalLockCount === 0;
   modalLockCount += 1;
-  if (activePlayingVideo && !activePlayingVideo.dataset.modalPlayer) {
+  if (firstLock) {
+    modalPrefetchRelease = suspendMediaPrefetch();
+    modalLockListeners.forEach((cb) => cb(true));
+  }
+  if (activePlayingVideo && !activePlayingVideo.srcObject && !activePlayingVideo.dataset.modalPlayer) {
     activePlayingVideo.pause();
     activePlayingVideo.muted = true;
   }
   if (typeof document !== "undefined") {
     document.querySelectorAll("video").forEach((video) => {
-      if (video.dataset.modalPlayer === "true") return;
+      if (video.srcObject || video.dataset.modalPlayer === "true" || video.closest('[role="dialog"],dialog[open]')) return;
       if (!video.paused) video.pause();
       video.muted = true;
     });
   }
-  modalLockListeners.forEach((cb) => cb(modalLockCount > 0));
 }
 
 export function releaseVideoModalLock(syncState?: ModalPlaybackState): void {
@@ -98,15 +104,24 @@ export function releaseVideoModalLock(syncState?: ModalPlaybackState): void {
     lastModalVideoState = activeModalPlayback;
   }
   activeModalPlayback = null;
+  const wasLocked = modalLockCount > 0;
   modalLockCount = Math.max(0, modalLockCount - 1);
-  if (modalLockCount === 0 && typeof document !== "undefined") {
-    document.querySelectorAll('video[data-modal-player="true"]').forEach((el) => {
-      const video = el as HTMLVideoElement;
-      if (!video.paused) video.pause();
-      video.muted = true;
-    });
+  const isLocked = modalLockCount > 0;
+  if (wasLocked && !isLocked) {
+    modalPrefetchRelease?.();
+    modalPrefetchRelease = null;
   }
-  modalLockListeners.forEach((cb) => cb(modalLockCount > 0));
+  if (wasLocked && !isLocked) {
+    if (typeof document !== "undefined") {
+      document.querySelectorAll('video[data-modal-player="true"]').forEach((el) => {
+        const video = el as HTMLVideoElement;
+        if (!video.paused) video.pause();
+        video.muted = true;
+      });
+    }
+    modalLockListeners.forEach((cb) => cb(false));
+    pumpMediaPrefetch();
+  }
 }
 
 export function registerExclusiveVideoPlay(videoEl: HTMLVideoElement): void {

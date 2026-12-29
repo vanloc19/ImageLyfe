@@ -48,14 +48,14 @@ export default function AddStoryItem({ onClick }: AddStoryItemProps) {
     <button
       type="button"
       onClick={onClick}
-      className="flex flex-col items-center space-y-1"
+      className="flex flex-col items-center touch-manipulation select-none"
       style={{ cursor: "pointer" }}
       aria-label="Tạo tin mới"
     >
       {/* Avatar Container */}
       <div className="relative">
         {/* Avatar Image */}
-        <div className="relative w-[4.5rem] h-[4.5rem] sm:w-16 sm:h-16 rounded-full overflow-hidden bg-[var(--ig-secondary-background)]">
+        <div className="relative w-[82px] h-[82px] sm:w-16 sm:h-16 rounded-full overflow-hidden bg-[var(--ig-secondary-background)]">
           {showAvatarSkeleton && (
             <div
               data-testid="add-story-avatar-skeleton"
@@ -69,14 +69,14 @@ export default function AddStoryItem({ onClick }: AddStoryItemProps) {
               ref={imgRef}
               src={avatarSrc}
               alt="Thêm tin"
-              width={72}
-              height={72}
+              width={84}
+              height={84}
               unoptimized={
                 avatarSrc.startsWith("data:") || avatarSrc.startsWith("blob:")
               }
               onLoad={() => setLoadedSrc(avatarSrc)}
               onError={() => setFailedSrc(avatarSrc)}
-              className={`w-full h-full object-cover transition-opacity duration-200 ${
+              className={`w-full h-full object-cover object-[50%_20%] transition-opacity duration-200 ${
                 isImageReady ? "opacity-100" : "opacity-0"
               }`}
             />
@@ -104,13 +104,13 @@ export default function AddStoryItem({ onClick }: AddStoryItemProps) {
         </div>
 
         {/* Add Story Button */}
-        <div className="absolute -bottom-0.5 -right-0.5 z-10 w-6 h-6 sm:w-5 sm:h-5 bg-[var(--ig-primary-text)] rounded-full flex items-center justify-center border-2 border-[var(--ig-primary-background)]">
+        <div className="absolute bottom-0 right-0 z-10 w-[26px] h-[26px] sm:w-5 sm:h-5 bg-[var(--ig-primary-text)] rounded-full flex items-center justify-center border-[2.5px] sm:border-2 border-[var(--ig-primary-background)]">
           <FaPlus size={12} className="text-[var(--ig-primary-background)] leading-none p-0" />
         </div>
       </div>
 
       {/* them tin */}
-      <span className="text-[var(--ig-primary-text)] text-ig-meta leading-[0.9375rem] text-center max-w-[4.625rem] sm:max-w-16 truncate mt-1">
+      <span className="text-[var(--ig-primary-text)] text-[12px] leading-[15px] tracking-[-0.005em] sm:text-ig-meta sm:leading-[0.9375rem] text-center max-w-[86px] sm:max-w-16 truncate mt-1.5 sm:mt-1">
         Tin của bạn
       </span>
     </button>

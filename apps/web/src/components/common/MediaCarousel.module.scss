@@ -43,6 +43,7 @@
 }
 
 .slide {
+  container-type: size;
   position: relative;
   flex: 0 0 100%;
   width: 100%;
@@ -72,6 +73,12 @@
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 768px) {
+  .navHitWrap {
+    display: none;
+  }
 }
 
 .navBtn {

@@ -58,8 +58,7 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
     .slice(0, 1)
     .toUpperCase() || "?";
 
-  const { openStory, isLoading: isStoryContextLoading, isAuthorViewed } =
-    useStory();
+  const { openStory, isAuthorViewed } = useStory();
   const isCurrentlyViewed = author?._id
     ? isAuthorViewed(author._id, hasViewed)
     : false;
@@ -72,8 +71,8 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
       ringClass: "",
     },
     medium: {
-      box: "w-[4.5rem] h-[4.5rem] sm:w-[4.125rem] sm:h-[4.125rem]",
-      px: 64,
+      box: "w-[82px] h-[82px] sm:w-[4.125rem] sm:h-[4.125rem]",
+      px: 84,
       ringSize: "medium" as const,
       ringClass: "",
     },
@@ -97,7 +96,7 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
       await onClick();
       return;
     }
-    if (!hasStories || isStoryContextLoading || !author?._id) return;
+    if (!hasStories || !author?._id) return;
     e.stopPropagation();
     await openStory(author, initialIndex);
   };
@@ -107,7 +106,7 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
 
   return (
     <div
-      className={`flex flex-col items-center cursor-pointer ${className}`}
+      className={`flex flex-col items-center cursor-pointer touch-manipulation select-none ${className}`}
       onClick={handleClick}
       onPointerEnter={onPrefetch}
       onTouchStart={onPrefetch}
@@ -144,7 +143,7 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
                   setImgFailed(true);
                   setImgLoaded(true);
                 }}
-                className="w-full h-full object-cover rounded-full"
+                className="w-full h-full object-cover object-[50%_20%] rounded-full"
                 priority={priority}
                 loading={priority ? undefined : "lazy"}
               />
@@ -163,8 +162,8 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
       </div>
 
       {showUsername && variant !== "messenger" && (
-        <div className="flex items-center justify-center space-x-1 max-w-[4.625rem] sm:max-w-[4.25rem] w-full mt-1">
-          <span className="text-[var(--ig-primary-text)] text-ig-meta leading-[0.9375rem] truncate">
+        <div className="flex items-center justify-center space-x-1 max-w-[86px] sm:max-w-[4.25rem] w-full mt-1.5 sm:mt-1">
+          <span className="text-[var(--ig-primary-text)] text-[12px] leading-[15px] tracking-[-0.005em] sm:text-ig-meta sm:leading-[0.9375rem] truncate text-center">
             {author.username || "Người dùng"}
           </span>
           {author.checkMark && (
