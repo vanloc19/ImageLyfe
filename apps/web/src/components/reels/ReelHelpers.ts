@@ -34,6 +34,17 @@ export function getReelAudioTarget(
   return getReelSnapTarget(top, height, count, active) === predicted ? predicted : null;
 }
 
+// Without SnapEvent, trust only a single step from rest on our snap-stop: always list.
+export function getReleasedReelTarget(
+  start: number, top: number, dy: number, height: number, count: number, active: number,
+) {
+  if (height <= 0 || Math.abs(start - active * height) > 1 || !dy) return null;
+  const direction = Math.sign(dy);
+  const distance = direction * (top - active * height);
+  if (distance <= height / 2 || distance > height) return null;
+  return getReelAudioTarget(top, height, count, active, active + direction);
+}
+
 export function getAlignedReelSnapTarget(top: number, previousTop: number, height: number, count: number, active: number) {
   if (top !== previousTop) return null;
   const target = getReelSnapTarget(top, height, count, active);

@@ -8,7 +8,8 @@ const slideCard = fs.readFileSync(new URL('../../apps/web/src/components/reels/R
 test('only a confirmed target can unmute during snap; comments block all playback', () => {
   assert.match(slideCard, /muted=\{!useSharedPool && !ownsPlayback \? true : undefined\}/);
   assert.match(slideCard, /silentPreview=\{silentPreview && !previewAudioAllowed\}/);
-  assert.match(reelsView, /const onTouchMove = \(\) => \{\s*dragging = true;/);
+  assert.match(reelsView, /const onTouchMove = \(event: TouchEvent\) => \{\s*dragging = true;/);
+  assert.match(reelsView, /getReleasedReelTarget\(\s*swipe\.top, top, swipe\.dy,/);
   assert.match(reelsView, /const onTouchEnd = \(event: TouchEvent\) => \{[\s\S]*?dragging = false;/);
   assert.match(reelsView, /const onScrollEnd = \(\) => \{\s*if \(dragging \|\| touchHeld\) return;/);
   assert.match(reelsView, /const \[isScrolling, setIsScrolling\] = useState\(false\)/);

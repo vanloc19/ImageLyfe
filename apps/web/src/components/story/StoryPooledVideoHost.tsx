@@ -9,11 +9,6 @@ import {
   prepareVideoAudio,
   releaseStoryVideo,
 } from "@/utils/iosVideoPool";
-import {
-  getPlayableVideoUrl,
-  invalidateVideoBlobUrl,
-  pinPlayableVideoUrl,
-} from "@/utils/mediaPrefetch";
 import { isActiveCallMediaLocked } from "@/utils/callMediaLock";
 
 export interface StoryPooledVideoHostProps {
@@ -65,9 +60,6 @@ export function StoryPooledVideoHost({
     let disposed = false;
     setFrameReady(false);
 
-    const playableSrc = getPlayableVideoUrl(src);
-    const releaseBlobPin = pinPlayableVideoUrl(src);
-
     const handleReleased = () => {
       if (disposed) return;
       disposed = true;
@@ -84,12 +76,9 @@ export function StoryPooledVideoHost({
       setVideoRefRef.current((prev) => (prev === video ? null : prev));
     };
 
-    const routeAudio = routeEmbeddedAudio && canRouteVideoAudio(src) && canRouteVideoAudio(playableSrc);
+    const routeAudio = routeEmbeddedAudio && canRouteVideoAudio(src);
     const video = claimStoryVideo(ownerId, host, handleReleased, src, routeAudio);
-    if (!video) {
-      releaseBlobPin();
-      return;
-    }
+    if (!video) return;
     videoNodeRef.current = video;
 
     const applyFitStyle = (fit: string) => {
@@ -118,7 +107,7 @@ export function StoryPooledVideoHost({
     // Poster overlay is rendered at z-[2] above the video until frame 0 decodes,
     // preventing black flash and hiding iOS Safari's unstarted video chrome completely.
     video.removeAttribute("poster");
-    applyVideoCrossOrigin(video, playableSrc, routeAudio);
+    applyVideoCrossOrigin(video, src, routeAudio);
 
     const markReadyIfDecoded = () => {
       if (disposed) return;
@@ -151,26 +140,12 @@ export function StoryPooledVideoHost({
       if (disposed) return;
       onEndedRef.current();
     };
-    const handleError = () => {
-      if (disposed) return;
-      if (video.src.startsWith("blob:")) {
-        invalidateVideoBlobUrl(src);
-        applyVideoCrossOrigin(video, src, routeAudio);
-        video.src = src;
-        video.load();
-        if (autoPlayRef.current && !isActiveCallMediaLocked()) {
-          if (routeAudio) prepareVideoAudio(video);
-          void video.play().catch(() => {});
-        }
-      }
-    };
 
     video.addEventListener("loadedmetadata", handleMeta);
     video.addEventListener("loadeddata", handleLoadedData);
     video.addEventListener("playing", handlePlaying);
     video.addEventListener("timeupdate", handleTimeUpdate);
     video.addEventListener("ended", handleEnded);
-    video.addEventListener("error", handleError);
 
     const srcChanged =
       video.dataset.poolSrc !== src ||
@@ -179,7 +154,7 @@ export function StoryPooledVideoHost({
     if (srcChanged) {
       video.pause();
       video.dataset.poolSrc = src;
-      video.src = playableSrc;
+      video.src = src;
       video.load();
     } else {
       // Only restart when re-entering a finished/far-advanced story; keep a gesture-prepared
@@ -219,13 +194,11 @@ export function StoryPooledVideoHost({
 
     return () => {
       disposed = true;
-      releaseBlobPin();
       video.removeEventListener("loadedmetadata", handleMeta);
       video.removeEventListener("loadeddata", handleLoadedData);
       video.removeEventListener("playing", handlePlaying);
       video.removeEventListener("timeupdate", handleTimeUpdate);
       video.removeEventListener("ended", handleEnded);
-      video.removeEventListener("error", handleError);
       try {
         video.pause();
         video.muted = true;

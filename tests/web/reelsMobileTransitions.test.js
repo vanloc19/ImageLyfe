@@ -31,6 +31,7 @@ test('Reels prepares cards and loads more from the moving viewport, not the last
   assert.doesNotMatch(view, /activeIndex >= reels.length - 7|!isMobile \|\| distance <= 3/);
   assert.match(view, /const previewIndex = isScrolling \? startIndex : activeIndex/);
   assert.match(view, /prefetchReelsWindow\(reels, previewIndex, 3\)/);
+  assert.match(reelsScss, /\.reelsScroller\s*\{[^}]*touch-action: pan-y;/);
   assert.match(reelsScss, /\.reelStage \{\s*width: 100%;\s*height: 100%;/);
   assert.doesNotMatch(reelsScss, /--reel-h: calc\(100dvh - 56px/);
 });
@@ -76,6 +77,36 @@ test('Reels warms distant posters without increasing video or Data Saver traffic
   prefetchReelsWindow(items, 8, 3);
   assert.deepEqual(images, ['8.jpg', '9.jpg', '10.jpg', '11.jpg']);
   assert.deepEqual(videos, []);
+});
+
+test('iPhone uses bounded Range requests for distant Reels and Story audio, not video Blobs', async t => {
+  const { registerHooks } = await import('node:module');
+  const hooks = registerHooks({ resolve(name, context, next) {
+    if (name.startsWith('@/utils/')) name = new URL(`../../apps/web/src/${name.slice(2)}.ts`, import.meta.url).href;
+    return next(name, context);
+  } });
+  globalThis.window = { innerWidth: 390, Image: class {}, setTimeout, clearTimeout };
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'iPhone' });
+  t.after(() => { hooks.deregister(); delete globalThis.window; delete navigator.userAgent; });
+  const { prefetchReelsWindow, prefetchStoryItems } = await import('../../apps/web/src/utils/mediaPrefetch.ts?phone');
+  const calls = [];
+  let cancelled = false;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push([url, options.headers.Range]);
+    if (url.endsWith('/2.mp4')) {
+      return new Response(new ReadableStream({ cancel() { cancelled = true; } }));
+    }
+    return new Response(null, { status: 206 });
+  });
+  const items = [0, 1, 2, 3].map(i => ({ fileUrl: `https://example.test/${i}.mp4`, posterUrl: `${i}.jpg` }));
+  prefetchReelsWindow(items, 0, 3);
+  prefetchStoryItems([{ mediaType: 'video', mediaUrl: items[1].fileUrl, audioUrl: 'https://example.test/a.m4a' }]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(cancelled, true, 'cancel the full response when the server ignores Range');
+  assert.deepEqual(calls, [
+    [items[2].fileUrl, 'bytes=0-393215'], [items[3].fileUrl, 'bytes=0-393215'],
+    ['https://example.test/a.m4a', 'bytes=0-262143'],
+  ]);
 });
 
 test('Reels shares the boot request and falls back when a nearby poster fails', () => {
@@ -125,9 +156,8 @@ test('video player keeps poster until presented frame and prefetches three reels
   assert.match(slideCard, /suspended=\{false\}/);
 
   const prefetch = fs.readFileSync(new URL('../../apps/web/src/utils/mediaPrefetch.ts', import.meta.url), 'utf8');
-  assert.match(prefetch, /IOS_MAX_BLOB_BYTES = 14 \* 1024 \* 1024/);
+  assert.doesNotMatch(prefetch, /createObjectURL|isIOSWebKit|iosGraceTimers/);
   assert.match(prefetch, /effectiveLookahead = Math\.min\(Math\.max\(lookahead, 0\), 3\)/);
-  assert.match(prefetch, /IOS_REELS_PREFETCH_GRACE_MS = 0/);
 });
 
 test('README screenshots use absolute CDN URLs', () => {
