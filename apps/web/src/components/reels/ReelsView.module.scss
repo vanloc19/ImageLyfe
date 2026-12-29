@@ -622,8 +622,8 @@
     position: fixed;
     inset: 0;
     width: 100%;
-    height: 100dvh;
-    min-height: 100dvh;
+    height: 100svh;
+    min-height: 100svh;
     padding: 0;
     margin: 0;
     background-color: #000000;
@@ -729,8 +729,8 @@
 
   .reelsScroller {
     width: 100%;
-    height: 100dvh;
-    min-height: 100dvh;
+    height: 100svh;
+    min-height: 100svh;
     padding: 0;
     margin: 0;
     scroll-behavior: auto;
@@ -740,8 +740,8 @@
 
   .reelSlide {
     width: 100%;
-    height: 100dvh;
-    min-height: 100dvh;
+    height: 100svh;
+    min-height: 100svh;
     display: flex;
     align-items: flex-start;
     justify-content: flex-start;
@@ -784,11 +784,16 @@
     border-radius: 0;
     box-shadow: none;
 
-    /* Move VideoPlayer's mute button to top-right on mobile so it never collides with TikTok action rail */
-    :global(button[aria-label*="âm thanh"]) {
-      top: 14px !important;
+    /* Move the positioned controls, not their static button, above mobile chrome. */
+    :global([data-video-controls]) {
+      top: calc(14px + env(safe-area-inset-top, 0px)) !important;
       right: 14px !important;
       bottom: auto !important;
+
+      // Expand below the top-anchored button without moving its hit target.
+      > div {
+        flex-direction: column-reverse;
+      }
     }
   }
 

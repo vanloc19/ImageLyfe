@@ -1,6 +1,6 @@
 // Feed/Reels and Story each have one playback owner and at most one paused standby.
 
-const SILENT_WAV_DATA_URI =
+export const SILENT_WAV_DATA_URI =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
 type PoolOwner = {
@@ -47,6 +47,13 @@ export function isMobileVideoEnvironment(): boolean {
   return typeof window !== "undefined" && window.innerWidth <= 768;
 }
 
+export function requiresMediaGestureElement(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  // WebKit grants native sound to the tapped element, not its replacement.
+  return /AppleWebKit\//.test(ua) && !/(?:Chrome|Chromium|Edg|OPR)\//.test(ua);
+}
+
 // ImageLyfe's three R2 buckets now return Access-Control-Allow-Origin for
 // imagelyfe.vercel.app and localhost:3000. Keep their public origins in
 // NEXT_PUBLIC_MEDIA_ORIGINS so only those verified R2 hosts enter CORS mode;
@@ -71,7 +78,7 @@ const routedVideos = new WeakMap<HTMLVideoElement, { source: MediaElementAudioSo
 
 export function canRouteVideoAudio(src: string): boolean {
   // A foreground player can start while its dialog suspends background preloads.
-  if (!src || typeof window === "undefined" || !supportsVideoPreload() || !window.AudioContext) return false;
+  if (!src || typeof window === "undefined" || !supportsVideoPreload() || !window.AudioContext || requiresMediaGestureElement()) return false;
   try {
     const url = new URL(src, window.location.href);
     if (url.protocol === "blob:") return url.origin === window.location.origin;
@@ -289,7 +296,7 @@ export function pauseStandby(paused: boolean): void {
 }
 
 export function canPreloadNextVideo(): boolean {
-  return !standbyPaused && supportsVideoPreload();
+  return !standbyPaused && supportsVideoPreload() && !requiresMediaGestureElement();
 }
 
 export function supportsVideoPreload(): boolean {

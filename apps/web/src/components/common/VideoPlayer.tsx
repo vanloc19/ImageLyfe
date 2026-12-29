@@ -349,8 +349,8 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     // Sync global volume & keep DOM video.muted / video.volume synced
     const muteActiveVideo = useCallback(() => {
       const video = sharedVideoRef.current;
-      if (video) video.muted = silentPreviewRef.current || (!isModalPlayer && isVideoModalLocked()) || getGlobalMutedState();
-    }, [isModalPlayer]);
+      if (video) video.muted = silentPreviewRef.current || policyMutedRef.current || (!isModalPlayer && isVideoModalLocked()) || (mutedProp ?? getGlobalMutedState());
+    }, [isModalPlayer, mutedProp]);
     useEffect(() => {
       muteActiveVideo();
       return subscribeGlobalMute(muteActiveVideo);
@@ -361,7 +361,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
     useEffect(() => {
       const effectiveMuted =
-        silentPreviewRef.current || (!isModalPlayer && isVideoModalLocked()) || isMutedState;
+        silentPreviewRef.current || policyMutedRef.current || (!isModalPlayer && isVideoModalLocked()) || isMutedState;
       if (sharedVideoRef.current) {
         sharedVideoRef.current.muted = effectiveMuted;
         sharedVideoRef.current.volume = volumeState;
@@ -406,21 +406,11 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
         const baseDesiredMuted =
           mutedProp !== undefined ? mutedProp : getGlobalMutedState();
-        // Always attempt unmuted playback first when the single pooled <video> is unlocked (or on first try);
-        // only fall back to policy-muted in .catch() if iOS WebKit genuinely rejects NotAllowedError.
-        const desiredMuted = silentPreviewRef.current || baseDesiredMuted;
-        if (!desiredMuted && policyMutedRef.current && isSharedVideoUnlocked()) {
-          policyMutedRef.current = false;
-          setPolicyMutedUi(false);
-        }
+        // Only a real gesture clears a previous browser-policy rejection.
+        const desiredMuted = silentPreviewRef.current || policyMutedRef.current || baseDesiredMuted;
         video.muted = desiredMuted;
         video.volume = getGlobalVolumeState();
-        if (silentPreviewRef.current) {
-          video.muted = true;
-        } else {
-          video.muted = baseDesiredMuted;
-          setIsMutedState(baseDesiredMuted);
-        }
+        if (!silentPreviewRef.current) setIsMutedState(desiredMuted);
 
         if (routeAudio) prepareVideoAudio(video);
         const playPromise = video.play();
@@ -428,9 +418,11 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           playPromise
             .then(() => {
               if (video !== getActiveVideo()) return;
-              policyMutedRef.current = false;
-              setPolicyMutedUi(false);
-              if (!video.muted) markSharedVideoUnlocked();
+              if (!video.muted) {
+                policyMutedRef.current = false;
+                setPolicyMutedUi(false);
+                markSharedVideoUnlocked();
+              }
             })
             .catch((err: unknown) => {
               if (video !== getActiveVideo()) return;
@@ -533,7 +525,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       applyVideoCrossOrigin(video, expectedSrc, routeAudio);
 
       const desiredMuted =
-        mutedProp !== undefined ? mutedProp : getGlobalMutedState();
+        policyMutedRef.current || (mutedProp !== undefined ? mutedProp : getGlobalMutedState());
       video.muted = silentPreviewRef.current || desiredMuted;
       video.volume = getGlobalVolumeState();
       setIsMutedState(desiredMuted);
@@ -1103,7 +1095,15 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
               }
               flashCenterBadge("play");
             })
-            .catch(() => {
+            .catch((err: unknown) => {
+              if (video !== getActiveVideo()) return;
+              const errName =
+                err && typeof err === "object" && "name" in err
+                  ? String((err as { name?: unknown }).name)
+                  : "";
+              if (errName !== "NotAllowedError" || video.muted) return;
+              policyMutedRef.current = true;
+              setPolicyMutedUi(true);
               video.muted = true;
               setIsMutedState(true);
               video.play().catch(() => {});
@@ -1578,6 +1578,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
         {/* Bottom-right actions: optional Zoom button + ImageLyfe-style mute/volume control */}
         <div
+          data-video-controls="true"
           className={
             onExpand ? styles.bottomRightActions : styles.volumeControl
           }

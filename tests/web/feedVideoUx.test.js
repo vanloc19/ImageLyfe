@@ -49,7 +49,7 @@ test("Modal lock pauses/mutes background videos and syncs slide + currentTime se
   assert.match(postModal, /releaseVideoModalLock\(snapshot\)/);
   assert.match(mediaCarousel, /subscribeModalSync/);
   assert.match(videoPlayer, /matchesThisVideo && pendingState/);
-  assert.match(videoPlayer, /silentPreviewRef\.current \|\| \(!isModalPlayer && isVideoModalLocked\(\)\) \|\| isMutedState/);
+  assert.match(videoPlayer, /silentPreviewRef\.current \|\| policyMutedRef\.current \|\| \(!isModalPlayer && isVideoModalLocked\(\)\) \|\| isMutedState/);
   assert.match(videoPlayer, /onSeeked=\{\(\) =>/);
   assert.match(videoPlayer, /onEnded=\{\(\) =>/);
 });

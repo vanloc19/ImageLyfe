@@ -36,7 +36,9 @@ import {
   writeSWR,
 } from "@/utils/fastCache";
 import { prefetchReelsWindow } from "@/utils/mediaPrefetch";
-import { canPreloadNextVideo, warmSharedVideoUrl } from "@/utils/iosVideoPool";
+import { canPreloadNextVideo, requiresMediaGestureElement, SILENT_WAV_DATA_URI, subscribeMediaGestureUnlock, warmSharedVideoUrl } from "@/utils/iosVideoPool";
+import { isActiveCallMediaLocked } from "@/utils/callMediaLock";
+import { isVideoModalLocked } from "@/components/common/videoPlayerCoordinator";
 import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
 import { hasClientAuthSession } from "@/utils/authSession";
 import { useVirtualizer } from "@/hooks/useVirtualizer";
@@ -156,6 +158,10 @@ export default function ReelsView({
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth <= 768 : false,
   );
+  // Native WebKit grants sound per element, including inside the Home viewer.
+  const useReelPool = !isOverlayMode || (isMobile && requiresMediaGestureElement());
+  const sharedAudioRef = useRef<HTMLAudioElement>(null);
+  const retainTrack = isMobile && requiresMediaGestureElement();
   const [mobileNavHidden, setMobileNavHidden] = useState(false);
 
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
@@ -172,6 +178,34 @@ export default function ReelsView({
   const [replyTo, setReplyTo] = useState<ReplyData | null>(null);
   const [moreReel, setMoreReel] = useState<ReelPost | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  // Prime an unused retained track even when the first Reel has original audio.
+  useEffect(() => {
+    if (!retainTrack) return;
+    let primedAudio: HTMLAudioElement | null = null;
+    const isUnusedPrime = (audio: HTMLAudioElement) => !audio.dataset.reelAudioOwner && audio.getAttribute("src") === SILENT_WAV_DATA_URI;
+    const prime = () => {
+      const audio = sharedAudioRef.current;
+      if (!audio || commentReelId || moreReel || overlayPhase !== "open" ||
+          isActiveCallMediaLocked() || isVideoModalLocked() ||
+          audio.dataset.reelAudioOwner || audio.getAttribute("src")) return;
+      primedAudio = audio;
+      audio.src = SILENT_WAV_DATA_URI;
+      audio.muted = false;
+      void audio.play().then(() => {
+        if (isUnusedPrime(audio)) audio.pause();
+      }).catch(() => {
+        if (isUnusedPrime(audio)) audio.removeAttribute("src");
+      });
+    };
+    const unsubscribe = subscribeMediaGestureUnlock(prime);
+    if (navigator.userActivation?.isActive) prime();
+    return () => {
+      unsubscribe();
+      if (primedAudio && isUnusedPrime(primedAudio)) primedAudio.pause();
+    };
+  }, [retainTrack, commentReelId, moreReel, overlayPhase]);
+  // End retained track priming.
 
   const scrollerRef = useRef<HTMLDivElement>(null);
   const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -565,8 +599,13 @@ export default function ReelsView({
 
     restoreAfterCommentClose();
     const t = window.setTimeout(restoreAfterCommentClose, 140);
+    const scroller = scrollerRef.current;
+    const cancelRestore = () => window.clearTimeout(t);
+    const inputs = ["touchstart", "pointerdown", "wheel"];
+    inputs.forEach((type) => scroller?.addEventListener(type, cancelRestore, { passive: true, once: true }));
     return () => {
       window.clearTimeout(t);
+      inputs.forEach((type) => scroller?.removeEventListener(type, cancelRestore));
     };
   }, [isMobile, commentReelId, activeIndex]);
 
@@ -810,6 +849,10 @@ export default function ReelsView({
       ));
     };
     const onScroll = () => {
+      // A viewport resize can re-snap the same idle slide without navigation.
+      if (!dragging && !touchHeld && settleTimer === null &&
+          restoringScrollIndexRef.current === null && root.clientHeight > 0 &&
+          Math.abs(root.scrollTop - activeIndexRef.current * root.clientHeight) <= 1) return;
       beginScroll();
       updateTarget();
       updateAudioTarget();
@@ -1280,6 +1323,7 @@ export default function ReelsView({
         </div>
       )}
 
+      {retainTrack && <audio ref={sharedAudioRef} loop preload="auto" aria-hidden="true" />}
       <div ref={scrollerRef} className={styles.reelsScroller}>
         {reels.map((reel, idx) => {
           const authorId = reel.author?._id || "";
@@ -1307,7 +1351,8 @@ export default function ReelsView({
                   pausedByOverlay={mobileCommentOpen}
                   isScrolling={isScrolling}
                   isMobile={isMobile}
-                  useSharedPool={!isOverlayMode}
+                  useSharedPool={useReelPool}
+                  sharedAudioRef={retainTrack ? sharedAudioRef : undefined}
                   initialTime={isOverlayMode && idx === 0 ? initialTime : 0}
                   isOwnPost={isOwnPost}
                   isSaved={savedIds.has(reel._id)}
