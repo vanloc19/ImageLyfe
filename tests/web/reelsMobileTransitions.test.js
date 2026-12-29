@@ -86,7 +86,7 @@ test('iPhone uses bounded Range requests for distant Reels and Story audio, not 
     return next(name, context);
   } });
   globalThis.window = { innerWidth: 390, Image: class {}, setTimeout, clearTimeout };
-  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'iPhone' });
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1' });
   t.after(() => { hooks.deregister(); delete globalThis.window; delete navigator.userAgent; });
   const { prefetchReelsWindow, prefetchStoryItems } = await import('../../apps/web/src/utils/mediaPrefetch.ts?phone');
   const calls = [];
@@ -104,6 +104,7 @@ test('iPhone uses bounded Range requests for distant Reels and Story audio, not 
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(cancelled, true, 'cancel the full response when the server ignores Range');
   assert.deepEqual(calls, [
+    [items[1].fileUrl, 'bytes=0-655359'],
     [items[2].fileUrl, 'bytes=0-393215'], [items[3].fileUrl, 'bytes=0-393215'],
     ['https://example.test/a.m4a', 'bytes=0-262143'],
   ]);
@@ -158,6 +159,31 @@ test('video player keeps poster until presented frame and prefetches three reels
   const prefetch = fs.readFileSync(new URL('../../apps/web/src/utils/mediaPrefetch.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(prefetch, /createObjectURL|isIOSWebKit|iosGraceTimers/);
   assert.match(prefetch, /effectiveLookahead = Math\.min\(Math\.max\(lookahead, 0\), 3\)/);
+});
+
+// ExpectedSource: specs/29-12-2026/reels-mobile-regression/spec.md §Requirements.
+test('mobile snap slots use the stable small viewport instead of resizing with browser chrome', () => {
+  const mobile = reelsScss.slice(reelsScss.indexOf('/* Mobile TikTok-style'));
+  for (const selector of ['reelsPage', 'reelsScroller', 'reelSlide']) {
+    const rule = mobile.match(new RegExp(`\\.${selector} \\{([^}]+)`))[1];
+    assert.match(rule, /height: 100svh;/, selector);
+    assert.match(rule, /min-height: 100svh;/, selector);
+    assert.doesNotMatch(rule, /100dvh/, selector);
+  }
+});
+
+// Id: web.reels.mute-hit-target.render | ExpectedSource: specs/29-12-2026/reels-mobile-regression/spec.md §Confirmed approach.
+test('mobile Reel positions the mute control container above bottom navigation and action rail', () => {
+  const player = fs.readFileSync(new URL('../../apps/web/src/components/common/VideoPlayer.tsx', import.meta.url), 'utf8');
+  assert.match(player, /data-video-controls="true"/);
+  const mobile = reelsScss.slice(reelsScss.indexOf('/* Mobile TikTok-style'));
+  const rule = mobile.match(/:global\(\[data-video-controls\]\) \{([^}]+)\}/)?.[1] || '';
+  assert.match(rule, /top: calc\(14px \+ env\(safe-area-inset-top, 0px\)\)/);
+  assert.match(rule, /right: 14px/);
+  assert.match(rule, /bottom: auto/);
+  assert.match(mobile, /:global\(\[data-video-controls\]\)[\s\S]*?> div \{\s*flex-direction: column-reverse;/,
+    'the top-anchored mute button must not move when hover inserts the slider before it');
+  assert.doesNotMatch(mobile, /:global\(button\[aria-label\*="âm thanh"\]\)/);
 });
 
 test('README screenshots use absolute CDN URLs', () => {

@@ -6,6 +6,7 @@ import VideoPlayer from "@/components/common/VideoPlayer";
 import AmbientGlow from "@/components/common/AmbientGlow";
 import { hasClientAuthSession } from "@/utils/authSession";
 import { prefetchProfileBundle } from "@/utils/profilePrefetch";
+import { subscribeMediaGestureUnlock } from "@/utils/iosVideoPool";
 import {
   isActiveCallMediaLocked,
   subscribeActiveCallMediaLock,
@@ -36,6 +37,7 @@ export interface ReelSlideCardProps {
   previewAudioAllowed?: boolean;
   isMobile: boolean;
   useSharedPool?: boolean;
+  sharedAudioRef?: React.RefObject<HTMLAudioElement | null>;
   initialTime?: number;
   isOwnPost: boolean;
   isSaved: boolean;
@@ -63,6 +65,7 @@ export const ReelSlideCard = memo(function ReelSlideCard({
   previewAudioAllowed = false,
   isMobile,
   useSharedPool = true,
+  sharedAudioRef,
   initialTime = 0,
   isOwnPost,
   isSaved,
@@ -101,15 +104,29 @@ export const ReelSlideCard = memo(function ReelSlideCard({
   // Use the same confirmed destination for native and separate audio. Layout
   // cleanup silences the old track before the next card can start its own.
   useLayoutEffect(() => {
-    const audio = fallbackAudioRef.current;
-    if (!audio || !fallbackTrack) return;
-
-    audio.muted = isVideoMuted || !ownsAudio;
-  }, [isVideoMuted, ownsAudio, fallbackTrack]);
+    const audio = sharedAudioRef?.current ?? fallbackAudioRef.current;
+    if (!audio || !fallbackTrack || (sharedAudioRef && !ownsPlayback)) return;
+    if (sharedAudioRef) {
+      audio.dataset.reelAudioOwner = reel._id;
+      if (audio.getAttribute("src") !== fallbackTrack.url) {
+        audio.pause();
+        audio.src = fallbackTrack.url;
+        audio.load();
+      }
+    }
+    audio.muted = isVideoMuted || (!sharedAudioRef && !ownsAudio);
+    return () => {
+      if (sharedAudioRef && audio.dataset.reelAudioOwner === reel._id) {
+        // Pause is sufficient; cycling mute on a retained source can stick natively.
+        audio.pause();
+        delete audio.dataset.reelAudioOwner;
+      }
+    };
+  }, [fallbackTrack, isVideoMuted, ownsAudio, ownsPlayback, reel._id, sharedAudioRef]);
 
   useLayoutEffect(() => {
-    const audio = fallbackAudioRef.current;
-    if (!audio || !fallbackTrack) return;
+    const audio = sharedAudioRef?.current ?? fallbackAudioRef.current;
+    if (!audio || !fallbackTrack || (sharedAudioRef && audio.dataset.reelAudioOwner !== reel._id)) return;
     audio.volume = 0.72;
 
     if (
@@ -121,14 +138,14 @@ export const ReelSlideCard = memo(function ReelSlideCard({
     ) {
       let cancelled = false;
       let retryBound = false;
+      let unsubscribeRetry = () => {};
       const cleanupRetry = () => {
-        if (!retryBound) return;
-        window.removeEventListener("touchend", retryPlay, true);
-        window.removeEventListener("click", retryPlay, true);
+        unsubscribeRetry();
         retryBound = false;
       };
       const retryPlay = () => {
         if (cancelled || !audio.paused || isActiveCallMediaLocked()) return;
+        if (sharedAudioRef && audio.dataset.reelAudioOwner !== reel._id) return;
         audio
           .play()
           .then(() => {
@@ -140,21 +157,16 @@ export const ReelSlideCard = memo(function ReelSlideCard({
         // Effect may have cleaned up while play() was pending; never re-arm on a stale card.
         if (cancelled || retryBound) return;
         retryBound = true;
-        window.addEventListener("touchend", retryPlay, {
-          capture: true,
-          passive: true,
-        });
-        window.addEventListener("click", retryPlay, {
-          capture: true,
-          passive: true,
-        });
+        unsubscribeRetry = subscribeMediaGestureUnlock(retryPlay);
       });
       const unsubCallLock = subscribeActiveCallMediaLock((locked) => {
         if (locked && !audio.paused) audio.pause();
       });
       return () => {
         cancelled = true;
-        if (!audio.paused) audio.pause();
+        if (!sharedAudioRef || audio.dataset.reelAudioOwner === reel._id) {
+          if (!audio.paused) audio.pause();
+        }
         unsubCallLock();
         cleanupRetry();
       };
@@ -168,7 +180,7 @@ export const ReelSlideCard = memo(function ReelSlideCard({
         }
       }
     }
-  }, [fallbackTrack, ownsPlayback, runTrack, pausedByOverlay, isVideoPlaying, isVideoMuted]);
+  }, [fallbackTrack, ownsPlayback, runTrack, pausedByOverlay, isVideoPlaying, isVideoMuted, reel._id, sharedAudioRef]);
 
   const handleDoubleClick = () => {
     if (!hasClientAuthSession()) {
@@ -347,7 +359,7 @@ export const ReelSlideCard = memo(function ReelSlideCard({
               onPause={fallbackTrack ? () => setIsVideoPlaying(false) : undefined}
               onMuteChange={fallbackTrack ? setIsVideoMuted : undefined}
             />
-            {fallbackTrack && (
+            {fallbackTrack && !sharedAudioRef && (
               <audio
                 ref={fallbackAudioRef}
                 src={fallbackTrack.url}

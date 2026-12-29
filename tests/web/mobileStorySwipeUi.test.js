@@ -95,7 +95,9 @@ test("mobile Home posts disable carousel auto-advance, hide video duration bar, 
   assert.match(homeClient, /videoReelsOverlay/);
   assert.match(reelsView, /data-reels-overlay/);
   assert.match(reelsView, /overlayHeader/);
-  assert.match(reelsView, /useSharedPool=\{!isOverlayMode\}/);
+  // ExpectedSource: specs/29-12-2026/reels-mobile-regression/spec.md §Confirmed approach.
+  assert.match(reelsView, /const useReelPool = !isOverlayMode \|\| \(isMobile && requiresMediaGestureElement\(\)\);/);
+  assert.match(reelsView, /useSharedPool=\{useReelPool\}/);
   assert.match(reelsView, /buildClipInsetFromRect/);
   assert.doesNotMatch(reelsView, /overlayCommentBar/);
   assert.doesNotMatch(reelsView, /Viết bình luận\.\.\./);

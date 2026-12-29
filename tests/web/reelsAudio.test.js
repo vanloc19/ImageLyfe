@@ -39,7 +39,8 @@ test('only a committed Home overlay can mount Reel media, without a second feed 
 
 test('silent handoff does not retain the preview mute as the settled user preference', () => {
   const player = fs.readFileSync(new URL('../../apps/web/src/components/common/VideoPlayer.tsx', import.meta.url), 'utf8');
-  assert.match(player, /if \(silentPreviewRef\.current\) \{\s*video\.muted = true;\s*\} else \{\s*video\.muted = baseDesiredMuted;\s*setIsMutedState\(baseDesiredMuted\);\s*\}/);
+  assert.match(player, /const desiredMuted = silentPreviewRef\.current \|\| policyMutedRef\.current \|\| baseDesiredMuted;/);
+  assert.match(player, /if \(!silentPreviewRef\.current\) setIsMutedState\(desiredMuted\);/);
 });
 test('reel slide card gates autoplay and fallback audio on scroll activity and stale retries', () => {
   // Keep ownership stable: forcePaused stops playback, not autoPlay.
@@ -51,7 +52,8 @@ test('reel slide card gates autoplay and fallback audio on scroll activity and s
   assert.match(slideCard, /suspended=\{false\}/);
   assert.doesNotMatch(slideCard, /autoPlay=\{isActive && !isScrolling\}/);
   assert.ok(slideCard.includes('const ownsAudio = (isActive && !isScrolling) || previewAudioAllowed;'));
-  assert.ok(slideCard.includes('audio.muted = isVideoMuted || !ownsAudio;'));
+  assert.ok(slideCard.includes('audio.muted = isVideoMuted || (!sharedAudioRef && !ownsAudio);'));
+  assert.ok(slideCard.includes('delete audio.dataset.reelAudioOwner;'));
   assert.ok(slideCard.includes('runTrack &&\n      !pausedByOverlay'));
   assert.ok(slideCard.includes('preload={ownsPlayback || preloadNext ? "auto" : "none"}'));
   assert.ok(slideCard.includes('if (cancelled || retryBound) return;'));
