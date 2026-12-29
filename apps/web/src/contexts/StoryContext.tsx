@@ -21,7 +21,7 @@ import StoryModal, {
 } from "@/components/story/StoryModal";
 import type { Story, StoryMusicInfo } from "@/types/Story";
 import { clearLegacyStoryLocalStorage } from "@/utils/storyLocalStorage";
-import { getPlayableVideoUrl, prefetchStoryItems } from "@/utils/mediaPrefetch";
+import { prefetchStoryItems } from "@/utils/mediaPrefetch";
 import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 import {
   getCachedMediaDuration,
@@ -431,12 +431,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         const shouldMuteFirst = firstSlide.audioUrl
           ? firstSlide.muteOriginalAudio !== false
           : false;
-        const canonicalFirstUrl = getCompatibleVideoUrl(firstSlide.mediaUrl);
-        prepareStoryVideoOnGesture(
-          canonicalFirstUrl,
-          shouldMuteFirst,
-          getPlayableVideoUrl(canonicalFirstUrl)
-        );
+        prepareStoryVideoOnGesture(getCompatibleVideoUrl(firstSlide.mediaUrl), shouldMuteFirst);
       } else {
         primeStoryVideoOnGesture();
       }

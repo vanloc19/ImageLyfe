@@ -1,14 +1,4 @@
-// Single-element persistent <video> pools for iOS Safari / WebKit unmuted autoplay continuity.
-//
-// Engineering basis (Apple WebKit / Safari iOS Media Policy):
-// - On iOS WebKit, unmuted autoplay permission is bound to a SPECIFIC HTMLVideoElement instance
-//   after its first user-gesture play(). Creating or swapping to a second unprimed <video>
-//   loses audio permission on swipe/auto-advance (video plays muted or rejects with NotAllowedError).
-// - Reusing ONE persistent <video> per vertical (feedPool for Feed/Reels, storyPool for Story)
-//   guarantees that once unlocked on the very first tap (e.g. tapping a Story ring or Reels tab),
-//   EVERY subsequent swipe — even fast multi-slide swipes — keeps 100% continuous unmuted audio!
-// - Meanwhile, a lightweight Blob/Cache prefetch layer can still warm bytes on non-iOS browsers,
-//   and real Cloudinary H.264/AAC faststart MP4s (moov at byte 32) stream frame 0 in ~130ms over HTTP/2.
+// Feed/Reels and Story each have one playback owner and at most one paused standby.
 
 const SILENT_WAV_DATA_URI =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
@@ -53,18 +43,8 @@ let audioCtxUnlocked = false;
 let listenersInstalled = false;
 const gestureListeners = new Set<() => void>();
 
-export function isIOSWebKit(): boolean {
-  if (typeof navigator === "undefined") return false;
-  const ua = navigator.userAgent || "";
-  return (
-    /iPad|iPhone|iPod/i.test(ua) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
-  );
-}
-
 export function isMobileVideoEnvironment(): boolean {
-  if (typeof window === "undefined") return false;
-  return isIOSWebKit() || window.innerWidth <= 768;
+  return typeof window !== "undefined" && window.innerWidth <= 768;
 }
 
 // ImageLyfe's three R2 buckets now return Access-Control-Allow-Origin for
@@ -313,7 +293,7 @@ export function canPreloadNextVideo(): boolean {
 }
 
 export function supportsVideoPreload(): boolean {
-  if (!isMobileVideoEnvironment() || isIOSWebKit() || typeof navigator === "undefined") return false;
+  if (!isMobileVideoEnvironment() || typeof navigator === "undefined") return false;
   const connection = (navigator as Navigator & {
     connection?: { saveData?: boolean; effectiveType?: string };
   }).connection;
@@ -503,13 +483,8 @@ export function primeStoryVideoOnGesture(): void {
   primePoolVideo(storyPool);
 }
 
-// Synchronously load & start a Story video inside the user's tap/swipe gesture on the single persistent <video>.
-// `url` is the canonical compatible URL used as the pool key; `playableUrl` may be an instant Blob URL.
-export function prepareStoryVideoOnGesture(
-  url?: string | null,
-  muted = false,
-  playableUrl?: string | null
-): void {
+// Start the first Story synchronously during the opening gesture.
+export function prepareStoryVideoOnGesture(url?: string | null, muted = false): void {
   if (typeof window === "undefined") return;
   unlockWebAudioContext();
   const expectedSrc = url?.trim() || "";
@@ -517,8 +492,7 @@ export function prepareStoryVideoOnGesture(
     primeStoryVideoOnGesture();
     return;
   }
-  const actualSrc = playableUrl?.trim() || expectedSrc;
-  const routeAudio = !muted && canRouteVideoAudio(expectedSrc) && canRouteVideoAudio(actualSrc);
+  const routeAudio = !muted && canRouteVideoAudio(expectedSrc);
 
   promoteStandby(storyPool, expectedSrc);
   const video = videoForSource(storyPool, expectedSrc, routeAudio);
@@ -534,7 +508,7 @@ export function prepareStoryVideoOnGesture(
     video.loop = false;
     video.muted = muted;
     video.volume = 1;
-    applyVideoCrossOrigin(video, actualSrc, routeAudio);
+    applyVideoCrossOrigin(video, expectedSrc, routeAudio);
     delete video.dataset.poolIdle;
     delete video.dataset.userPaused;
 
@@ -545,7 +519,7 @@ export function prepareStoryVideoOnGesture(
     if (srcChanged) {
       video.pause();
       video.dataset.poolSrc = expectedSrc;
-      video.src = actualSrc;
+      video.src = expectedSrc;
       video.load();
     } else if (video.ended || video.currentTime > 0.35) {
       try {

@@ -15,7 +15,7 @@
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
-  touch-action: pan-y pinch-zoom;
+  touch-action: pan-y;
   overscroll-behavior-x: none;
   scroll-snap-type: y mandatory;
   scroll-behavior: smooth;
