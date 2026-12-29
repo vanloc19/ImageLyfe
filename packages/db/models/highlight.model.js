@@ -56,6 +56,8 @@ const highlightSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+highlightSchema.add({ clientRequestId: String, appliedUploads: {type:[String], select:false} });
+highlightSchema.index({owner:1,clientRequestId:1},{unique:true,partialFilterExpression:{clientRequestId:{$type:'string'}}});
 const Highlight =
   mongoose.models.Highlight || mongoose.model('Highlight', highlightSchema);
 

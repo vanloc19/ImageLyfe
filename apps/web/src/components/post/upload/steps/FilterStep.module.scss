@@ -40,12 +40,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: #0c1014;
+  background-color: var(--ig-elevated-background);
   position: relative;
   overflow: hidden;
 
   @media (max-width: 768px) {
-    flex: 0 0 52%;
+    flex: 0 0 var(--upload-preview);
     width: 100%;
   }
 }
@@ -439,10 +439,6 @@
 }
 
 /* Official ImageLyfeVideo Editor (Step 2: Ảnh bìa, Thu ngắn, Bật âm thanh) */
-.videoStageContainer {
-  background-color: #262b31;
-}
-
 .videoCropPreviewBox {
   position: relative;
   overflow: hidden;
@@ -689,6 +685,7 @@
   align-items: center;
   justify-content: center;
   cursor: ew-resize;
+  touch-action: none;
   pointer-events: auto;
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
 }
@@ -805,6 +802,17 @@
 
 .igWhiteToggleOn .igWhiteToggleThumb {
   transform: translateX(18px);
+}
+
+@media (max-width: 768px) and (max-height: 660px) {
+  .igVideoPanel {
+    gap: 8px;
+    padding: 8px 16px;
+  }
+
+  .igVideoSection { gap: 6px; }
+  .coverFilmstrip { height: 56px; }
+  .trimFilmstrip { height: 48px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

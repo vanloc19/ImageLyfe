@@ -4,7 +4,7 @@ import { Message, GroupConversation as Group, User, ChatPreference, ChatReport, 
 import { getVirtualStoryStatusMap, buildHasCheckMarkExpr, buildIsRealUserExpr, buildScoreExpr, compareRankedUsers, isRealUserDoc } from '@imagelyfe/common';
 import { groupView } from './group.controller.js';
 import { getChatIO } from '../sockets/chatIO.js';
-import { uploadImage, uploadVideo, deleteMedia } from '@imagelyfe/media';
+import { uploadImage, uploadVideo, deleteMedia, deleteUploaded } from '@imagelyfe/media';
 import { ensureVirtualMessengerSeeded } from '../services/virtualMessengerSeed.js';
 import { ensureEngagementScoresSynced, resolveVirtualMessageReceiverId, setUserLastOnline } from '@imagelyfe/user';
 
@@ -1107,8 +1107,10 @@ export const recallDirectMessage = async (req, res) => {
     msg.mediaUrl = null;
     msg.mediaType = null;
     msg.mediaProvider = null;
+    const storageKey = msg.mediaStorageKey;
     msg.mediaStorageKey = null;
     await msg.save();
+    if (storageKey) await deleteUploaded(storageKey).catch(() => console.warn('Chưa dọn được tệp đã thu hồi.'));
 
     try {
       const io = getChatIO();

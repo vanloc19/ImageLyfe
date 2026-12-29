@@ -47,6 +47,7 @@ export interface StoryMusicStepProps {
   onApplyMusicToAllSlides?: (config: StorySlideConfig) => void;
   musicList: StoryMusicTrack[];
   loadingMusic: boolean;
+  aspect: number;
   stageSize?: { width: number; height: number } | null;
 }
 
@@ -86,6 +87,7 @@ export default function StoryMusicStep({
   onApplyMusicToAllSlides,
   musicList,
   loadingMusic,
+  aspect,
   stageSize,
 }: StoryMusicStepProps) {
   const { user } = useUser();
@@ -419,7 +421,7 @@ export default function StoryMusicStep({
                   width: `${stageSize.width}px`,
                   height: `${stageSize.height}px`,
                 }
-              : undefined
+              : { "--story-aspect": aspect } as React.CSSProperties
           }
         >
           {mediaType === "image" && finalPreview && (

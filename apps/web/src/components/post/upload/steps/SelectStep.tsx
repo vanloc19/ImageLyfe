@@ -1,14 +1,11 @@
+import { useRef } from "react";
 import styles from "./SelectStep.module.scss";
-import { UploadPostProps } from "@/components/post/upload/UploadPostFlow";
 
-export default function SelectStep({
-  triggerFileInput,
-  fileInputRef,
-  handleFileChange,
-}: Pick<
-  UploadPostProps,
-  "triggerFileInput" | "fileInputRef" | "handleFileChange"
->) {
+export default function SelectStep({ onSelectFiles, isMobile }: {
+  onSelectFiles: (files: File[]) => void;
+  isMobile: boolean;
+}) {
+  const input = useRef<HTMLInputElement>(null);
   return (
     <div
       className={
@@ -47,26 +44,25 @@ export default function SelectStep({
           styles.selectTitle + " text-ig-title font-semibold text-center mb-2"
         }
       >
-        Kéo ảnh và video vào đây
+        {isMobile ? "Chọn ảnh và video" : "Kéo ảnh và video vào đây"}
       </h3>
 
-      <button
-        onClick={triggerFileInput}
+      <input ref={input} type="file" accept="image/*,video/*" multiple hidden
+        onChange={({ currentTarget }) => {
+          const files = Array.from(currentTarget.files ?? []);
+          currentTarget.value = "";
+          if (files.length) onSelectFiles(files);
+        }}
+      />
+      <button type="button"
+        onClick={() => input.current?.click()}
         className={
           styles.selectButton +
           " bg-[#4a5df9] hover:bg-[#4150f7] text-white font-semibold py-[5.5px] px-4 rounded-lg transition shadow-sm focus:outline-none focus:ring-2 focus:ring-[#708dff] focus:ring-offset-2"
         }
       >
-        <span>Chọn từ máy tính</span>
+        <span>{isMobile ? "Chọn từ thiết bị" : "Chọn từ máy tính"}</span>
       </button>
-      <input
-        type="file"
-        ref={fileInputRef}
-        onChange={handleFileChange}
-        className={styles.fileInput + " hidden"}
-        accept="image/*,video/*"
-        multiple
-      />
     </div>
   );
 }

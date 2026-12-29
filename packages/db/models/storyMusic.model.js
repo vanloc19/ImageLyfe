@@ -43,4 +43,6 @@ const storyMusicSchema = new mongoose.Schema({
   }
 });
 
+storyMusicSchema.add({ clientRequestId: String, uploader: String });
+storyMusicSchema.index({uploader:1,clientRequestId:1},{unique:true,partialFilterExpression:{clientRequestId:{$type:'string'}}});
 export default mongoose.model('StoryMusic', storyMusicSchema);

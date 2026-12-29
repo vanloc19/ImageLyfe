@@ -8,6 +8,8 @@ import {
   type HighlightItem,
 } from "@/services/HighlightService";
 import { getUserPosts } from "@/services/PostService";
+import { getOptimizedImageUrl } from '@/utils/mediaUrl';
+import ActionOverlay, { SUCCESS_HOLD_MS } from '@/components/common/ActionOverlay';
 
 interface HighlightEditorModalProps {
   profileId: string;
@@ -35,6 +37,13 @@ export default function HighlightEditorModal({
   const [selectedUrls, setSelectedUrls] = useState<Set<string>>(new Set());
   const [loadingPosts, setLoadingPosts] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [saved, setSaved] = useState<Highlight>();
+  const submission = useRef<{key:string;id:string} | null>(null);
+  useEffect(() => {
+    if (!saved) return;
+    const timer = window.setTimeout(() => { onCreated(saved); onClose(); }, SUCCESS_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [saved, onCreated, onClose]);
   const [error, setError] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -114,13 +123,14 @@ export default function HighlightEditorModal({
     setSubmitting(true);
     setError("");
     try {
+      const key = JSON.stringify([title, [...selectedUrls], uploads.map(u => u.id)]);
+      if (submission.current?.key !== key) submission.current = {key, id:crypto.randomUUID()};
       const created = await createHighlight({
         title: title.trim() || "Tin nổi bật",
         items: pickedItems,
         files: uploads.map((u) => u.file),
-      });
-      onCreated(created);
-      onClose();
+      }, submission.current.id);
+      setSaved(created);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Không thể tạo tin nổi bật"
@@ -129,6 +139,11 @@ export default function HighlightEditorModal({
       setSubmitting(false);
     }
   };
+
+  if (saved || submitting || error) return <ActionOverlay
+    label={error ? 'Không thể lưu tin nổi bật' : saved ? 'Đã lưu tin nổi bật' : 'Đang lưu tin nổi bật'}
+    status={error ? 'error' : saved ? 'success' : 'uploading'} uploadingText="Đang lưu tin nổi bật..."
+    successText="Tin nổi bật của bạn đã được lưu." errorMessage={error} onClose={error ? () => setError('') : undefined} />;
 
   return (
     <div
@@ -273,7 +288,7 @@ export default function HighlightEditorModal({
                       ) : (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
-                          src={m.media}
+                          src={getOptimizedImageUrl(m.media, undefined, 'thumb')}
                           alt={m.caption || "Media"}
                           className="w-full h-full object-cover"
                         />
@@ -317,8 +332,7 @@ export default function HighlightEditorModal({
             disabled={submitting}
             className="px-4 py-2 rounded-xl bg-[#4a5df9] hover:bg-[#4150f7] text-ig-body font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
-            {submitting && <Loader2 className="animate-spin" size={14} />}
-            <span>{submitting ? "Đang lưu..." : "Xong"}</span>
+            <span>Xong</span>
           </button>
         </div>
       </form>

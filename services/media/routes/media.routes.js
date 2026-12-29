@@ -4,6 +4,19 @@ import { fetchR2Object } from '../services/mediaUpload.js';
 // Streams private R2 objects (video/audio/images stored on R2) through the API with Range support.
 // Path: /api/media/r2/:poolNumber/<objectKey>
 const router = express.Router();
+import {verifyToken} from '@imagelyfe/common';
+import {initUpload,completeUpload,readPrivate} from '../services/direct.js';
+const handle = fn => async (req,res) => {
+  res.set('Cache-Control','private, no-store');
+  try { res.json(await fn(String(req.user._id),req)); }
+  catch(error){
+    const status=error.uploadStatus || (error.code===11000?409:502);
+    res.status(status).json({message:error.uploadStatus?error.message:'Kho lưu trữ chưa phản hồi, vui lòng thử lại.'});
+  }
+};
+router.post('/uploads/init',verifyToken,handle((owner,req)=>initUpload(owner,req.body||{})));
+router.post('/uploads/complete',verifyToken,handle((owner,req)=>completeUpload(owner,req.body?.assetId)));
+router.get('/private/:id',verifyToken,handle((owner,req)=>readPrivate(owner,req.params.id)));
 
 const PASSTHROUGH_HEADERS = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified'];
 

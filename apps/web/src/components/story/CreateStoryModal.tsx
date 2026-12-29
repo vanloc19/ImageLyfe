@@ -1,7 +1,6 @@
 "use client";
 
 import React, {
-  ChangeEvent,
   useCallback,
   useEffect,
   useRef,
@@ -9,11 +8,13 @@ import React, {
 } from "react";
 import UploadPostUi from "@/components/post/upload/UploadPostFlow";
 import type { StorySlideConfig } from "@/components/post/upload/steps/StoryMusicStep";
-import LoadingComponent from "@/components/common/LoadingOverlay";
+import LoadingComponent, { SUCCESS_HOLD_MS } from "@/components/common/LoadingOverlay";
+import { enqueue, legacy, backgroundUpload } from '@/upload/engine';
+import { originalAspect, previewSrcToFile } from '@/upload/policy';
 import { createStoryApi, getStoryMusicList } from "@/services/StoryService";
 import { optimizeVideoForUpload } from "@/utils/videoOptimize";
 import type { StoryMusicTrack } from "@/types/Story";
-import { useBodyScrollLock } from "@/utils/bodyScrollLock";
+import { createPortal } from "react-dom";
 import { getSessionUsername } from "@/utils/authSession";
 import { cropImageFromPixels } from "@/utils/cropImageFromPixels";
 
@@ -223,13 +224,12 @@ export default function CreateStoryModal({
   onClose,
   onCreated,
 }: CreateStoryModalProps) {
-  useBodyScrollLock(open);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
 
   const [step, setStep] = useState<"select" | "crop" | "storyMusic">("select");
   const [isVisible, setIsVisible] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const filesRef = useRef<File[]>([]);
   const createdUrlsRef = useRef<string[]>([]);
 
@@ -290,7 +290,10 @@ export default function CreateStoryModal({
     createdUrlsRef.current = [];
   }, []);
 
+  const slides = useRef(new Map<File,{id:string;done:boolean}>());
   const resetAllState = useCallback(() => {
+    slides.current.clear();
+    setSelectedFiles([]);
     revokeAllCreatedUrls();
     filesRef.current = [];
     setStep("select");
@@ -318,6 +321,7 @@ export default function CreateStoryModal({
   // Animate modal entry and load Story Music catalog whenever opened
   useEffect(() => {
     if (!open) {
+      resetAllState();
       setIsVisible(false);
       return;
     }
@@ -353,7 +357,7 @@ export default function CreateStoryModal({
         setShowLoading(false);
         onCreated?.();
         onClose();
-      }, 900);
+      }, SUCCESS_HOLD_MS);
       return () => window.clearTimeout(timer);
     }
   }, [uploadStatus, onCreated, onClose]);
@@ -367,18 +371,9 @@ export default function CreateStoryModal({
     }, 180);
   }, [isUploading, uploadStatus, resetAllState, onClose]);
 
-  const triggerFileInput = () => {
-    if (fileInputRef.current) {
-      fileInputRef.current.setAttribute("accept", "image/*,video/*");
-      fileInputRef.current.click();
-    }
-  };
-
-  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    const validFiles = Array.from(files)
+  useEffect(() => {
+    if (!selectedFiles?.length) return;
+    const validFiles = selectedFiles
       .filter((file) => {
         const fileType = file.type.split("/")[0];
         if (fileType !== "image" && fileType !== "video") {
@@ -400,35 +395,29 @@ export default function CreateStoryModal({
     const types = validFiles.map(
       (file) => file.type.split("/")[0] as "image" | "video",
     );
-    const measuredSizes = await Promise.all(
-      previews.map((src, idx) => measureMediaDimensions(src, types[idx])),
-    );
-    const initialAspectKeys: AspectKey[] = measuredSizes.map((sz) =>
-      sz && sz.height > sz.width ? "original" : "1:1",
-    );
-    const initialAspects: number[] = measuredSizes.map((sz) =>
-      sz && sz.height > sz.width ? sz.width / sz.height : 1,
-    );
-
-    filesRef.current = validFiles;
-    setMediaPreviews(previews);
-    setMediaTypes(types);
-    setCurrentIndex(0);
-    setStep("crop");
-    setCrops(Array.from({ length: validFiles.length }, () => ({ x: 0, y: 0 })));
-    setZooms(Array(validFiles.length).fill(1));
-    setAspects(initialAspects);
-    setAspectKeys(initialAspectKeys);
-    setCroppedAreaPixelsArr(Array(validFiles.length).fill(null));
-    setCroppedMediaPreviews(Array(validFiles.length).fill(null));
-    setCroppedNaturalSizes(Array(validFiles.length).fill(null));
-    setSourceNaturalSizes(measuredSizes);
-    setSlideConfigs(
-      Array.from({ length: validFiles.length }, createDefaultSlideConfig),
-    );
-    setCropError("");
-    e.target.value = "";
-  };
+    let cancelled = false;
+    Promise.all(previews.map((src, idx) => measureMediaDimensions(src, types[idx]))).then(measuredSizes => {
+      if (cancelled) return;
+      const initialAspectKeys: AspectKey[] = measuredSizes.map(() => "original");
+      const initialAspects: number[] = measuredSizes.map(originalAspect);
+      filesRef.current = validFiles;
+      setMediaPreviews(previews);
+      setMediaTypes(types);
+      setCurrentIndex(0);
+      setStep("crop");
+      setCrops(validFiles.map(() => ({ x: 0, y: 0 })));
+      setZooms(Array(validFiles.length).fill(1));
+      setAspects(initialAspects);
+      setAspectKeys(initialAspectKeys);
+      setCroppedAreaPixelsArr(Array(validFiles.length).fill(null));
+      setCroppedMediaPreviews(Array(validFiles.length).fill(null));
+      setCroppedNaturalSizes(Array(validFiles.length).fill(null));
+      setSourceNaturalSizes(measuredSizes);
+      setSlideConfigs(validFiles.map(createDefaultSlideConfig));
+      setCropError("");
+    });
+    return () => { cancelled = true; };
+  }, [selectedFiles, revokeAllCreatedUrls]);
 
   const handleAddMoreFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -459,12 +448,8 @@ export default function CreateStoryModal({
     const measuredSizes = await Promise.all(
       newPreviews.map((src, idx) => measureMediaDimensions(src, newTypes[idx])),
     );
-    const nextKeys: AspectKey[] = measuredSizes.map((sz) =>
-      sz && sz.height > sz.width ? "original" : "1:1",
-    );
-    const nextAspects: number[] = measuredSizes.map((sz) =>
-      sz && sz.height > sz.width ? sz.width / sz.height : 1,
-    );
+    const nextKeys: AspectKey[] = measuredSizes.map(() => "original");
+    const nextAspects: number[] = measuredSizes.map(originalAspect);
     const startIndex = filesRef.current.length;
 
     filesRef.current = [...filesRef.current, ...validFiles];
@@ -621,7 +606,7 @@ export default function CreateStoryModal({
           if (!area && aspectKeys[idx] !== "original") {
             area = await computeDefaultCropArea(src, aspects[idx] || 1);
           }
-          if (!area) return src;
+          if (!area) return null;
           return cropImageFromPixels(src, area);
         }),
       );
@@ -650,12 +635,7 @@ export default function CreateStoryModal({
       setStep("crop");
       setCurrentIndex(0);
     } else {
-      revokeAllCreatedUrls();
-      filesRef.current = [];
-      setMediaPreviews([]);
-      setMediaTypes([]);
-      setSlideConfigs([]);
-      setStep("select");
+      resetAllState();
     }
   };
 
@@ -682,25 +662,26 @@ export default function CreateStoryModal({
     setUploadStatus("uploading");
 
     try {
+      const batch = crypto.randomUUID();
+      const pending: Promise<void>[] = [];
       for (let i = 0; i < filesRef.current.length; i += 1) {
-        let uploadFile = filesRef.current[i];
+        const original = filesRef.current[i];
+        const slide = slides.current.get(original) || {id: `${batch}:${i}`, done: false};
+        if (slide.done) continue;
+        slides.current.set(original, slide);
+        let uploadFile = original;
         let formDataPoster: string | null = null;
         const kind = mediaTypes[i] || "image";
         const cfg = slideConfigs[i] || createDefaultSlideConfig();
 
         if (kind === "image" && croppedMediaPreviews[i]) {
-          const blob = await fetch(croppedMediaPreviews[i] as string).then(
-            (r) => r.blob(),
-          );
-          uploadFile = new File([blob], `story-${Date.now()}-${i}.jpg`, {
-            type: "image/jpeg",
-          });
-        } else if (kind === "video") {
+          uploadFile = await previewSrcToFile(croppedMediaPreviews[i] as string, `story-${i}`);
+        } else if (legacy && kind === "video") {
           // Client-side 720p H.264/AAC faststart + poster capture before upload to R2/ImageKit.
           const optimized = await optimizeVideoForUpload(uploadFile, {
             trimStart: 0,
             trimEnd: cfg.selectedMusic ? computeEffectiveDuration(cfg, "video") : 0,
-            muteAudio: Boolean(cfg.muteOriginalAudio),
+            muteAudio: Boolean(cfg.selectedMusic && cfg.muteOriginalAudio),
           });
           uploadFile = optimized.file;
           if (optimized.posterDataUrl) {
@@ -746,9 +727,25 @@ export default function CreateStoryModal({
           }
         }
 
-        await createStoryApi(formData);
+        if (legacy) {
+          await createStoryApi(formData);
+          slide.done = true;
+        } else {
+          formData.delete('media');
+          formData.delete('audioUrl');
+          const data = { ...Object.fromEntries(formData), slideId: slide.id.split(':')[1] };
+          const edits = [{ trimStart: 0, trimEnd: cfg.selectedMusic ? computeEffectiveDuration(cfg, kind) : 0, muteAudio: Boolean(cfg.selectedMusic && cfg.muteOriginalAudio) }];
+          const ticket = await enqueue({ purpose: 'story', id: slide.id, files: [uploadFile], data, edits }, true);
+          slide.done = true; // The durable queue now owns retries for this slide.
+          pending.push(ticket.completion.then(() => undefined));
+          void pending[pending.length - 1].catch(() => undefined);
+        }
       }
-
+      if (!legacy) {
+        backgroundUpload('story', pending, undefined, Array.from(slides.current.values(), slide => slide.id));
+        onClose();
+        return;
+      }
       setUploadStatus("success");
     } catch (err: unknown) {
       setUploadStatus("error");
@@ -772,7 +769,7 @@ export default function CreateStoryModal({
     step === "crop"
       ? computeStageBoxForAspect(
           sourceNaturalSizes[currentIndex] || null,
-          aspectKeys[currentIndex] || "1:1",
+          aspectKeys[currentIndex] || "original",
           aspects[currentIndex] || 1,
         )
       : null;
@@ -784,7 +781,7 @@ export default function CreateStoryModal({
         )
       : null;
 
-  return (
+  return createPortal(
     <>
       {showUi && !showLoading && (
         <UploadPostUi
@@ -808,10 +805,8 @@ export default function CreateStoryModal({
           caption={activeSlideConfig.caption}
           setCaption={(value) => handleUpdateSlideConfig({ caption: value })}
           handleSubmit={handleSubmit}
-          handleFileChange={handleFileChange}
           isUploading={isUploading}
-          fileInputRef={fileInputRef}
-          triggerFileInput={triggerFileInput}
+          onSelectFiles={setSelectedFiles}
           username={username}
           crop={
             step === "crop"
@@ -819,7 +814,7 @@ export default function CreateStoryModal({
                   crop: crops[currentIndex] || { x: 0, y: 0 },
                   zoom: zooms[currentIndex] || 1,
                   aspect: aspects[currentIndex] || 1,
-                  aspectKey: aspectKeys[currentIndex] || "1:1",
+                  aspectKey: aspectKeys[currentIndex] || "original",
                   setAspect: handleAspectChange,
                   setCrop: handleCropChange,
                   setZoom: handleZoomChange,
@@ -840,6 +835,7 @@ export default function CreateStoryModal({
                   onApplyMusicToAllSlides: handleApplyMusicToAllSlides,
                   musicList,
                   loadingMusic,
+                  aspect: originalAspect(croppedNaturalSizes[currentIndex] ?? sourceNaturalSizes[currentIndex]),
                   stageSize: activeStageSize,
                 }
               : undefined
@@ -875,6 +871,7 @@ export default function CreateStoryModal({
           }
         />
       )}
-    </>
+    </>,
+    document.body,
   );
 }

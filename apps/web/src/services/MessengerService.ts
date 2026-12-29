@@ -155,6 +155,8 @@ export const sendMessage = async (
   }
 ): Promise<{ message: Message }> => {
   if (file) {
+    const { enqueue, legacy } = await import('@/upload/engine');
+    if (!legacy) return await enqueue({purpose:'message',id:`composer_${crypto.randomUUID()}`,files:[file],data:{receiverId,message,replyTo}}) as {message:Message};
     const formData = new FormData();
     formData.append("receiverId", receiverId);
     formData.append("message", message);

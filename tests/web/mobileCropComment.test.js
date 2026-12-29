@@ -5,17 +5,44 @@ import fs from 'node:fs';
 // Static contracts for mobile crop-stage sizing and mobile comment chrome hiding.
 const read = (p) => fs.readFileSync(new URL(`../../apps/web/src/${p}`, import.meta.url), 'utf8');
 
-test('mobile crop stage follows active aspect ratio instead of a fixed tall dialog', () => {
+test('only the inner crop frame follows the selected ratio, not the mobile editor', () => {
   const tsx = read('components/post/upload/steps/CropStep.tsx');
-  assert.match(tsx, /"--crop-aspect":\s*String\(targetAspect\)/);
+  assert.match(tsx, /frameW: sh \* targetAspect, frameH: sh/);
+  assert.match(tsx, /frameW: sw, frameH: sw \/ targetAspect/);
 
   const cropScss = read('components/post/upload/steps/CropStep.module.scss');
-  assert.match(cropScss, /@media \(max-width: 768px\)[\s\S]*?\.cropContent\s*\{[^}]*aspect-ratio:\s*var\(--crop-aspect,\s*1\)/);
+  assert.doesNotMatch(cropScss, /\.cropContent\s*\{[^}]*aspect-ratio:/);
   assert.match(cropScss, /\.cropImageContainer\s*\{[^}]*overflow:\s*hidden/);
   assert.doesNotMatch(cropScss, /\.cropImageContainer\s*\{[^}]*overflow:\s*visible/);
 
   const uploadScss = read('components/post/upload/UploadPost.module.scss');
-  assert.match(uploadScss, /&\.stepCrop\s*\{[^}]*height:\s*auto/);
+  assert.doesNotMatch(uploadScss, /&\.stepCrop\s*\{[^}]*height:\s*auto/);
+  assert.match(uploadScss, /@media \(max-width: 768px\)\s*\{[\s\S]*?&\.stepSelect,\s*&\.stepCrop,\s*&\.stepFilter,\s*&\.stepCaption\s*\{[^}]*width: 100%;[^}]*height: 100dvh;/);
+  assert.match(uploadScss, /safe-area-inset-bottom/);
+  for (const step of ['Filter', 'Caption', 'StoryMusic']) {
+    const css = read(`components/post/upload/steps/${step}Step.module.scss`);
+    assert.doesNotMatch(css, /flex: 0 0 50vh|min-height: 260px/);
+    assert.match(css, /var\(--upload-preview/);
+  }
+});
+
+test('mobile creation opens the form first; only an explicit import opens the device picker', () => {
+  const select = read('components/post/upload/steps/SelectStep.tsx');
+  assert.match(select, /accept="image\/\*,video\/\*"/);
+  assert.match(select, /multiple/);
+  assert.doesNotMatch(select, /useEffect|capture=/);
+  for (const entry of ['navigation/NavigationSidebar', 'story/StoryBar']) {
+    assert.doesNotMatch(read(`components/${entry}.tsx`), /useComposerPicker/);
+  }
+});
+
+test('mobile grid uses the draft previews and selects the matching crop without uploading', () => {
+  const flow = read('components/post/upload/UploadPostFlow.tsx');
+  assert.match(flow, /isMobile && stepToRender === "crop"/);
+  assert.match(flow, /mediaPreviews\?\.map/);
+  assert.match(flow, /aria-pressed=\{[^}]*currentIndex/);
+  assert.match(flow, /onSelectIndex\?\.\(/);
+  assert.match(read('components/post/upload/UploadPost.module.scss'), /grid-template-columns: repeat\(4,/);
 });
 
 test('root class ig-mobile-comment-open toggles for mobile sheet mount only', () => {

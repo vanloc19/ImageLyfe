@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import mongoose from 'mongoose';
 import { GroupConversation as Group, GroupMessage as Message, User } from '@imagelyfe/db';
-import { uploadImage, uploadVideo, uploadAudio } from '@imagelyfe/media';
+import { claimAsset, attachAssets, deleteUploaded, uploadImage, uploadVideo, uploadAudio } from '@imagelyfe/media';
 import { validId, groupError, requireGroupMember, memberView, emitGroupUsers } from '../services/groupAuth.js';
 
 const memberFields = 'username fullName profilePicture';
@@ -22,6 +22,7 @@ function groupName(name) {
 export const messageView = message => ({
   _id: String(message._id),
   conversationId: String(message.conversationId),
+  ...(message.clientMessageId ? {clientKey: message.clientMessageId} : {}),
   sender: memberView(message.sender),
   type: message.type || 'user',
   text: message.isRecalled ? '' : message.text,
@@ -88,7 +89,8 @@ const handler = run => async (req, res) => {
     if (!req.user?._id) throw groupError(401, 'Vui lòng đăng nhập');
     return await run(req, res);
   } catch (error) {
-    return res.status(error.status || 500).json({ message: error.status ? error.message : 'Không thể xử lý yêu cầu nhóm' });
+    const status = error.uploadStatus || error.status;
+    return res.status(status || 500).json({ message: status ? error.message : 'Không thể xử lý yêu cầu nhóm' });
   } finally {
     if (req.file?.path) await fs.unlink(req.file.path).catch(() => {});
   }
@@ -243,8 +245,9 @@ export const recallGroupMessage = handler(async (req, res) => {
   const recalledAt = new Date();
   await Message.updateOne(
     { _id: messageId, conversationId: group._id },
-    { $set: { isRecalled: true, recalledAt, text: '', mediaUrl: null, mediaType: null } }
+    { $set: { isRecalled: true, recalledAt, text: '', mediaUrl: null, mediaType: null, mediaStorageKey: null, mediaProvider: null } }
   );
+  if (existing.mediaStorageKey) await deleteUploaded(existing.mediaStorageKey).catch(() => console.warn('Chưa dọn được tệp nhóm đã thu hồi.'));
   emitGroupUsers(group.members, 'group:messageRecalled', {
     groupId: String(group._id),
     messageId: String(messageId),
@@ -280,14 +283,23 @@ export const getGroupMessages = handler(async (req, res) => {
 export const sendGroupMessage = handler(async (req, res) => {
   const group = await requireGroupMember(req.params.groupId, req.user._id);
   const text = req.body?.text ?? '';
-  if (typeof text !== 'string' || text.length > 10000 || (!text.trim() && !req.file)) throw groupError(400, 'Tin nhắn cần nội dung, tối đa 10000 ký tự');
+  const { assetId, clientMessageId } = req.body || {};
+  if ((assetId !== undefined && (typeof assetId !== 'string' || !assetId || req.file || !clientMessageId)) || (clientMessageId !== undefined && (typeof clientMessageId !== 'string' || !/^[\w:-]{8,128}$/.test(clientMessageId)))) throw groupError(400, 'Mã gửi không hợp lệ');
+  if (clientMessageId) {
+    const saved = await Message.findOne({sender:req.user._id,conversationId:group._id,clientMessageId}).populate(messagePopulate);
+    if (saved) return res.json({message:messageView(saved)});
+  }
+  if (typeof text !== 'string' || text.length > 10000 || (!text.trim() && !req.file && !assetId)) throw groupError(400, 'Tin nhắn cần nội dung, tối đa 10000 ký tự');
   let reply;
   if (req.body?.replyTo) {
     reply = await Message.findOne({ _id: validId(req.body.replyTo), conversationId: group._id });
     if (!reply) throw groupError(400, 'Tin nhắn trả lời không thuộc nhóm');
   }
   let mediaUrl, mediaType, mediaProvider = null, mediaStorageKey = null;
-  if (req.file) {
+  if (assetId) {
+    const asset = await claimAsset(req.user._id,'group',clientMessageId,assetId);
+    ({type:mediaType, secure_url:mediaUrl, provider:mediaProvider, storageKey:mediaStorageKey}=asset);
+  } else if (req.file) {
     mediaType = ['image', 'video', 'audio'].find(type => req.file.mimetype.startsWith(`${type}/`));
     if (!mediaType || req.file.size > (mediaType === 'video' ? 100 : 10) * 1024 * 1024) throw groupError(400, 'Ảnh/audio tối đa 10MB, video tối đa 100MB');
     const uploaded = await ({ image: uploadImage, video: uploadVideo, audio: uploadAudio }[mediaType])(req.file.path, `messenger/groups/${mediaType}`);
@@ -295,7 +307,8 @@ export const sendGroupMessage = handler(async (req, res) => {
     mediaProvider = uploaded.provider;
     mediaStorageKey = uploaded.storageKey;
   }
-  const created = await Message.create({ conversationId: group._id, sender: req.user._id, text: text.trim(), replyTo: reply?._id, mediaUrl, mediaType, mediaProvider, mediaStorageKey, readBy: [req.user._id] });
+  const created = await Message.create({ clientMessageId, conversationId: group._id, sender: req.user._id, text: text.trim(), replyTo: reply?._id, mediaUrl, mediaType, mediaProvider, mediaStorageKey, readBy: [req.user._id] });
+  if (assetId) await attachAssets(req.user._id,clientMessageId,[assetId]);
   const message = messageView(await Message.findById(created._id).populate(messagePopulate));
   await Group.updateOne({ _id: group._id }, { $max: { updatedAt: created.createdAt } }, { timestamps: false });
   group.updatedAt = created.createdAt;

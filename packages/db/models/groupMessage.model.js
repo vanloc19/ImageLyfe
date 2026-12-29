@@ -27,5 +27,7 @@ const schema = new mongoose.Schema({
   recalledAt: { type: Date, default: null },
 }, { timestamps: true });
 schema.index({ conversationId: 1, createdAt: -1, _id: -1 });
+schema.add({clientMessageId:String});
+schema.index({sender:1,clientMessageId:1},{unique:true,partialFilterExpression:{clientMessageId:{$type:'string'}}});
 schema.index({ 'call.id': 1 }, { unique: true, sparse: true });
 export default mongoose.model('GroupMessage', schema);

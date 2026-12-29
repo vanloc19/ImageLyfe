@@ -1,7 +1,7 @@
 import express from 'express';
 import fs from 'node:fs/promises';
 import { verifyToken } from '@imagelyfe/common';
-import { upload } from '@imagelyfe/media';
+import { upload, acceptLegacy } from '@imagelyfe/media';
 import {
   listGroups,
   createGroup,
@@ -36,7 +36,7 @@ router.post('/:groupId/leave', leaveGroup);
 router.post('/:groupId/members', addGroupMembers);
 router.delete('/:groupId/members/:memberId', removeGroupMember);
 router.get('/:groupId/messages', getGroupMessages);
-router.post('/:groupId/messages', authorizeGroup, (req, res, next) => {
+router.post('/:groupId/messages', authorizeGroup, acceptLegacy, (req, res, next) => {
   upload.single('file')(req, res, async error => {
     if (!error) return next();
     if (req.file?.path) await fs.unlink(req.file.path).catch(() => {});

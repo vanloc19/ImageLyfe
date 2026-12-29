@@ -1,11 +1,13 @@
 "use client";
 
-import { useState, useRef, ChangeEvent, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
+import { enqueue, legacy, backgroundUpload } from '@/upload/engine';
+import { originalAspect, previewSrcToFile, REEL_LIMIT, reelTrim, validatePostFiles } from '@/upload/policy';
 import { createPost } from "@/services/PostService";
 import type { TagCandidateUser } from "@/services/UserService";
 import UploadPostUi, { type PostVideoEditConfig } from "@/components/post/upload/UploadPostFlow";
-import LoadingComponent from "@/components/common/LoadingOverlay";
+import LoadingComponent, { SUCCESS_HOLD_MS } from "@/components/common/LoadingOverlay";
 import { cropImageFromPixels } from "@/utils/cropImageFromPixels";
 import { optimizeVideoForUpload } from "@/utils/videoOptimize";
 import { POST_CREATED_EVENT, usePostContext } from "@/contexts/PostContext";
@@ -36,7 +38,7 @@ function createDefaultVideoConfig(
     width: meta?.width || 0,
     height: meta?.height || 0,
     trimStart: 0,
-    trimEnd: dur,
+    trimEnd: Math.min(dur, REEL_LIMIT),
     muteOriginalAudio: false,
     coverTime: dur > 1 ? Math.min(1, dur * 0.15) : 0,
   };
@@ -106,28 +108,6 @@ function computeDefaultCropArea(
   });
 }
 
-async function previewSrcToFile(src: string, baseName: string): Promise<File> {
-  if (src.startsWith("data:")) {
-    const arr = src.split(",");
-    const mimeMatch = arr[0].match(/:(.*?);/);
-    const mime = mimeMatch ? mimeMatch[1] : "image/jpeg";
-    const ext =
-      mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
-    const bstr = atob(arr[1]);
-    let n = bstr.length;
-    const u8arr = new Uint8Array(n);
-    while (n--) {
-      u8arr[n] = bstr.charCodeAt(n);
-    }
-    return new File([u8arr], `${baseName}_edited.${ext}`, { type: mime });
-  }
-  const blob = await fetch(src).then((r) => r.blob());
-  const mime = blob.type || "image/jpeg";
-  const ext =
-    mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
-  return new File([blob], `${baseName}_edited.${ext}`, { type: mime });
-}
-
 function moveItem<T>(arr: T[], from: number, to: number): T[] {
   if (
     from === to ||
@@ -149,6 +129,7 @@ export default function UploadPost({
   onPostCreated,
 }: CreatePostModalProps) {
   const { prependPost } = usePostContext();
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [step, setStep] = useState<"select" | "crop" | "filter" | "caption">(
     "select"
   );
@@ -157,7 +138,6 @@ export default function UploadPost({
   const [caption, setCaption] = useState("");
   const [taggedUsers, setTaggedUsers] = useState<TagCandidateUser[]>([]);
   const [isUploading, setIsUploading] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const filesRef = useRef<File[]>([]);
   const createdUrlsRef = useRef<string[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -255,16 +235,14 @@ export default function UploadPost({
         setUploadStatus(null);
         onPostCreated?.();
         onClose();
-      }, 900);
+      }, SUCCESS_HOLD_MS);
       return () => clearTimeout(timer);
     }
   }, [uploadStatus, onPostCreated, onClose]);
 
-  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    const validFiles = Array.from(files)
+  useEffect(() => {
+    if (!selectedFiles.length) return;
+    const validFiles = selectedFiles
       .filter((file) => {
         const fileType = file.type.split("/")[0];
         if (fileType !== "image" && fileType !== "video") {
@@ -285,35 +263,33 @@ export default function UploadPost({
     const types = validFiles.map(
       (file) => file.type.split("/")[0] as "image" | "video"
     );
-    const measuredMetas = await Promise.all(
-      previews.map((src, idx) => measureMediaMeta(src, types[idx]))
-    );
-    const initialAspectKeys: AspectKey[] = validFiles.map(() => "1:1");
-    const initialAspects: number[] = validFiles.map(() => 1);
-
-    filesRef.current = validFiles;
-    setMediaPreviews(previews);
-    setMediaTypes(types);
-    setCurrentIndex(0);
-    setStep("crop");
-    setCrops(Array.from({ length: validFiles.length }, () => ({ x: 0, y: 0 })));
-    setZooms(Array(validFiles.length).fill(1));
-    setAspects(initialAspects);
-    setAspectKeys(initialAspectKeys);
-    setRotations(Array(validFiles.length).fill(0));
-    setFlipHs(Array(validFiles.length).fill(false));
-    setVideoEditConfigs(measuredMetas.map((m) => createDefaultVideoConfig(m)));
-    setCropError("");
-    setCroppedAreaPixelsArr(Array(validFiles.length).fill(null));
-    setCroppedMediaPreviews(Array(validFiles.length).fill(null));
-    setEditedMediaPreviews(Array(validFiles.length).fill(null));
-    setFilterIds(Array(validFiles.length).fill("original"));
-    setFilterStrengths(Array(validFiles.length).fill(100));
-    setAdjustmentsArr(
-      Array.from({ length: validFiles.length }, () => ({ ...DEFAULT_ADJUSTMENTS }))
-    );
-    e.target.value = "";
-  };
+    let cancelled = false;
+    Promise.all(previews.map((src, idx) => measureMediaMeta(src, types[idx]))).then(measuredMetas => {
+      if (cancelled) return;
+      const initialAspectKeys: AspectKey[] = validFiles.map(() => "original");
+      const initialAspects: number[] = measuredMetas.map(originalAspect);
+      filesRef.current = validFiles;
+      setMediaPreviews(previews);
+      setMediaTypes(types);
+      setCurrentIndex(0);
+      setStep("crop");
+      setCrops(validFiles.map(() => ({ x: 0, y: 0 })));
+      setZooms(Array(validFiles.length).fill(1));
+      setAspects(initialAspects);
+      setAspectKeys(initialAspectKeys);
+      setRotations(Array(validFiles.length).fill(0));
+      setFlipHs(Array(validFiles.length).fill(false));
+      setVideoEditConfigs(measuredMetas.map((m) => createDefaultVideoConfig(m)));
+      setCropError("");
+      setCroppedAreaPixelsArr(Array(validFiles.length).fill(null));
+      setCroppedMediaPreviews(Array(validFiles.length).fill(null));
+      setEditedMediaPreviews(Array(validFiles.length).fill(null));
+      setFilterIds(Array(validFiles.length).fill("original"));
+      setFilterStrengths(Array(validFiles.length).fill(100));
+      setAdjustmentsArr(validFiles.map(() => ({ ...DEFAULT_ADJUSTMENTS })));
+    });
+    return () => { cancelled = true; };
+  }, [selectedFiles, revokeAllCreatedUrls]);
 
   const handleAddMoreFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -343,8 +319,8 @@ export default function UploadPost({
     const measuredMetas = await Promise.all(
       newPreviews.map((src, idx) => measureMediaMeta(src, newTypes[idx]))
     );
-    const nextKeys: AspectKey[] = validFiles.map(() => "1:1");
-    const nextAspects: number[] = validFiles.map(() => 1);
+    const nextKeys: AspectKey[] = validFiles.map(() => "original");
+    const nextAspects: number[] = measuredMetas.map(originalAspect);
     const startIndex = filesRef.current.length;
 
     filesRef.current = [...filesRef.current, ...validFiles];
@@ -451,13 +427,6 @@ export default function UploadPost({
     []
   );
 
-  const triggerFileInput = () => {
-    if (fileInputRef.current) {
-      fileInputRef.current.setAttribute("accept", "image/*,video/*");
-      fileInputRef.current.click();
-    }
-  };
-
   const handleClose = () => {
     if (isUploading || uploadStatus === "uploading") return;
     setIsClosing(true);
@@ -502,7 +471,11 @@ export default function UploadPost({
   const handleUpdateVideoEdit = useCallback(
     (patch: Partial<PostVideoEditConfig>) => {
       setVideoEditConfigs((prev) =>
-        prev.map((cfg, i) => (i === currentIndex ? { ...cfg, ...patch } : cfg))
+        prev.map((cfg, i) => {
+          if (i !== currentIndex) return cfg;
+          const next = { ...cfg, ...patch };
+          return { ...next, ...reelTrim(next.trimStart, next.trimEnd, 'start') };
+        })
       );
     },
     [currentIndex]
@@ -612,6 +585,7 @@ export default function UploadPost({
       setCurrentIndex(0);
     } else {
       revokeAllCreatedUrls();
+      setSelectedFiles([]);
       setStep("select");
       setMediaPreviews([]);
       setMediaTypes([]);
@@ -620,7 +594,9 @@ export default function UploadPost({
     }
   };
 
+  const submission = useRef<{key:string;id:string} | null>(null);
   const handleSubmit = async () => {
+    if (isUploading) return;
     if (!filesRef.current.length) {
       alert("Vui lòng chọn file");
       return;
@@ -630,6 +606,27 @@ export default function UploadPost({
       setUploadStatus("uploading");
       setShowUi(false);
       setShowLoading(true);
+      if (!legacy) {
+        const data = { caption, taggedUsers: taggedUsers.map(u => u._id) };
+        const edits = videoEditConfigs.map((cfg, i) => {
+          const area = croppedAreaPixelsArr[i];
+          const cropped = area && cfg.width && cfg.height && (area.x > 2 || area.y > 2 || area.width < cfg.width - 4 || area.height < cfg.height - 4);
+          return { trimStart: cfg.trimStart, trimEnd: cfg.trimEnd, muteAudio: cfg.muteOriginalAudio,
+            coverTime: cfg.coverTime, customCoverUrl: cfg.customCoverUrl, cropArea: cropped ? area : null };
+        });
+        const key = JSON.stringify([mediaPreviews, data, edits, filterIds, filterStrengths, adjustmentsArr, croppedAreaPixelsArr, rotations, flipHs]);
+        if (submission.current?.key !== key) submission.current = { key, id: crypto.randomUUID() };
+        const files = await Promise.all(filesRef.current.map((file, i) => {
+          const src = editedMediaPreviews[i] || croppedMediaPreviews[i];
+          return mediaTypes[i] === 'image' && src ? previewSrcToFile(src, `photo_${i}`) : file;
+        }));
+        validatePostFiles(files, videoEditConfigs);
+        const ticket = await enqueue({ purpose: 'post', id: submission.current.id, files, data, edits }, true);
+        backgroundUpload('post', [ticket.completion], onPostCreated, [submission.current.id], true);
+        onClose();
+        return;
+      }
+      validatePostFiles(filesRef.current, videoEditConfigs);
       const formData = new FormData();
       const videoPosterDataUrls: (string | null)[] = [];
       const videoDurations: number[] = [];
@@ -746,10 +743,8 @@ export default function UploadPost({
           caption={caption}
           setCaption={setCaption}
           handleSubmit={handleSubmit}
-          handleFileChange={handleFileChange}
           isUploading={isUploading}
-          fileInputRef={fileInputRef}
-          triggerFileInput={triggerFileInput}
+          onSelectFiles={setSelectedFiles}
           username={username}
           taggedUsers={taggedUsers}
           setTaggedUsers={setTaggedUsers}
@@ -759,7 +754,7 @@ export default function UploadPost({
                   crop: crops[currentIndex] || { x: 0, y: 0 },
                   zoom: zooms[currentIndex] || 1,
                   aspect: aspects[currentIndex] || 1,
-                  aspectKey: aspectKeys[currentIndex] || "1:1",
+                  aspectKey: aspectKeys[currentIndex] || "original",
                   rotation: rotations[currentIndex] || 0,
                   flipH: Boolean(flipHs[currentIndex]),
                   setAspect: handleAspectChange,
@@ -775,7 +770,7 @@ export default function UploadPost({
             mediaTypes[currentIndex] === "video"
               ? {
                   config: activeVideoConfig,
-                  aspectKey: aspectKeys[currentIndex] || "1:1",
+                  aspectKey: aspectKeys[currentIndex] || "original",
                   aspect: aspects[currentIndex] || 1,
                   onUpdate: handleUpdateVideoEdit,
                 }
@@ -806,6 +801,7 @@ export default function UploadPost({
       {showLoading && (
         <LoadingComponent
           status={uploadStatus}
+          uploadingText={legacy ? undefined : 'Đang kiểm tra ảnh và video...'}
           errorMessage={errorMessage}
           onClose={uploadStatus === "error" ? handleCloseLoading : undefined}
         />

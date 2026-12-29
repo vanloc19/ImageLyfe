@@ -76,6 +76,8 @@ const messageSchema = new mongoose.Schema({
 messageSchema.index({ senderId: 1, receiverId: 1, createdAt: -1 });
 messageSchema.index({ receiverId: 1, senderId: 1, createdAt: -1 });
 messageSchema.index({ replyTo: 1 }); // Index cho reply
+messageSchema.add({clientMessageId:String});
+messageSchema.index({senderId:1,clientMessageId:1},{unique:true,partialFilterExpression:{clientMessageId:{$type:'string'}}});
 messageSchema.index({ 'call.id': 1 }, { unique: true, sparse: true });
 
 const Message = mongoose.model('Message', messageSchema);

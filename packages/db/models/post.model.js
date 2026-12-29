@@ -77,5 +77,7 @@ const postSchema = new mongoose.Schema({
   }
 }, { timestamps: true });
 
+postSchema.add({ clientRequestId: String });
+postSchema.index({author:1,clientRequestId:1},{unique:true,partialFilterExpression:{clientRequestId:{$type:'string'}}});
 const Post = mongoose.model('Post', postSchema);
 export default Post;

@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { Message, User } from '@imagelyfe/db';
 import { authenticateGroupSocket, validId, groupError } from './groupAuth.js';
-import { uploadImage, uploadVideo, uploadAudio } from '@imagelyfe/media';
+import { claimAsset, attachAssets, legacyUploads, uploadImage, uploadVideo, uploadAudio } from '@imagelyfe/media';
 
 export const COMPOSER_MEDIA_LIMIT = 10 * 1024 * 1024;
 export const COMPOSER_TRANSPORT_LIMIT = 15 * 1024 * 1024;
@@ -11,7 +11,10 @@ export function validateComposer(data) {
   const receiverId = validId(data.receiverId);
   if (typeof data.tempId !== 'string' || !data.tempId.trim() || data.tempId.length > 128) throw groupError(400, 'tempId không hợp lệ');
   const message = data.message ?? '';
-  if (typeof message !== 'string' || message.length > 10000 || (!message.trim() && !data.media)) throw groupError(400, 'Tin nhắn cần nội dung, tối đa 10000 ký tự');
+  const { assetId, clientMessageId } = data;
+  if (assetId !== undefined && (typeof assetId !== 'string' || !assetId || assetId.length > 128 || data.media !== undefined || clientMessageId !== data.tempId)) throw groupError(400, 'Tệp không hợp lệ');
+  if (clientMessageId !== undefined && clientMessageId !== data.tempId) throw groupError(400, 'Mã gửi không hợp lệ');
+  if (typeof message !== 'string' || message.length > 10000 || (!message.trim() && !data.media && !assetId)) throw groupError(400, 'Tin nhắn cần nội dung, tối đa 10000 ký tự');
   const replyTo = data.replyTo == null ? null : validId(data.replyTo);
   let buffer;
   if (data.media !== undefined) {
@@ -35,7 +38,7 @@ export function validateComposer(data) {
       : /\/(mp4|quicktime)$/.test(mime) ? ascii(4, 4) === 'ftyp' : magic[mime];
     if (!valid) throw groupError(400, 'Nội dung tệp không khớp định dạng');
   } else if (data.mediaType !== undefined) throw groupError(400, 'Thiếu tệp đính kèm');
-  return { receiverId, message, tempId: data.tempId, replyTo, mediaType: buffer ? data.mediaType : null, buffer };
+  return { receiverId, message, assetId, clientMessageId, tempId: data.tempId, replyTo, mediaType: buffer ? data.mediaType : null, buffer };
 }
 
 export function handleComposer(socket, sendMessage) {
@@ -46,6 +49,7 @@ export function handleComposer(socket, sendMessage) {
     let result;
     try {
       const user = await authenticateGroupSocket(socket);
+      if (payload?.media !== undefined && !legacyUploads()) throw groupError(415,'Vui lòng tải tệp trực tiếp lên kho.');
       const data = validateComposer(payload);
       const key = `${user._id}:${data.tempId}`;
       if (sends.has(key)) result = await sends.get(key).promise;
@@ -72,7 +76,17 @@ export function handleComposer(socket, sendMessage) {
           let mediaUrl = null;
           let mediaProvider = null;
           let mediaStorageKey = null;
-          if (data.buffer) {
+          if (data.clientMessageId) {
+            const saved = await Message.findOne({senderId,receiverId:data.receiverId,clientMessageId:data.clientMessageId}).select('_id senderId receiverId message mediaUrl mediaType createdAt isRead replyTo').lean();
+            if (saved) return {ok:true,message:{...saved,author,tempId:data.tempId}};
+          }
+          if (data.assetId) {
+            const asset = await claimAsset(senderId,'message',data.clientMessageId,data.assetId);
+            data.mediaType = asset.type;
+            mediaUrl = asset.secure_url;
+            mediaProvider = asset.provider;
+            mediaStorageKey = asset.storageKey;
+          } else if (data.buffer) {
             await fs.mkdir('temp/composer', { recursive: true });
             const path = `temp/composer/${randomUUID()}`;
             try {
@@ -85,15 +99,17 @@ export function handleComposer(socket, sendMessage) {
               if (!mediaUrl) throw new Error('Upload returned no URL');
             } finally { await fs.unlink(path).catch(() => {}); }
           }
-          return { ok: true, message: await sendMessage({ ...data, senderId }, { author, receiver, reply, mediaUrl, mediaProvider, mediaStorageKey }) };
-        })().catch(error => ({ ok: false, error: error.status ? error.message : 'Gửi tin nhắn thất bại' }));
+          const message = await sendMessage({ ...data, senderId }, { author, receiver, reply, mediaUrl, mediaProvider, mediaStorageKey });
+          if (data.assetId) await attachAssets(senderId,data.clientMessageId,[data.assetId]);
+          return { ok: true, message };
+        })().catch(error => ({ ok: false, status: error.status || error.uploadStatus || 502, error: error.status || error.uploadStatus ? error.message : 'Gửi tin nhắn thất bại' }));
         sends.set(key, entry);
         result = await entry.promise;
         entry.done = true;
         if (!result.ok) sends.delete(key);
       }
     } catch (error) {
-      result = { ok: false, error: error.status ? error.message : 'Gửi tin nhắn thất bại' };
+      result = { ok: false, status: error.status || 502, error: error.status ? error.message : 'Gửi tin nhắn thất bại' };
     }
     ack(result);
   });

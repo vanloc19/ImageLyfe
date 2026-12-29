@@ -18,13 +18,14 @@ import {
   updatePostTags,
 } from "../controllers/post.controller.js";
 import { verifyToken, optionalVerifyToken } from '@imagelyfe/common';
-import { upload } from '@imagelyfe/media';
+import { upload, acceptLegacy } from '@imagelyfe/media';
 
 const router = express.Router();
 
 router.post(
   "/create",
   verifyToken,
+  acceptLegacy,
   upload.fields([
     { name: "files", maxCount: 10 },
     { name: "file", maxCount: 1 },

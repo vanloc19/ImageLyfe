@@ -14,6 +14,13 @@ import styles from "./CropStep.module.scss";
 
 type AspectKey = "original" | "1:1" | "4:5" | "16:9" | "9:16";
 
+export function MediaThumb({ src, video }: { src: string; video: boolean }) {
+  // Local draft only: a still frame, never a second playing video.
+  if (video) return <video src={`${src}#t=0.001`} muted playsInline preload="metadata" aria-hidden />;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt="" draggable={false} />;
+}
+
 function AspectIcon() {
   return (
     <svg
@@ -219,7 +226,7 @@ export default function CropStep({
       ? 9 / 16
       : 1;
 
-  const activeAspectKey: AspectKey = crop?.aspectKey || "1:1";
+  const activeAspectKey: AspectKey = crop?.aspectKey || "original";
   const targetAspect = useMemo(() => {
     if (activeAspectKey === "original") return naturalAspect;
     if (activeAspectKey === "9:16") return 9 / 16;
@@ -367,7 +374,6 @@ export default function CropStep({
       originX: clampedCropX,
       originY: clampedCropY,
     };
-    setIsDragging(true);
     setDragOffset({ x: clampedCropX, y: clampedCropY });
   };
 
@@ -376,6 +382,8 @@ export default function CropStep({
     if (!start || start.pointerId !== e.pointerId) return;
     const dx = e.clientX - start.clientX;
     const dy = e.clientY - start.clientY;
+    if (!isDragging && Math.hypot(dx, dy) < 4) return;
+    setIsDragging(true);
     const nextX = rubberBand(start.originX + dx, maxX);
     const nextY = rubberBand(start.originY + dy, maxY);
     setDragOffset({ x: nextX, y: nextY });
@@ -392,8 +400,11 @@ export default function CropStep({
       }
       const dx = e.clientX - start.clientX;
       const dy = e.clientY - start.clientY;
-      // Clean click (< 4px move) on video toggles play/pause without interfering with drag-to-crop
-      if (mediaType === "video" && Math.hypot(dx, dy) < 4) {
+      pointerStartRef.current = null;
+      setIsDragging(false);
+      setDragOffset(null);
+      if (e.type !== 'pointerup') return;
+      if (mediaType === "video" && !isDragging && Math.hypot(dx, dy) < 4) {
         const v = videoRef.current;
         if (v) {
           if (v.paused) v.play().catch(() => {});
@@ -402,12 +413,9 @@ export default function CropStep({
       }
       const snappedX = clamp(start.originX + dx, -maxX, maxX);
       const snappedY = clamp(start.originY + dy, -maxY, maxY);
-      pointerStartRef.current = null;
-      setIsDragging(false);
-      setDragOffset(null);
-      crop?.setCrop({ x: snappedX, y: snappedY });
+      if (isDragging) crop?.setCrop({ x: snappedX, y: snappedY });
     },
-    [crop, maxX, maxY, mediaType],
+    [crop, isDragging, maxX, maxY, mediaType],
   );
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
@@ -586,7 +594,6 @@ export default function CropStep({
   return (
     <div
       className={`${styles.cropContent} ${isInteracting ? styles.interacting : ""}`}
-      style={{ "--crop-aspect": String(targetAspect) } as React.CSSProperties}
       onMouseDown={() => {
         if (openTool) setOpenTool(null);
       }}
@@ -614,6 +621,7 @@ export default function CropStep({
               onPointerMove={handlePointerMove}
               onPointerUp={finishDrag}
               onPointerCancel={finishDrag}
+              onLostPointerCapture={finishDrag}
               onWheel={handleWheel}
               onKeyDown={handleKeyDown}
             >
@@ -719,13 +727,14 @@ export default function CropStep({
                 </>
               )}
 
-              {/* Crisp ImageLyfe3x3 rule-of-thirds grid — shared 100% by both image and video */}
-              <div className={styles.cropGrid} aria-hidden="true">
-                <span className={styles.gridV1} />
-                <span className={styles.gridV2} />
-                <span className={styles.gridH1} />
-                <span className={styles.gridH2} />
-              </div>
+              {isDragging && (
+                <div className={styles.cropGrid} aria-hidden="true">
+                  <span className={styles.gridV1} />
+                  <span className={styles.gridV2} />
+                  <span className={styles.gridH1} />
+                  <span className={styles.gridH2} />
+                </div>
+              )}
             </div>
           )}
 
@@ -966,21 +975,7 @@ export default function CropStep({
                               aria-label={`Chọn ảnh ${idx + 1}`}
                               aria-pressed={isActive}
                             >
-                              {mediaTypes[idx] === "video" ? (
-                                <video
-                                  src={src}
-                                  muted
-                                  playsInline
-                                  preload="metadata"
-                                />
-                              ) : (
-                                /* eslint-disable-next-line @next/next/no-img-element */
-                                <img
-                                  src={src}
-                                  alt={`Ảnh ${idx + 1}`}
-                                  draggable={false}
-                                />
-                              )}
+                              <MediaThumb src={src} video={mediaTypes[idx] === "video"} />
                             </button>
                             {hasMultiple && isActive && (
                               <button

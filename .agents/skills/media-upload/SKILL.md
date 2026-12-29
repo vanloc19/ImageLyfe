@@ -6,10 +6,9 @@ description: Work on image, video or audio uploads, storage pools, media URLs or
 # Media
 
 - Images go to ImageKit, video and audio to Cloudflare R2; 3 pools each, filled in order with quota guards.
-- Use `uploadImage` / `uploadVideo` / `uploadAudio` / `uploadMultipleFiles` from `@imagelyfe/media`. They return `{ secure_url, publicId, provider, storageKey }`; store provider and storageKey.
-- HTTP uploads use the `upload` multer middleware from `@imagelyfe/media` (writes to `temp/`, 100 MB cap).
-- R2 objects may be served by `GET /api/media/r2/:pool/*key`.
-- Web: upload to `getUploadApiBaseUrl()`; render URLs through `utils/mediaUrl.ts`.
+- Web: enqueue via `src/upload/engine.ts` with a stable submission ID. Use `apiFetch` for init/complete and publishing metadata only. Never send app credentials to storage.
+- Resolve verified assets with `@imagelyfe/media`, store provider and storageKey, attach only published IDs. Private chat uses authorized `/api/media/private/:id` links, never public delivery.
+- Multer, `getUploadApiBaseUrl()` and server uploads are rollback paths only. Retain legacy `GET /api/media/r2/:pool/*key` reads; render via `utils/mediaUrl.ts`.
 - `publicId` and `storageKey` fields are stripped from responses by design.
 - Old Cloudinary URLs still exist in data; do not assume one provider.
 - Env keys: `docs/development.md`. Tests: `tests/media/`.

@@ -57,8 +57,10 @@ export const leaveGroup = (id: string) => request<{ ok: true; groupId: string; d
 export const recallGroupMessage = (groupId: string, messageId: string) => request<{ ok: true; messageId: string; recalledAt: string }>(`/${encodeURIComponent(groupId)}/messages/${encodeURIComponent(messageId)}/recall`, { method: 'POST' });
 export const deleteGroupMessageForMe = (groupId: string, messageId: string) => request<{ ok: true; messageId: string }>(`/${encodeURIComponent(groupId)}/messages/${encodeURIComponent(messageId)}/me`, { method: 'DELETE' });
 export const getGroupMessages = (id: string, before?: string, signal?: AbortSignal) => request<{ messages: GroupMessage[]; hasMore: boolean; nextCursor: string | null }>(`/${encodeURIComponent(id)}/messages?limit=50${before ? `&before=${encodeURIComponent(before)}` : ''}`, { signal });
-export const sendGroupMessage = (id: string, text: string, file?: File, replyTo?: string) => {
+export const sendGroupMessage = async (id: string, text: string, file?: File, replyTo?: string) => {
   if (!file) return request<{ message: GroupMessage }>(`/${encodeURIComponent(id)}/messages`, post({ text, replyTo }));
+  const { enqueue, legacy } = await import('@/upload/engine');
+  if (!legacy) return await enqueue({purpose:'group',id:`group_temp_${crypto.randomUUID()}`,files:[file],data:{groupId:id,text,replyTo}}) as {message:GroupMessage};
   const body = new FormData(); body.set('text', text); body.set('file', file);
   if (replyTo) body.set('replyTo', replyTo);
   return request<{ message: GroupMessage }>(`/${encodeURIComponent(id)}/messages`, { method: 'POST', body });

@@ -53,6 +53,8 @@ export function receiveGroupMessage({ groupId, message }: { groupId: string; mes
     const duplicate = seen.has(message._id) || current?.messages.some(m => m._id === message._id) || group?.lastMessage?._id === message._id;
     if (group) { seen.set(message._id, message); deltas.set(groupId, seen); }
     const ownId = getSessionUserId();
+    const rows = message.clientKey && message.sender._id === ownId
+      ? current?.messages.filter(m => m._id !== message.clientKey) : current?.messages;
     const unread = !duplicate && message.sender._id !== ownId && !message.readBy.includes(ownId || '') && (!floor || compareMessage(message, floor) > 0);
     return {
       groups: state.groups.map(row => {
@@ -60,7 +62,7 @@ export function receiveGroupMessage({ groupId, message }: { groupId: string; mes
         const latest = !row.lastMessage || compareMessage(message, row.lastMessage) > 0;
         return { ...row, ...(latest ? { lastMessage: message, updatedAt: message.createdAt } : {}), unreadCount: row.unreadCount + (unread ? 1 : 0) };
       }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-      conversations: current ? { ...state.conversations, [groupId]: { ...current, messages: duplicate ? current.messages : [...current.messages, message].sort(compareMessage) } } : state.conversations,
+      conversations: current ? { ...state.conversations, [groupId]: { ...current, messages: duplicate ? rows! : [...rows!, message].sort(compareMessage) } } : state.conversations,
     };
   });
 }

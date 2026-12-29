@@ -23,6 +23,7 @@ import { useStory } from "@/contexts/StoryContext";
 import { useHandleUserClick } from "@/hooks/useHandleUserClick";
 import MessageInput from "./MessageInput";
 import MessageList from "./MessageList";
+import { usePendingMessages } from '@/upload/usePendingMessages';
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   markMessagesAsRead,
@@ -378,7 +379,7 @@ export default function MainChat({
     handleUserClick(selectedUser.username);
   };
 
-  const conversationMessages = selectedUser
+  const visibleMessages = selectedUser
     ? messages.filter((msg) => {
         const msgSenderId = getId(msg.senderId);
         const msgReceiverId = getId(msg.receiverId);
@@ -389,6 +390,7 @@ export default function MainChat({
       })
     : [];
 
+  const conversationMessages = usePendingMessages(visibleMessages, userId, 'message', selectedUser?._id);
   const isConversationLoading =
     Boolean(selectedUser) &&
     conversationMessages.length === 0 &&
