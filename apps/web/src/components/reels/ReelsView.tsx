@@ -47,6 +47,7 @@ import {
   extractReelIdFromLocation,
   getAlignedReelSnapTarget,
   getReelAudioTarget,
+  getReleasedReelTarget,
   getReelSnapTarget,
   getReelVideoMedia,
   persistIdSet,
@@ -739,6 +740,7 @@ export default function ReelsView({
     let touchHeld = false;
     let alignmentFrame = 0;
     let predicted: HTMLElement | null = null;
+    let swipe: { top: number; y: number; lastY: number; dy: number } | null = null;
     let cancelled = false;
     const revokeAudio = () => {
       cancelAnimationFrame(alignmentFrame);
@@ -760,7 +762,14 @@ export default function ReelsView({
         ));
         return;
       }
-      // No native prediction: require a stable snap instead of guessing mid-fling.
+      const released = swipe && getReleasedReelTarget(
+        swipe.top, top, swipe.dy, height, root.childElementCount, activeIndexRef.current,
+      );
+      if (released !== null) {
+        setAudioTarget(released);
+        return;
+      }
+      // Ambiguous gestures and non-touch scrolling still need a stable snap.
       setAudioTarget(null);
       if (!height || Math.abs(top - Math.round(top / height) * height) > 1) return;
       alignmentFrame = requestAnimationFrame(() => {
@@ -780,6 +789,7 @@ export default function ReelsView({
       setIsScrolling(false);
       setSnapTarget(null);
       predicted = null;
+      swipe = null;
       cancelled = false;
       revokeAudio();
     };
@@ -814,14 +824,24 @@ export default function ReelsView({
       commitActiveSlide();
       endScroll();
     };
-    const onTouchStart = () => {
+    const onTouchStart = (event: TouchEvent) => {
       touchHeld = true;
-      cancelled = false;
+      cancelled = event.touches.length !== 1;
       predicted = null;
+      const y = event.touches[0]?.clientY;
+      swipe = !cancelled && !("onscrollsnapchanging" in root) && restoringScrollIndexRef.current === null
+        ? { top: root.scrollTop, y, lastY: y, dy: 0 } : null;
       revokeAudio();
     };
-    const onTouchMove = () => {
+    const trackSwipe = (y: number) => {
+      if (!swipe || y === swipe.lastY) return;
+      swipe.dy = swipe.lastY - y;
+      swipe.lastY = y;
+    };
+    const onTouchMove = (event: TouchEvent) => {
       dragging = true;
+      if (event.touches.length === 1) trackSwipe(event.touches[0].clientY);
+      else swipe = null;
       revokeAudio();
       setSnapTarget(null);
       beginScroll();
@@ -829,14 +849,20 @@ export default function ReelsView({
     const onWheel = () => {
       beginScroll();
       predicted = null;
+      swipe = null;
       revokeAudio();
       scheduleSettle();
     };
     const onTouchEnd = (event: TouchEvent) => {
       touchHeld = event.touches.length > 0;
       if (touchHeld) return;
+      cancelled = cancelled || event.type === "touchcancel";
+      if (cancelled || !dragging || !event.changedTouches.length) swipe = null;
+      if (swipe) {
+        trackSwipe(event.changedTouches[0].clientY);
+        if (swipe.dy * (swipe.y - swipe.lastY) <= 0) swipe = null;
+      }
       dragging = false;
-      cancelled = event.type === "touchcancel";
       updateTarget();
       updateAudioTarget();
       // Momentum scrolling that follows will keep rescheduling through onScroll;

@@ -399,7 +399,8 @@ test('foreground original audio remains eligible while a dialog suspends backgro
   assert.equal(pool.canRouteVideoAudio('/foreground.mp4'), false);
   window.innerWidth = 390;
   navigator.userAgent = 'iPhone';
-  assert.equal(pool.canRouteVideoAudio('/foreground.mp4'), false);
+  assert.equal(pool.canRouteVideoAudio('/foreground.mp4'), true);
+  assert.equal(pool.canRouteVideoAudio('https://other.example.test/clip.mp4'), false);
 });
 
 test('mobile viewers opt into pre-play routing without binding Story replacement music', () => {
@@ -422,22 +423,53 @@ test('Story replaces an unused standby and hands the matching video to its viewe
   releaseStoryVideo('story');
 });
 
-test('simulated iOS keeps the gesture-owned video across successive feed and story claims', t => {
-  const { host } = mediaDom(t, { ios: true });
+test('iPhone promotes the prepared feed and story elements just like other phones', async t => {
+  const { host, videos } = mediaDom(t, { ios: true });
+  const pool = await import('../../apps/web/src/utils/iosVideoPool.ts?phone-handoff');
   for (const [claim, warm, release] of [
-    [claimSharedVideo, warmSharedVideoUrl, releaseSharedVideo],
-    [claimStoryVideo, warmStoryVideoUrl, releaseStoryVideo],
+    [pool.claimSharedVideo, pool.warmSharedVideoUrl, pool.releaseSharedVideo],
+    [pool.claimStoryVideo, pool.warmStoryVideoUrl, pool.releaseStoryVideo],
   ]) {
     const first = claim('first', host, () => {}, current);
     warm(next);
+    const prepared = videos.at(-1);
+    assert.notEqual(prepared, first);
+    assert.equal(prepared.src, next);
+    assert.equal(prepared.paused, true);
     release('first');
-    assert.equal(claim('second', host, () => {}, next), first);
+    assert.equal(claim('second', host, () => {}, next), prepared);
     release('second');
   }
 });
 
-test('iOS, desktop and Data Saver do not create an extra preloading video', async (t) => {
-  for (const [label, opts] of [['iOS', { ios: true }], ['desktop', { width: 1440 }], ['Data Saver', { saveData: true }]]) {
+test('iPhone uses the same audio capabilities and viewport limits as other devices', async t => {
+  const { canPreloadNextVideo, canRouteVideoAudio } = await import('../../apps/web/src/utils/iosVideoPool.ts?ios-preload');
+  mediaDom(t, { ios: true });
+  window.location = new URL('https://app.example.test/');
+  assert.equal(canPreloadNextVideo(), true);
+  assert.equal(canRouteVideoAudio('/foreground.mp4'), false);
+  window.AudioContext = class {};
+  assert.equal(canRouteVideoAudio('/foreground.mp4'), true);
+  window.innerWidth = 1024;
+  assert.equal(canPreloadNextVideo(), false);
+});
+
+test('a released single-page swipe without snap events needs an aligned start and consistent direction', async () => {
+  const { getReleasedReelTarget } = await import('../../apps/web/src/components/reels/ReelHelpers.ts');
+  const target = (start, top, dy) => getReleasedReelTarget(start, top, dy, 500, 5, 1);
+  assert.equal(target(500, 794, 100), 2);
+  assert.equal(target(499.5, 205, -100), 0);
+  assert.equal(target(500, 794, -20), null, 'reversed');
+  assert.equal(target(500, 750, 100), null, 'tie');
+  assert.equal(target(500, 740, 100), null, 'outgoing majority');
+  assert.equal(target(700, 810, 100), null, 'interrupted snap');
+  assert.equal(target(500, 1030, 200), null, 'passed target');
+  assert.equal(target(500, 1410, 200), null, 'multi-page drag');
+  assert.equal(target(500, 794, 0), null, 'no swipe');
+});
+
+test('desktop and Data Saver do not create an extra preloading video', async (t) => {
+  for (const [label, opts] of [['iOS Data Saver', { ios: true, saveData: true }], ['desktop', { width: 1440 }], ['Data Saver', { saveData: true }]]) {
     await t.test(label, (caseTest) => {
       const { videos } = mediaDom(caseTest, opts);
       warmSharedVideoUrl('https://media.example.test/another.mp4');

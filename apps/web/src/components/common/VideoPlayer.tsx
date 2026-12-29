@@ -21,11 +21,6 @@ import {
   setCachedMediaDuration,
 } from "@/utils/mediaDurationCache";
 import {
-  getPlayableVideoUrl,
-  invalidateVideoBlobUrl,
-  pinPlayableVideoUrl,
-} from "@/utils/mediaPrefetch";
-import {
   applyVideoCrossOrigin,
   canRouteVideoAudio,
   prepareVideoAudio,
@@ -499,8 +494,6 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       };
 
       const expectedSrc = compatibleSrc;
-      const playableSrc = getPlayableVideoUrl(expectedSrc);
-      const releaseBlobPin = pinPlayableVideoUrl(expectedSrc);
       const video = claimSharedVideo(
         ownerId,
         slot,
@@ -508,10 +501,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         expectedSrc,
         routeAudio,
       );
-      if (!video) {
-        releaseBlobPin();
-        return;
-      }
+      if (!video) return;
       attachedVideo = video;
       sharedVideoRef.current = video;
 
@@ -540,7 +530,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       video.setAttribute("playsinline", "true");
       video.setAttribute("webkit-playsinline", "true");
       video.preload = "auto";
-      applyVideoCrossOrigin(video, playableSrc, routeAudio);
+      applyVideoCrossOrigin(video, expectedSrc, routeAudio);
 
       const desiredMuted =
         mutedProp !== undefined ? mutedProp : getGlobalMutedState();
@@ -681,15 +671,6 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
       const handleError = () => {
         if (!isCurrent()) return;
-        // If a pre-fetched Blob URL failed to decode, invalidate it and stream HTTPS immediately
-        if (video.src.startsWith("blob:")) {
-          invalidateVideoBlobUrl(expectedSrc);
-          applyVideoCrossOrigin(video, expectedSrc, routeAudio);
-          video.src = expectedSrc;
-          video.load();
-          if (autoPlay && !userPausedRef.current) attemptPlay(video);
-          return;
-        }
         const stage = fallbackStageRef.current;
         if (stage === 0) {
           setFallbackStage(1);
@@ -745,7 +726,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         setCurrentTime(0);
         video.pause();
         video.dataset.poolSrc = expectedSrc;
-        video.src = playableSrc;
+        video.src = expectedSrc;
         video.load();
       } else if (video.readyState >= 2 && hasDecodedDims(video)) {
         if (video.ended || video.currentTime > 0.4) {
@@ -771,7 +752,6 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       attemptPlay(video);
 
       return () => {
-        releaseBlobPin();
         if (!disposed) {
           disposed = true;
           detachListeners?.();

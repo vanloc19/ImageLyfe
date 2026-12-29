@@ -5,6 +5,7 @@ All notable changes to ImageLyfe, built from the repository git history.
 ## Unreleased
 
 ### Mobile playback
+- Use the same video preload and audio policy on iPhone as on other phones. Remove whole-video Blob prefetching and support vertical Reel swipes without native snap prediction.
 - Start audio on confirmed Reels and Story swipes before the transition finishes. Keep passing clips silent and respect mute, manual pause and call interruptions.
 - Reuse prepared video across Home, carousels, posts and Highlights, and resume the correct clip after closing comments.
 
