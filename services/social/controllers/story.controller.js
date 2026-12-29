@@ -1,6 +1,6 @@
 import { Story, User, ArchivedStorie, StoryMusic } from '@imagelyfe/db';
 import { getVirtualStoriesByUser, getVirtualStoryGroupByStoryId, isVirtualStoryId, markVirtualStoryViewed, getVirtualUserByIdentifier, invalidateStoryCaches, invalidateCacheByPrefix, getCache, setCache, sendJsonWithEtag } from '@imagelyfe/common';
-import { uploadImage, uploadVideo, uploadAudio } from '@imagelyfe/media';
+import { resolveAssets, attachAssets, uploadImage, uploadVideo, uploadAudio } from '@imagelyfe/media';
 import { viewStory } from '../services/story.service.js';
 import { getSocialIO } from '../sockets/socialIO.js';
 
@@ -86,15 +86,22 @@ export const createStory = async (req, res) => {
     const authorId = req.user.id;
 
     // Kiểm tra có file media không
-    if (!req.files || !req.files.media) {
+    const verified = req.body.assets && await resolveAssets(authorId,'story',req.body);
+    const identity = verified ? {clientRequestId:req.body.clientRequestId, slideId:req.body.slideId} : {};
+    if (verified) {
+      if (typeof identity.slideId !== 'string' || !identity.clientRequestId.endsWith(':'+identity.slideId)) return res.status(400).json({message:'Mã tin không hợp lệ.'});
+      const story = await Story.findOne({author:authorId,...identity}).populate('author','username profilePicture checkMark');
+      if (story) return res.json({success:true,story});
+    }
+    if (!verified && !req.files?.media) {
       return res.status(400).json({
         success: false,
         message: 'Cần tải lên media cho story'
       });
     }
 
-    const mediaFile = req.files.media[0];
-    const audioFile = req.files.audio ? req.files.audio[0] : null;
+    const mediaFile = req.files?.media?.[0];
+    const audioFile = verified?.[1] || req.files?.audio?.[0];
 
     // Tra cứu nhạc từ kho StoryMusic nếu người dùng chọn sẵn
     let selectedMusicDoc = null;
@@ -102,11 +109,12 @@ export const createStory = async (req, res) => {
       selectedMusicDoc = await StoryMusic.findById(musicId).lean();
     }
 
+    if (verified && (musicId || bodyAudioUrl) && !selectedMusicDoc?.media) return res.status(400).json({message:'Nhạc không hợp lệ.'});
     const hasExternalMusic = Boolean(selectedMusicDoc?.media || bodyAudioUrl);
     const hasAnyAudio = Boolean(audioFile || hasExternalMusic);
 
     // Xác định loại media gốc
-    const baseMediaType = mediaFile.mimetype.startsWith('image/') ? 'image' : 'video';
+    const baseMediaType = verified?.[0]?.type || (mediaFile.mimetype.startsWith('image/') ? 'image' : 'video');
 
     // Lấy thông tin user để kiểm tra username
     const authorUser = await User.findById(authorId).lean();
@@ -122,13 +130,13 @@ export const createStory = async (req, res) => {
     let mediaResult;
     let videoDuration = null;
     if (baseMediaType === 'image') {
-      mediaResult = await uploadImage(mediaFile.path, 'stories');
+      mediaResult = verified?.[0] || await uploadImage(mediaFile.path, 'stories');
     } else {
       const posterBuffer =
         typeof posterDataUrl === 'string' && posterDataUrl.startsWith('data:image/')
           ? Buffer.from(posterDataUrl.split(',')[1] || '', 'base64')
           : null;
-      mediaResult = await uploadVideo(mediaFile.path, 'stories', {
+      mediaResult = verified?.[0] || await uploadVideo(mediaFile.path, 'stories', {
         posterBuffer,
         posterMime: /^data:(image\/[a-z0-9.+-]+);/i.exec(posterDataUrl || '')?.[1] || 'image/jpeg',
       });
@@ -150,13 +158,14 @@ export const createStory = async (req, res) => {
     // Upload audio file nếu người dùng gửi file rời
     let audioResult = null;
     if (audioFile) {
-      audioResult = await uploadAudio(audioFile.path, 'stories/audio');
+      audioResult = verified?.[1] || await uploadAudio(audioFile.path, 'stories/audio');
     }
 
     // Tạo story mới
     const parsedCapX = Number(bodyCaptionX);
     const parsedCapY = Number(bodyCaptionY);
     const storyData = {
+      ...identity,
       author: authorId,
       media: mediaResult.secure_url,
       mediaType,
@@ -230,6 +239,8 @@ export const createStory = async (req, res) => {
     }
 
     const newStory = await Story.create(storyData);
+    if (verified) await attachAssets(authorId, identity.clientRequestId,
+      req.body.assets.flatMap(a => [a.assetId, a.posterAssetId].filter(Boolean)));
     await newStory.populate('author', 'username profilePicture checkMark');
     invalidateStoryCaches();
 
@@ -245,7 +256,8 @@ export const createStory = async (req, res) => {
       }
     });
   } catch (error) {
-    console.error('Lỗi khi tạo story:', error);
+    if (error.uploadStatus) return res.status(error.uploadStatus).json({success:false,message:error.message});
+    console.error('Lỗi khi tạo story:', error.name);
     res.status(500).json({
       success: false,
       message: 'Lỗi server khi tạo story'

@@ -9,6 +9,7 @@ export { default as GroupMessage } from './models/groupMessage.model.js';
 export { default as Highlight } from './models/highlight.model.js';
 export { default as IssueReport } from './models/issueReport.model.js';
 export { default as MediaMigrationBackup } from './models/mediaMigrationBackup.model.js';
+export { default as UploadAsset } from './models/uploadAsset.model.js';
 export { default as MediaUsage } from './models/mediaUsage.model.js';
 export { default as Message } from './models/messenger.model.js';
 export { default as Note } from './models/note.model.js';

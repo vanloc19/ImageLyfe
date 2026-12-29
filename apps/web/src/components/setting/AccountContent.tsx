@@ -2,10 +2,12 @@
 
 import React, { useEffect, useState } from "react";
 import Image from "next/image";
+import { getOptimizedImageUrl } from '@/utils/mediaUrl';
 import { useUser } from "@/hooks/useUser";
 import { updateProfile } from "@/services/UserService";
 import UploadAvatar from "@/components/profile/UploadAvatarModal";
 import styles from "./SettingsView.module.scss";
+import ActionOverlay, { SUCCESS_HOLD_MS } from "@/components/common/ActionOverlay";
 
 type GenderValue = "male" | "female" | "custom" | "prefer_not_to_say";
 
@@ -36,6 +38,12 @@ export default function AccountContent() {
       typeof user.showThreadsBadge === "boolean" ? user.showThreadsBadge : true
     );
   }, [user]);
+
+  useEffect(() => {
+    if (status?.type !== 'success') return;
+    const timer = window.setTimeout(() => setStatus(null), SUCCESS_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [status]);
 
   if (loading && !user) {
     return (
@@ -126,7 +134,7 @@ export default function AccountContent() {
             {user.profilePicture ? (
               <Image
                 key={user.profilePicture}
-                src={user.profilePicture}
+                src={getOptimizedImageUrl(user.profilePicture, undefined, 'avatar')}
                 alt={user.username}
                 width={56}
                 height={56}
@@ -154,6 +162,9 @@ export default function AccountContent() {
       </div>
 
       <form className={styles.formStack} onSubmit={handleSubmit}>
+        {isSaving && <ActionOverlay status="uploading" label="Cập nhật trang cá nhân" uploadingText="Đang lưu thay đổi..." />}
+        {status?.type === 'success' && <ActionOverlay status="success" label="Đã lưu thay đổi" successText={status.text} onClose={() => setStatus(null)} />}
+        {status?.type === 'error' && <ActionOverlay status="error" label="Không thể lưu thay đổi" errorMessage={status.text} onClose={() => setStatus(null)} />}
         <div className={styles.fieldBlock}>
           <label htmlFor="setting-username" className={styles.fieldLabel}>
             Tên người dùng
@@ -273,19 +284,6 @@ export default function AccountContent() {
           </p>
         </div>
 
-        {status && (
-          <div
-            role="status"
-            className={`${styles.statusBanner} ${
-              status.type === "success"
-                ? styles.statusSuccess
-                : styles.statusError
-            }`}
-          >
-            {status.text}
-          </div>
-        )}
-
         <div className={styles.submitRow}>
           <button
             type="submit"
@@ -301,14 +299,6 @@ export default function AccountContent() {
         <UploadAvatar
           currentAvatar={user.profilePicture}
           onClose={() => setShowAvatarModal(false)}
-          onAvatarChange={(newUrl) => {
-            if (newUrl) {
-              setStatus({
-                type: "success",
-                text: "Đã cập nhật ảnh đại diện.",
-              });
-            }
-          }}
         />
       )}
     </>

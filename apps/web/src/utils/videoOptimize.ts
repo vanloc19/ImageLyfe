@@ -9,6 +9,8 @@ const AUDIO_BITRATE = 96_000;
 const VIDEO_BITRATE_BY_EDGE: Record<number, number> = { 1280: 2_200_000, 720: 2_000_000, 480: 1_200_000, 360: 800_000 };
 
 export type VideoOptimizeOptions = {
+  skipPoster?: boolean;
+  onProgress?: (percent: number) => void;
   trimStart?: number;
   trimEnd?: number;
   muteAudio?: boolean;
@@ -180,9 +182,8 @@ async function encodeAac(
   file: File,
   trimStart: number,
   trimEnd: number,
-  muteAudio: boolean,
-): Promise<{ chunks: { chunk: EncodedAudioChunk; meta?: EncodedAudioChunkMetadata }[]; channels: number; sampleRate: number } | null> {
-  if (muteAudio || typeof AudioEncoder === "undefined") return null;
+) {
+  if (typeof AudioEncoder === "undefined") return null;
   const audio = await decodeAudioTrack(file, trimStart, trimEnd);
   if (!audio) return null;
   const chunks: { chunk: EncodedAudioChunk; meta?: EncodedAudioChunkMetadata }[] = [];
@@ -218,16 +219,54 @@ async function encodeAac(
   return chunks.length ? { chunks, channels: audio.channels.length, sampleRate: audio.sampleRate } : null;
 }
 
+class AudioExportError extends Error {}
+
+async function originalAudio(file: File, start: number, end: number) {
+  // A browser can play AAC without providing an AAC encoder. Copy compressed
+  // packets from the selected interval instead of decoding the whole movie.
+  try {
+    const { Input, BlobSource, ALL_FORMATS, EncodedPacketSink } = await import('mediabunny');
+    const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+    try {
+      const track = await input.getPrimaryAudioTrack();
+      if (!track) return null;
+      if (await track.getCodec() === 'aac') {
+        const config = await track.getDecoderConfig();
+        if (!config?.description) throw new Error();
+        const sink = new EncodedPacketSink(track);
+        const first = await sink.getPacket(start);
+        const packets = [];
+        for await (const packet of sink.packets(first ?? undefined)) {
+          if (packet.timestamp >= end) break;
+          if (packet.timestamp < start - 0.000001) continue;
+          const timestamp = Math.max(0, Math.round((packet.timestamp - start) * 1e6));
+          const duration = Math.min(Math.round(packet.duration * 1e6), Math.round((end - start) * 1e6) - timestamp);
+          if (duration > 0) packets.push({ data: packet.data, timestamp, duration });
+        }
+        if (!packets.length) throw new Error();
+        return { packets, config, channels: config.numberOfChannels, sampleRate: config.sampleRate };
+      }
+    } finally {
+      input.dispose();
+    }
+    const encoded = await encodeAac(file, start, end);
+    if (encoded) return encoded;
+  } catch {
+    // Only an explicitly muted or genuinely trackless source may export silently.
+  }
+  throw new AudioExportError('Không thể giữ âm thanh gốc. Hãy thử video MP4 có âm thanh AAC hoặc tắt âm thanh trước khi đăng.');
+}
+
 async function muxWithMp4Muxer(
   video: HTMLVideoElement,
   file: File,
-  opts: { trimStart: number; trimEnd: number; muteAudio: boolean; cropArea?: { x: number; y: number; width: number; height: number } | null },
+  opts: VideoOptimizeOptions & { trimStart: number; trimEnd: number; muteAudio: boolean },
   width: number,
   height: number,
 ): Promise<Blob | null> {
   const crop = opts.cropArea && opts.cropArea.width > 0 && opts.cropArea.height > 0 ? opts.cropArea : null;
   const { Muxer, ArrayBufferTarget } = await import("mp4-muxer");
-  const aac = await encodeAac(file, opts.trimStart, opts.trimEnd, opts.muteAudio);
+  const aac = opts.muteAudio ? null : await originalAudio(file, opts.trimStart, opts.trimEnd);
 
   const videoChunks: { chunk: EncodedVideoChunk; meta?: EncodedVideoChunkMetadata }[] = [];
   const videoEncoder = new VideoEncoder({
@@ -269,10 +308,13 @@ async function muxWithMp4Muxer(
       if (finished) return;
       finished = true;
       clearTimeout(timeout);
+      video.removeEventListener('ended', finish);
       video.pause();
       resolve();
     };
     const timeout = setTimeout(finish, Math.max(4000, (opts.trimEnd - opts.trimStart) * 1000 + 5000));
+    // No more frame callbacks are guaranteed once playback ends.
+    video.addEventListener('ended', finish);
     const onFrame = () => {
       if (finished) return;
       const mediaTime = Math.min(video.currentTime, opts.trimEnd);
@@ -285,10 +327,12 @@ async function muxWithMp4Muxer(
         lastTimestampUs = timestampUs;
         if (crop) ctx.drawImage(video, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height);
         else ctx.drawImage(video, 0, 0, width, height);
-        const frame = new VideoFrame(canvas, { timestamp: timestampUs, duration: Math.round(1_000_000 / 30) });
+        const remainingUs = Math.round((opts.trimEnd - mediaTime) * 1_000_000);
+        const frame = new VideoFrame(canvas, { timestamp: timestampUs, duration: Math.min(remainingUs, Math.round(1_000_000 / 30)) });
         videoEncoder.encode(frame, { keyFrame: frameIndex % 60 === 0 });
         frame.close();
         frameIndex += 1;
+        opts.onProgress?.(Math.floor(100 * (mediaTime - opts.trimStart) / (opts.trimEnd - opts.trimStart)));
       }
       const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number };
       if (typeof v.requestVideoFrameCallback === "function") v.requestVideoFrameCallback(onFrame);
@@ -315,9 +359,18 @@ async function muxWithMp4Muxer(
     target,
     video: { codec: "avc", width, height },
     ...(aac ? { audio: { codec: "aac", numberOfChannels: aac.channels, sampleRate: aac.sampleRate } } : {}),
+    // The first playback callback arrives after time zero, especially after a seek.
+    firstTimestampBehavior: "offset",
     fastStart: "in-memory",
   });
-  for (const { chunk, meta } of aac?.chunks || []) muxer.addAudioChunk(chunk, meta);
+  if (aac && 'packets' in aac) {
+    for (const [index, packet] of aac.packets.entries()) {
+      muxer.addAudioChunkRaw(packet.data, 'key', packet.timestamp, packet.duration,
+        index === 0 ? { decoderConfig: aac.config } : undefined);
+    }
+  } else if (aac) {
+    for (const { chunk, meta } of aac.chunks) muxer.addAudioChunk(chunk, meta);
+  }
   for (const { chunk, meta } of videoChunks) muxer.addVideoChunk(chunk, meta);
   muxer.finalize();
   if (!target.buffer || target.buffer.byteLength === 0) return null;
@@ -338,7 +391,7 @@ export async function optimizeVideoForUpload(
     const srcW = video.videoWidth;
     const srcH = video.videoHeight;
     const srcDuration = Number.isFinite(video.duration) ? video.duration : 0;
-    const trimEnd = rawEnd > trimStart + 0.3 ? Math.min(rawEnd, srcDuration || rawEnd) : srcDuration;
+    const trimEnd = rawEnd > trimStart ? Math.min(rawEnd, srcDuration || rawEnd) : srcDuration;
     const cropW = cropArea && cropArea.width > 0 ? Math.min(srcW, Math.round(cropArea.width)) : srcW;
     const cropH = cropArea && cropArea.height > 0 ? Math.min(srcH, Math.round(cropArea.height)) : srcH;
     const { width, height } = fitTo720(cropW, cropH);
@@ -355,10 +408,10 @@ export async function optimizeVideoForUpload(
 
     // Poster capture works even when the encoder is unavailable.
     const posterTime = trimStart + Math.min(0.5, Math.max(0, (trimEnd - trimStart) * 0.1));
-    fallback.posterDataUrl = await captureVideoPoster(file, posterTime, POSTER_MAX_EDGE, cropArea);
+    if (!options.skipPoster) fallback.posterDataUrl = await captureVideoPoster(file, posterTime, POSTER_MAX_EDGE, cropArea);
 
     const alreadySmall = Math.max(srcW, srcH) <= MAX_LONG_EDGE && Math.min(srcW, srcH) <= MAX_SHORT_EDGE;
-    const needsEdit = trimStart > 0.1 || (rawEnd > 0 && rawEnd < srcDuration - 0.1) || muteAudio || Boolean(cropArea);
+    const needsEdit = trimStart > 0 || trimEnd < srcDuration || muteAudio || Boolean(cropArea);
     const rawIsCompliant =
       alreadySmall && !needsEdit && /video\/mp4/i.test(file.type) && file.size < 25 * 1024 * 1024;
     // Already compliant source with no edits: skip re-encode (poster still captured above).
@@ -368,7 +421,7 @@ export async function optimizeVideoForUpload(
         "Trình duyệt không nén được video này xuống H.264 720p nên hệ thống không tải file gốc lên. Hãy thử Chrome/Edge mới hoặc xuất video MP4 H.264 tối đa 720p rồi tải lại."
       );
     if (!(await canEncodeH264(width, height))) throw unsafeRawError();
-    const blob = await muxWithMp4Muxer(video, file, { trimStart, trimEnd, muteAudio, cropArea }, width, height);
+    const blob = await muxWithMp4Muxer(video, file, { trimStart, trimEnd, muteAudio, cropArea, onProgress: options.onProgress }, width, height);
     if (!blob || blob.size < 1024) throw unsafeRawError();
     if (!needsEdit && blob.size > file.size * 1.2 && rawIsCompliant) return fallback;
 
@@ -385,6 +438,7 @@ export async function optimizeVideoForUpload(
       height,
     };
   } catch (error) {
+    if (error instanceof AudioExportError) throw error;
     if (error instanceof Error && error.message.includes("không nén được video")) throw error;
     if (error instanceof Error && error.message.includes("Không đọc được kích thước")) throw error;
     throw new Error("Không xử lý được video để tải lên an toàn. Hãy thử MP4 H.264 tối đa 720p.");

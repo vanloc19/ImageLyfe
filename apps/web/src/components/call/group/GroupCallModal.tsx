@@ -214,7 +214,7 @@ export default function GroupCall({ callId, groupId, onEnd }: { callId: string; 
       processedTrack => {
         if (isStale() || stream.current !== localStream) return;
         localStream.getAudioTracks().forEach(t => { if (t !== processedTrack) localStream.removeTrack(t); });
-        if (!localStream.getAudioTracks().includes(processedTrack)) localStream.addTrack(processedTrack);
+        if (!localStream.getAudioTracks().some(t => t === processedTrack)) localStream.addTrack(processedTrack);
         void pushAudioTrackToTransport(processedTrack).catch(() => {});
       },
       initialMuted

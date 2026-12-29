@@ -2,10 +2,12 @@ import styles from "./ProfileTabs.module.scss";
 import { usePost } from "@/hooks/usePost";
 import Image from "next/image";
 import { Camera, Clapperboard, Copy } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { User } from "@/types/User";
 import PostModal from "@/components/post/PostModal";
-import { getVideoPosterUrl, getCompatibleVideoUrl } from "@/utils/mediaUrl";
+import { useUploads, enqueue, backgroundUpload, type UploadJob } from '@/upload/engine';
+import { postProgress } from '@/upload/policy';
+import { getVideoPosterUrl, getCompatibleVideoUrl, getOptimizedImageUrl } from "@/utils/mediaUrl";
 import { useDelayedLoading } from "@/hooks/useDelayedLoading";
 import { POST_CREATED_EVENT } from "@/contexts/PostContext";
 import { socketService } from "@/libs/SocketClient";
@@ -18,6 +20,7 @@ import {
 } from "@/utils/profilePrefetch";
 
 type GridPost = {
+  clientRequestId?: string;
   _id: string;
   fileUrl: string;
   posterUrl?: string;
@@ -79,7 +82,29 @@ function readCachedUserPosts(
   return undefined;
 }
 
+function PendingTile({job}: {job: UploadJob}) {
+  const [src, setSrc] = useState('');
+  useEffect(() => {
+    if (!job.preview) return;
+    const url = URL.createObjectURL(job.preview);
+    setSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [job.preview]);
+  const retry = () => { if (job.error) backgroundUpload('post', [enqueue(job)], undefined, [job.id]); };
+  return <div className={styles.postTile} role={job.error ? 'button' : 'status'} tabIndex={job.error ? 0 : undefined}
+    onClick={retry} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') retry(); }}
+    aria-label={job.error || 'Bài viết của bạn đang tải lên'}>
+    {src && <Image src={src} alt="" fill unoptimized style={{objectFit:'cover',filter:'blur(6px) brightness(0.56)'}} />}
+    <span className={`absolute inset-0 flex items-center justify-center text-white text-center ${job.error ? '' : 'ig-skeleton-vertical'}`}>
+      {job.error ? <span className={styles.pendingLabel}>{job.error} Chạm để thử lại.</span> : (
+        <span className={styles.pendingPercent}>{postProgress(job)}</span>
+      )}
+    </span>
+  </div>;
+}
+
 export default function TabPosts({ user }: { user: User }) {
+  const jobs = useUploads(state => state.jobs);
   const cacheKey = user?.username || user?._id || "";
   const cachedPostsHit = cacheKey ? readCachedUserPosts(user) : undefined;
 
@@ -95,7 +120,29 @@ export default function TabPosts({ user }: { user: User }) {
   const [loadingPostId, setLoadingPostId] = useState<string | null>(null);
   const showSkeleton = useDelayedLoading(isLoading && posts.length === 0, 180);
 
+  // A profile read can finish after a create ACK or deletion. Keep those changes scoped to this profile.
+  const changes = useMemo(() => {
+    const updates = new Map<string, GridPost | null>();
+    function reconcilePosts(rows: GridPost[]) {
+      if (!updates.size) return rows;
+      const added = Array.from(updates.values()).filter((p): p is GridPost => !!p).reverse();
+      const next = [...added, ...rows.filter(p => !updates.has(p._id))];
+      return next;
+    }
+    return { updates, reconcilePosts, profile: user._id || cacheKey };
+  }, [cacheKey, user._id]);
+  useEffect(() => {
+    if (isLoading || !changes.updates.size) return;
+    for (const key of [cacheKey, user._id]) {
+      if (key) writeSWR(getProfilePostsCacheKey(key), posts);
+    }
+    window.dispatchEvent(new CustomEvent('ig-profile-post-count', {
+      detail: { profile: changes.profile, count: posts.length },
+    }));
+  }, [posts, changes, cacheKey, user._id, isLoading]);
   const expectedCount = user?.posts?.length ?? 0;
+  const pending = jobs.filter(job => job.ownerId === user?._id && job.purpose === 'post' &&
+    !posts.some(post => post.clientRequestId === job.id));
 
   useEffect(() => {
     let cancelled = false;
@@ -115,7 +162,7 @@ export default function TabPosts({ user }: { user: User }) {
           username: user.username,
         });
         if (!cancelled) {
-          setPosts(list);
+          setPosts(changes.reconcilePosts(list));
         }
       } catch {
         // handled silently
@@ -135,7 +182,7 @@ export default function TabPosts({ user }: { user: User }) {
     return () => {
       cancelled = true;
     };
-  }, [cacheKey, user]);
+  }, [cacheKey, user, changes]);
 
   // Realtime prepend newly created posts belonging to this profile without page reload
   useEffect(() => {
@@ -158,18 +205,20 @@ export default function TabPosts({ user }: { user: User }) {
       const gridItem: GridPost = {
         _id: incoming._id,
         fileUrl: incoming.fileUrl,
+        clientRequestId: (incoming as GridPost).clientRequestId,
+        posterUrl: incoming.posterUrl || incoming.media?.[0]?.posterUrl,
         type: incoming.type === "video" ? "video" : "image",
         caption: incoming.caption,
         media: incoming.media,
       };
-      setPosts((prev) => {
-        if (prev.some((p) => p._id === gridItem._id)) return prev;
-        const next = [gridItem, ...prev];
-        if (cacheKey) {
-          writeSWR(getProfilePostsCacheKey(cacheKey), next, { persist: true });
-        }
-        return next;
-      });
+      if (changes.updates.has(gridItem._id)) return;
+      changes.updates.set(gridItem._id, gridItem);
+      setPosts(changes.reconcilePosts);
+    };
+    const onDeleted = (evt: Event) => {
+      const id = (evt as CustomEvent<string>).detail;
+      changes.updates.set(id, null);
+      setPosts(changes.reconcilePosts);
     };
 
     const onLocalCreated = (evt: Event) => {
@@ -180,12 +229,14 @@ export default function TabPosts({ user }: { user: User }) {
     };
 
     window.addEventListener(POST_CREATED_EVENT, onLocalCreated);
+    window.addEventListener('ig-post-deleted', onDeleted);
     socketService.onPostCreated(onSocketCreated);
     return () => {
       window.removeEventListener(POST_CREATED_EVENT, onLocalCreated);
+      window.removeEventListener('ig-post-deleted', onDeleted);
       socketService.offPostCreated(onSocketCreated);
     };
-  }, [cacheKey, user?._id, user?.username]);
+  }, [changes, user?._id, user?.username]);
 
   const handleClick = async (postId: string) => {
     setLoadingPostId(postId);
@@ -200,7 +251,7 @@ export default function TabPosts({ user }: { user: User }) {
 
   return (
     <div className="min-h-[300px]">
-      {isLoading ? (
+      {isLoading && !pending.length ? (
         showSkeleton && expectedCount > 0 ? (
           <div className={styles.postGrid}>
             {Array.from({ length: Math.min(expectedCount, 9) }).map(
@@ -223,7 +274,7 @@ export default function TabPosts({ user }: { user: User }) {
             </p>
           </div>
         ) : null
-      ) : posts.length === 0 ? (
+      ) : posts.length === 0 && !pending.length ? (
         <div className="flex flex-col justify-center items-center text-center p-10">
           <div className="text-[var(--ig-secondary-text)] mb-4">
             <Camera size={50} />
@@ -237,6 +288,7 @@ export default function TabPosts({ user }: { user: User }) {
         </div>
       ) : (
         <div className={styles.postGrid}>
+          {pending.map(job => <PendingTile key={job.id} job={job} />)}
           {posts.map((post) => {
             const isVideo = post.type === "video";
             const thumbUrl = isVideo
@@ -265,7 +317,7 @@ export default function TabPosts({ user }: { user: User }) {
                   />
                 ) : (
                   <Image
-                    src={thumbUrl || post.fileUrl}
+                    src={getOptimizedImageUrl(thumbUrl || post.fileUrl, undefined, 'thumb')}
                     alt={post.caption || "Post"}
                     className="w-full h-full object-cover"
                     width={320}

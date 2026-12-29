@@ -2,6 +2,9 @@
   "name": "@imagelyfe/gateway",
   "version": "1.0.0",
   "main": "app.js",
+  "nodemonConfig": {
+    "watch": ["app.js", "config", "middlewares", "routes", "../../services", "../../packages"]
+  },
   "type": "module",
   "scripts": {
     "start": "node app.js",

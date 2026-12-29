@@ -68,6 +68,7 @@ test('authenticated composer acknowledges once, rejects foreign replies and dedu
   failRecent=false;failCreate=true;
   assert.equal((await send({...base,tempId:'failure'})).ok,false);
   failCreate=false;assert.equal((await send({...base,tempId:'failure'})).ok,true);
+  process.env.LEGACY_UPLOADS='1';
   const audio=await send({...base,tempId:'audio',mediaType:'audio',media:dataURL('audio/webm',[26,69,223,163,0])});
   assert.equal(audio.ok,true);assert.equal(audio.message.mediaType,'audio');assert.equal(uploads,1);
   let replyFilter;

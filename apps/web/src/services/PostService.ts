@@ -88,6 +88,9 @@ export const deletePostById = async (postId: string) => {
   invalidateSWR("reels:");
   invalidateSWR("profilePosts:");
   invalidateSWR("profile:");
+  if (typeof window !== 'undefined' && data.success) {
+    window.dispatchEvent(new CustomEvent('ig-post-deleted', { detail: postId }));
+  }
   return data;
 };
 

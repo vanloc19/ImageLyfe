@@ -47,14 +47,12 @@
   font-size: var(--ig-text-heading-size);
 }
 
-.fileInput {
-  display: none;
-}
-
 @media (max-width: 768px) {
   .selectContent {
     gap: 16px;
-    padding: 24px 24px calc(24px + env(safe-area-inset-bottom, 0px));
+    padding: 24px;
+    overflow-y: auto;
+    justify-content: safe center;
   }
 
   .selectContent > svg {

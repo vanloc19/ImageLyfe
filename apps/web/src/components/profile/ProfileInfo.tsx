@@ -107,12 +107,22 @@ export default function Infor({ user }: { user: User }) {
   );
 
   const postsCountFromApi = (user as User & { postsCount?: number }).postsCount;
-  const postCount =
+  const [gridCount, setGridCount] = useState<number>();
+  useEffect(() => {
+    setGridCount(undefined);
+    const sync = (event: Event) => {
+      const { profile, count } = (event as CustomEvent).detail;
+      if (profile === (user._id || user.username)) setGridCount(count);
+    };
+    window.addEventListener('ig-profile-post-count', sync);
+    return () => window.removeEventListener('ig-profile-post-count', sync);
+  }, [user._id, user.username]);
+  const postCount = gridCount ?? (
     typeof postsCountFromApi === "number"
       ? postsCountFromApi
       : user.posts && Array.isArray(user.posts)
       ? user.posts.length
-      : 0;
+      : 0);
 
   // Initialize follow status when the component mounts or user changes
   useEffect(() => {

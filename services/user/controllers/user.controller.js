@@ -1,6 +1,6 @@
 import { User, Post, Comment, VirtualInteraction, IssueReport, Story } from '@imagelyfe/db';
 import { VIRTUAL_USERS, EXTENDED_USERS, getVirtualUserByIdentifier, getVirtualPostById, getVirtualPostsByUsername, getBuffedFollowersForUsername, getVirtualStoryStatusMap, getCache, setCache, getOrSetCache, invalidateUserCaches, invalidateFeedCaches, formatGeoPlace, buildHasCheckMarkExpr, buildIsRealUserExpr, buildScoreExpr, isProfileIndexWorthy, pingPublicPaths } from '@imagelyfe/common';
-import { uploadImage, deleteMedia } from '@imagelyfe/media';
+import { resolveAssets, attachAssets, uploadImage, deleteMedia } from '@imagelyfe/media';
 import mongoose from "mongoose";
 import { ensureVirtualUserDoc } from "../services/virtualMessengerSeed.js";
 import { createNotification } from "@imagelyfe/notification";
@@ -711,7 +711,8 @@ export const uploadAvatar = async (req, res) => {
   try {
     const userId = req.user.id;
 
-    if (!req.file) {
+    const verified = req.body?.assets && await resolveAssets(userId,'avatar',req.body);
+    if (!verified && !req.file) {
       return res
         .status(400)
         .json({ success: false, message: "Không có file nào được tải lên" });
@@ -724,25 +725,13 @@ export const uploadAvatar = async (req, res) => {
         .json({ success: false, message: "Không tìm thấy người dùng" });
     }
 
-    if (userToUpdate.profilePicturePublicId) {
-      try {
-        await deleteMedia({
-          provider: userToUpdate.profilePictureProvider || null,
-          storageKey: userToUpdate.profilePictureStorageKey || null,
-          publicId: userToUpdate.profilePicturePublicId,
-          url: userToUpdate.profilePicture,
-          resourceType: "image",
-        });
-      } catch (deleteError) {
-        console.error("Lỗi khi xóa ảnh cũ:", deleteError);
-      }
-    }
+    const result = verified?.[0] || await uploadImage(req.file.path, "avatars");
 
-    const result = await uploadImage(req.file.path, "avatars");
-
-    const updatedUser = await User.findByIdAndUpdate(
-      userId,
+    const request = verified && req.body.clientRequestId;
+    const updatedUser = await User.findOneAndUpdate(
+      { _id:userId, ...(request ? {avatarRequests:{$ne:request}} : {}), profilePicture:userToUpdate.profilePicture },
       {
+        ...(request ? {$addToSet:{avatarRequests:request}} : {}),
         profilePicture: result.secure_url,
         profilePicturePublicId: result.publicId,
         profilePictureProvider: result.provider,
@@ -753,6 +742,17 @@ export const uploadAvatar = async (req, res) => {
       .select("-password")
       .lean();
 
+    if (!updatedUser) {
+      const saved = request && await User.findOne({_id:userId,avatarRequests:request}).select('profilePicture');
+      if (saved) return res.json({success:true,profilePicture:saved.profilePicture});
+      return res.status(409).json({message:'Ảnh đại diện đã thay đổi.'});
+    }
+    if (request) await attachAssets(userId,request,[req.body.assets[0].assetId]);
+    if (userToUpdate.profilePicturePublicId && userToUpdate.profilePicturePublicId !== result.publicId) {
+      await deleteMedia({provider:userToUpdate.profilePictureProvider,storageKey:userToUpdate.profilePictureStorageKey,
+        publicId:userToUpdate.profilePicturePublicId,url:userToUpdate.profilePicture,resourceType:'image'})
+        .catch(()=>console.warn('Chưa dọn được ảnh đại diện cũ.'));
+    }
     res.status(200).json({
       success: true,
       message: "Tải ảnh đại diện thành công",
@@ -763,7 +763,8 @@ export const uploadAvatar = async (req, res) => {
     if (updatedUser?.username) invalidateUserCaches(updatedUser.username);
     invalidateFeedCaches();
   } catch (error) {
-    console.error("Lỗi khi upload avatar:", error);
+    if (error.uploadStatus) return res.status(error.uploadStatus).json({success:false,message:error.message});
+    console.error('Lỗi khi upload avatar:', error.name);
     res
       .status(500)
       .json({ success: false, message: "Lỗi máy chủ khi tải ảnh đại diện" });
@@ -782,21 +783,14 @@ export const deleteAvatar = async (req, res) => {
         .json({ success: false, message: "Không tìm thấy người dùng" });
     }
 
-    if (user.profilePicturePublicId) {
-      await deleteMedia({
-        provider: user.profilePictureProvider || null,
-        storageKey: user.profilePictureStorageKey || null,
-        publicId: user.profilePicturePublicId,
-        url: user.profilePicture,
-        resourceType: "image",
-      });
-    }
-
+    const previous = { provider: user.profilePictureProvider, storageKey: user.profilePictureStorageKey,
+      publicId: user.profilePicturePublicId, url: user.profilePicture, resourceType: 'image' };
     user.profilePicture = User.schema.path("profilePicture").defaultValue;
     user.profilePicturePublicId = null;
     user.profilePictureProvider = null;
     user.profilePictureStorageKey = null;
     await user.save();
+    if (previous.publicId) await deleteMedia(previous).catch(() => console.warn('Chưa dọn được ảnh đại diện cũ.'));
 
     const userResponse = user.toObject();
     delete userResponse.password;

@@ -62,6 +62,7 @@ export type StoryReplyMeta = {
 };
 
 export interface Message {
+  clientMessageId?: string;
   call?: CallRecord;
   storyReply?: StoryReplyMeta | null;
   id: string;

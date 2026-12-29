@@ -19,7 +19,7 @@ import {
   deleteDirectMessageForMe,
 } from '../controllers/messenger.controller.js';
 import { verifyToken } from '@imagelyfe/common';
-import { upload } from '@imagelyfe/media';
+import { upload, acceptLegacy } from '@imagelyfe/media';
 import groupRoutes from './group.routes.js';
 import noteRoutes from './note.routes.js';
 
@@ -41,7 +41,7 @@ router.post('/messages/:messageId/recall', verifyToken, recallDirectMessage);
 router.delete('/messages/:messageId/me', verifyToken, deleteDirectMessageForMe);
 
 // Gửi tin nhắn (hỗ trợ gửi media)
-router.post('/sendMessage', verifyToken, upload.single('file'), sendMessage);
+router.post('/sendMessage', verifyToken, acceptLegacy, upload.single('file'), sendMessage);
 
 // Lấy tin nhắn giữa 2 người dùng
 router.get('/messages/:userId', verifyToken, getMessages);

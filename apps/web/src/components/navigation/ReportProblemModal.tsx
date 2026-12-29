@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { CheckCircle2, X } from "lucide-react";
+import { X } from "lucide-react";
 import { reportProblemApi } from "@/services/UserService";
+import ActionOverlay, { SUCCESS_HOLD_MS } from "@/components/common/ActionOverlay";
 
 interface ReportProblemModalProps {
   open: boolean;
@@ -32,6 +33,11 @@ export default function ReportProblemModal({
   const [submitting, setSubmitting] = useState(false);
   const [submittedMsg, setSubmittedMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open || !submittedMsg) return;
+    const timer = window.setTimeout(onClose, SUCCESS_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [open, submittedMsg, onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -96,6 +102,8 @@ export default function ReportProblemModal({
         }}
         onClick={(e) => e.stopPropagation()}
       >
+        {submitting && <ActionOverlay status="uploading" label="Đang gửi báo cáo" uploadingText="Đang gửi báo cáo..." />}
+        {error && <ActionOverlay status="error" label="Không thể gửi báo cáo" errorMessage={error} onClose={() => setError(null)} />}
         <div
           className="flex items-center justify-between px-4 py-3"
           style={{ borderBottom: "1px solid var(--ig-separator)" }}
@@ -114,21 +122,7 @@ export default function ReportProblemModal({
         </div>
 
         {submittedMsg ? (
-          <div className="p-6 flex flex-col items-center text-center gap-3">
-            <CheckCircle2 size={40} color="var(--ig-success)" />
-            <p className="text-ig-body font-medium">{submittedMsg}</p>
-            <button
-              type="button"
-              onClick={onClose}
-              className="mt-1 px-6 py-2 rounded-lg text-ig-body font-semibold cursor-pointer"
-              style={{
-                backgroundColor: "var(--ig-primary-button)",
-                color: "var(--ig-text-on-color)",
-              }}
-            >
-              Đóng
-            </button>
-          </div>
+          <ActionOverlay status="success" label="Đã gửi báo cáo" successText={submittedMsg} onClose={onClose} />
         ) : (
           <form onSubmit={handleSubmit} className="p-4 space-y-3.5">
             <div>

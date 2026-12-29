@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { REEL_LIMIT, reelTrim } from '@/upload/policy';
 import {
   ADJUSTMENT_CONTROLS,
   ImageLyfe_FILTERS,
@@ -111,7 +112,7 @@ export default function FilterStep({
   }, []);
 
   const videoAspect = useMemo(() => {
-    const key = videoEdit?.aspectKey || "1:1";
+    const key = videoEdit?.aspectKey || "original";
     if (key === "1:1") return 1;
     if (key === "9:16") return 9 / 16;
     if (key === "16:9") return 16 / 9;
@@ -304,7 +305,7 @@ export default function FilterStep({
       const sec = Number((pct * videoDuration).toFixed(2));
       if (side === "start") {
         const nextStart = clamp(sec, 0, Math.max(0, trimEnd - minGap));
-        videoEdit.onUpdate({ trimStart: nextStart });
+        videoEdit.onUpdate(reelTrim(nextStart, trimEnd, 'start'));
         if (videoRef.current) {
           videoRef.current.currentTime = nextStart;
         }
@@ -314,7 +315,7 @@ export default function FilterStep({
           Math.min(videoDuration, trimStart + minGap),
           videoDuration,
         );
-        videoEdit.onUpdate({ trimEnd: nextEnd });
+        videoEdit.onUpdate(reelTrim(trimStart, nextEnd, 'end'));
         if (videoRef.current) {
           videoRef.current.currentTime = Math.max(trimStart, nextEnd - 0.3);
         }
@@ -482,7 +483,7 @@ export default function FilterStep({
     videoDuration > 0 ? clamp((trimStart / videoDuration) * 100, 0, 100) : 0;
   const trimEndPct =
     videoDuration > 0
-      ? clamp((trimEnd / videoDuration) * 100, trimStartPct + 5, 100)
+      ? clamp((trimEnd / videoDuration) * 100, trimStartPct, 100)
       : 100;
   const totalSecRounded = Math.max(1, Math.round(videoDuration || 0));
   const midSecRounded = Math.round(totalSecRounded / 2);
@@ -492,9 +493,7 @@ export default function FilterStep({
     <div className={styles.filterContent}>
       <div
         ref={stageBoxRef}
-        className={`${styles.filterImageContainer} ${
-          isVideo ? styles.videoStageContainer : ""
-        }`}
+        className={styles.filterImageContainer}
       >
         {mediaType === "image" && previewSrc && (
           <div className={styles.previewFrame}>
@@ -693,7 +692,7 @@ export default function FilterStep({
                   className={styles.igBlueAction}
                   onClick={() => coverFileInputRef.current?.click()}
                 >
-                  Chọn từ máy tính
+                  Chọn ảnh bìa
                 </button>
                 <input
                   ref={coverFileInputRef}
@@ -772,6 +771,7 @@ export default function FilterStep({
             <section className={styles.igVideoSection}>
               <div className={styles.igSectionHeader}>
                 <h3>Thu ngắn</h3>
+                {videoDuration > REEL_LIMIT && <span>Tối đa 3 phút</span>}
               </div>
 
               <div ref={trimStripRef} className={styles.trimFilmstrip}>
@@ -820,7 +820,7 @@ export default function FilterStep({
                   className={styles.trimActiveWindow}
                   style={{
                     left: `${trimStartPct}%`,
-                    width: `${Math.max(5, trimEndPct - trimStartPct)}%`,
+                    width: `${trimEndPct - trimStartPct}%`,
                   }}
                 >
                   <div

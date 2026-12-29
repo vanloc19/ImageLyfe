@@ -156,7 +156,7 @@ export default function CaptionStep({
   }, []);
 
   const videoAspect = useMemo(() => {
-    const key = videoEdit?.aspectKey || "1:1";
+    const key = videoEdit?.aspectKey || "original";
     if (key === "1:1") return 1;
     if (key === "9:16") return 9 / 16;
     if (key === "16:9") return 16 / 9;
@@ -211,9 +211,7 @@ export default function CaptionStep({
     <div className={styles.captionContent}>
       <div
         ref={stageContainerRef}
-        className={`${styles.captionImageContainer} ${
-          mediaType === "video" ? styles.captionVideoStage : ""
-        }`}
+        className={styles.captionImageContainer}
       >
         {mediaType === "image" && finalPreview && (
           <div className={styles.captionImageWrapper}>

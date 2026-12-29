@@ -1,7 +1,7 @@
 // server/message.service.js
 import mongoose from 'mongoose';
 import { Message, User, ChatPreference } from '@imagelyfe/db';
-import { uploadImage, uploadVideo, uploadAudio } from '@imagelyfe/media';
+import { legacyUploads, uploadImage, uploadVideo, uploadAudio } from '@imagelyfe/media';
 import { handleComposer } from './composer.service.js';
 import fs from 'fs';
 
@@ -76,6 +76,7 @@ export const handleMessages = (socket, io, onlineUsers) => {
 
       // Lưu tin nhắn vào DB, thêm replyTo nếu có
       const newMessage = await Message.create({
+        clientMessageId: composer ? data.clientMessageId : undefined,
         senderId: data.senderId,
         receiverId: data.receiverId,
         message: data.message,
@@ -214,7 +215,9 @@ export const handleMessages = (socket, io, onlineUsers) => {
       });
     }
   };
-  socket.on('sendMessage', data => sendMessage(data));
+  socket.on('sendMessage', data => {
+    if (!data?.media || legacyUploads()) return sendMessage(data);
+  });
   handleComposer(socket, sendMessage);
 
   // Đánh dấu tin nhắn đã đọc
@@ -252,6 +255,7 @@ export const handleMessages = (socket, io, onlineUsers) => {
 
   // Xử lý sự kiện uploadMediaComplete từ client
   socket.on('uploadMediaComplete', async (data) => {
+    if (!legacyUploads()) return;
     /**
      * data = {
      *   messageId,

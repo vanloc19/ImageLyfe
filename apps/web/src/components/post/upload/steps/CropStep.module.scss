@@ -15,7 +15,7 @@
   min-height: 0;
   width: 100%;
   overflow: hidden;
-  background: #262b31;
+  background: var(--ig-elevated-background);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -25,7 +25,7 @@
 .cropViewport {
   position: relative;
   overflow: hidden;
-  background: #23272c;
+  background: inherit;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -66,7 +66,6 @@
   transition: none;
 }
 
-/* Official ImageLyfe3x3 rule-of-thirds overlay grid — always visible */
 .cropGrid {
   position: absolute;
   inset: 0;
@@ -611,18 +610,18 @@
   }
 }
 
-// Mobile: crop stage height follows the active grid aspect ratio (no dark dead bands)
 @media (max-width: 768px) {
-  .cropContent {
-    flex: 0 0 auto;
-    height: auto;
-    aspect-ratio: var(--crop-aspect, 1);
-    max-height: calc(100dvh - 32px - var(--upload-header-h, 42px));
+  .cropImageContainer { container-type: size; }
+  .floatBtn, .slideNavBtn {
+    width: 44px;
+    height: 44px;
   }
+  .slideDots { display: none; }
+  .floatingControls { left: 10px; right: 10px; bottom: 8px; }
 
-  // Wide ratios (16:9) have short stages; compact rows so the ratio popover still fits above the button
-  .ratioPopover button {
-    height: 38px;
+  .ratioPopover, .galleryPopover {
+    max-height: calc(100cqh - 66px);
+    overflow-y: auto;
   }
 }
 

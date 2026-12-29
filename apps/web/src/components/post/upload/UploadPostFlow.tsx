@@ -1,9 +1,11 @@
-import { X, ArrowLeft } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { X, ArrowLeft, Plus, Film } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useBodyScrollLock } from "@/utils/bodyScrollLock";
 import type { ImageAdjustments } from "@/utils/imageFilters";
 import styles from "./UploadPost.module.scss";
+import DiscardDialog from './DiscardDialog';
 import SelectStep from "@/components/post/upload/steps/SelectStep";
-import CropStep from "@/components/post/upload/steps/CropStep";
+import CropStep, { MediaThumb } from "@/components/post/upload/steps/CropStep";
 import FilterStep from "@/components/post/upload/steps/FilterStep";
 import CaptionStep from "@/components/post/upload/steps/CaptionStep";
 import StoryMusicStep, { type StorySlideConfig } from "@/components/post/upload/steps/StoryMusicStep";
@@ -44,11 +46,9 @@ export type UploadPostProps = {
   taggedUsers?: TagCandidateUser[];
   setTaggedUsers?: React.Dispatch<React.SetStateAction<TagCandidateUser[]>>;
   handleSubmit: () => void;
-  handleFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   isUploading: boolean;
   username: string | null;
-  fileInputRef: React.MutableRefObject<HTMLInputElement | null>;
-  triggerFileInput: () => void;
+  onSelectFiles: (files: File[]) => void;
   crop?: {
     crop: { x: number; y: number };
     zoom: number;
@@ -83,6 +83,7 @@ export type UploadPostProps = {
     onApplyMusicToAllSlides?: (config: StorySlideConfig) => void;
     musicList: StoryMusicTrack[];
     loadingMusic: boolean;
+    aspect: number;
     stageSize?: { width: number; height: number } | null;
   };
   cropStageSize?: { width: number; height: number } | null;
@@ -109,6 +110,8 @@ export type UploadPostProps = {
 };
 
 export default function UploadPostUi(props: UploadPostProps) {
+  useBodyScrollLock(true);
+  const addInput = useRef<HTMLInputElement>(null);
   const [isMobile, setIsMobile] = useState(false);
   const [panelWidth, setPanelWidth] = useState(340);
   const [discardIntent, setDiscardIntent] = useState<"close" | "back" | null>(
@@ -305,11 +308,7 @@ export default function UploadPostUi(props: UploadPostProps) {
         {/* Step stage wrapper for smooth crossfade/glide transitions */}
         <div key={stepToRender} className={styles.stepStage}>
           {stepToRender === "select" && (
-            <SelectStep
-              triggerFileInput={props.triggerFileInput}
-              fileInputRef={props.fileInputRef}
-              handleFileChange={props.handleFileChange}
-            />
+            <SelectStep onSelectFiles={props.onSelectFiles} isMobile={isMobile} />
           )}
           {props.cropError && (
             <p role="alert" className={styles.cropError}>
@@ -334,6 +333,36 @@ export default function UploadPostUi(props: UploadPostProps) {
               croppedAreaPixels={props.croppedAreaPixels}
               includeVerticalRatio={isStory || props.mediaType === "video"}
             />
+          )}
+          {isMobile && stepToRender === "crop" && (
+            <section className={styles.library} aria-label="Ảnh và video đã chọn">
+              <div className={styles.libraryHeader}>
+                <strong>Đã chọn ({props.mediaPreviews?.length})</strong>
+                {(props.mediaPreviews?.length ?? 0) < (props.maxItems ?? 10) && (
+                  <button type="button" disabled={isBusy} aria-label="Thêm vào thư viện"
+                    onClick={() => addInput.current?.click()}>
+                    <Plus size={18} aria-hidden /> Thêm
+                  </button>
+                )}
+                <input ref={addInput} type="file" accept="image/*,video/*" multiple hidden
+                  onChange={({ currentTarget }) => {
+                    if (currentTarget.files?.length) props.onAddMoreFiles?.(currentTarget.files);
+                    currentTarget.value = "";
+                  }} />
+              </div>
+              <div className={styles.mediaGrid}>
+                {props.mediaPreviews?.map((src, index) => (
+                  <button key={src} type="button" disabled={isBusy}
+                    aria-label={`Xem ${props.mediaTypes?.[index] === "video" ? "video" : "ảnh"} ${index + 1}`}
+                    aria-pressed={index === props.currentIndex}
+                    onClick={() => props.onSelectIndex?.(index)}>
+                    <MediaThumb src={src} video={props.mediaTypes?.[index] === "video"} />
+                    {props.mediaTypes?.[index] === "video" && <Film size={16} aria-hidden />}
+                    <span>{index + 1}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
           )}
           {stepToRender === "filter" && (
             <FilterStep
@@ -384,51 +413,15 @@ export default function UploadPostUi(props: UploadPostProps) {
               onApplyMusicToAllSlides={props.storyMusic.onApplyMusicToAllSlides}
               musicList={props.storyMusic.musicList}
               loadingMusic={props.storyMusic.loadingMusic}
+              aspect={props.storyMusic.aspect}
               stageSize={props.storyMusic.stageSize}
             />
           )}
         </div>
       </div>
 
-      {/* Official ImageLyfe"Bỏ bài viết?" / "Bỏ tin?" confirmation modal */}
       {discardIntent && (
-        <div
-          className={styles.discardOverlay}
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setDiscardIntent(null);
-          }}
-        >
-          <div
-            className={styles.discardDialog}
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="discard-post-title"
-            aria-describedby="discard-post-desc"
-          >
-            <div className={styles.discardBody}>
-              <h3 id="discard-post-title">
-                {isStory ? "Bỏ tin?" : "Bỏ bài viết?"}
-              </h3>
-              <p id="discard-post-desc">
-                Nếu rời đi, bạn sẽ mất những gì vừa chỉnh sửa.
-              </p>
-            </div>
-            <button
-              type="button"
-              className={styles.discardConfirmBtn}
-              onClick={confirmDiscard}
-            >
-              Bỏ
-            </button>
-            <button
-              type="button"
-              className={styles.discardCancelBtn}
-              onClick={() => setDiscardIntent(null)}
-            >
-              Hủy
-            </button>
-          </div>
-        </div>
+        <DiscardDialog isStory={isStory} onConfirm={confirmDiscard} onCancel={() => setDiscardIntent(null)} />
       )}
     </div>
   );

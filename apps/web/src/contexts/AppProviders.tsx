@@ -16,7 +16,11 @@ import { scheduleAppBootWarmup } from "@/utils/profilePrefetch";
 import { getSessionUserId, subscribeAuthSession } from "@/utils/authSession";
 import CallProvider from "@/components/call/CallProvider";
 import InboxSync from '@/components/messenger/InboxSync';
+import { mountUploads } from '@/upload/engine';
+import UploadFeedback from '@/upload/UploadFeedback';
 import { observeDialogs } from '@/components/common/dialogMedia';
+import { fetchStoryHome } from '@/store/story';
+import { resetSessionFeedSeed } from '@/utils/fastCache';
 
 function AuthenticatedCallProvider() {
   const { user } = useUser();
@@ -46,6 +50,21 @@ export default function ClientProviders({
   children: React.ReactNode;
 }) {
   useEffect(observeDialogs, []);
+  useEffect(() => {
+    let timer: number | undefined;
+    const refresh = () => {
+      const owner = getSessionUserId();
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (owner && owner === getSessionUserId()) void store.dispatch(fetchStoryHome({
+          page: 1, limit: 10, seed: resetSessionFeedSeed('story'), forceFresh: true,
+        }));
+      }, 250);
+    };
+    window.addEventListener('ig-story-created', refresh);
+    const unmount = mountUploads();
+    return () => { unmount(); window.clearTimeout(timer); window.removeEventListener('ig-story-created', refresh); };
+  }, []);
   useEffect(() => {
     initGlobalMediaAudioUnlock();
 
@@ -104,6 +123,7 @@ export default function ClientProviders({
             <LoadingBar />
             <IOSDetector />
             <InboxSync />
+            <UploadFeedback />
             <AuthenticatedCallProvider />
             {children}
           </StoryProvider>

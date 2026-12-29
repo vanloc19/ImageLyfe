@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useRef, useState } from "react";
+import { clearUploads } from '@/upload/engine';
 import { logout } from "@/services/AuthService";
 import { socketService } from "@/libs/SocketClient";
 import { resetInbox } from '@/store/inbox';
@@ -40,6 +41,7 @@ export const LogoutProvider: React.FC<LogoutProviderProps> = ({ children }) => {
     setLogoutError(null);
 
     // Revoke in the background; local logout must not wait for the network.
+    const purge = clearUploads().catch(() => undefined);
     void logout().catch(() => {
       setLogoutError("Đã đăng xuất trên thiết bị này; chưa thể thu hồi phiên máy chủ.");
     });
@@ -47,6 +49,7 @@ export const LogoutProvider: React.FC<LogoutProviderProps> = ({ children }) => {
     resetInbox();
     store.dispatch(resetMessagesState());
     clearAllSWR();
+    await purge;
     // Discard the authenticated router cache and avoid adding a history entry.
     window.location.replace(redirectPath);
   };

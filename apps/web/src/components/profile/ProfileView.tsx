@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { getOptimizedImageUrl } from '@/utils/mediaUrl';
 import { User } from "@/types/User";
 import styles from "./ProfileView.module.scss";
 import Infor from "./ProfileInfo";
@@ -94,7 +95,7 @@ export default function Profile({ user: initialUser }: { user: User }) {
                   <div className={styles.avatar}>
                     <Image
                       key={user.profilePicture}
-                      src={user.profilePicture}
+                      src={getOptimizedImageUrl(user.profilePicture, 320, 'avatar')}
                       alt="avatar"
                       width={150}
                       height={150}
@@ -136,7 +137,7 @@ export default function Profile({ user: initialUser }: { user: User }) {
                 >
                   <Image
                     key={user.profilePicture}
-                    src={user.profilePicture}
+                    src={getOptimizedImageUrl(user.profilePicture, 320, 'avatar')}
                     alt="avatar"
                     width={150}
                     height={150}

@@ -15,6 +15,7 @@ import {
 } from "@/components/common/ReferenceIcons";
 import type { Message } from "@/types/User";
 import MessageList from "./MessageList";
+import { usePendingMessages } from '@/upload/usePendingMessages';
 import {
   addGroupMembers,
   getGroupMessages,
@@ -50,6 +51,7 @@ import {
 import { sentDraft, type GroupDraft } from "./groupDraft";
 import MessageInput from "./MessageInput";
 import GroupPicker from "./GroupPicker";
+import { enqueue, legacy } from '@/upload/engine';
 import GroupAvatar from "./GroupAvatar";
 import { announceCallWindow, isMobileCallClient, openCallWindow } from "@/components/call/group/lifecycle";
 import { pauseAllNonCallMedia } from "@/utils/callMediaLock";
@@ -154,6 +156,7 @@ export default function GroupConversation({
   const input = useRef<HTMLInputElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const ownId = getSessionUserId() || "";
+  const visibleMessages = usePendingMessages(displayMessages, ownId, 'group', groupId);
   const isGroupCreator = Boolean(group && ownId && group.creator === ownId);
   const attachments = useRef(
     drafts.current[groupId]?.attachments || { files: [] },
@@ -343,12 +346,14 @@ export default function GroupConversation({
       rawKind === "image" || rawKind === "video" || rawKind === "audio"
         ? rawKind
         : undefined;
+    const myId = getSessionUserId();
+    if (!myId) return;
     const localUrl = attachment ? URL.createObjectURL(attachment) : undefined;
-    const dims =
-      attachment && localUrl
-        ? await getMediaDimensions(attachment, localUrl)
-        : null;
-    const myId = getSessionUserId() || "";
+    const dims = attachment && localUrl ? await getMediaDimensions(attachment, localUrl) : null;
+    if (getSessionUserId() !== myId) {
+      if (localUrl) URL.revokeObjectURL(localUrl);
+      return;
+    }
     const meMember = group?.members.find((m) => m._id === myId) ||
       users.find((u) => u._id === myId) || {
         _id: myId,
@@ -378,20 +383,15 @@ export default function GroupConversation({
     });
 
     try {
-      const prepared = attachment
-        ? await compressImageIfNeeded(attachment)
-        : undefined;
-      const { message } = await sendGroupMessage(
-        target,
-        text,
-        prepared,
-        submitted.reply?._id,
-      );
-      if (message.mediaType === "image" && message.mediaUrl) {
+      const { message } = attachment && !legacy
+        ? await enqueue({id:tempId,purpose:'group',files:[attachment],data:{groupId:target,text,replyTo:submitted.reply?._id}}) as Awaited<ReturnType<typeof sendGroupMessage>>
+        : await sendGroupMessage(target,text,attachment ? await compressImageIfNeeded(attachment) : undefined,submitted.reply?._id);
+      if (message.mediaType === "image" && message.mediaUrl && !message.mediaUrl.startsWith('/api/media/private/')) {
         await preloadImageUrl(message.mediaUrl);
       }
       if (localUrl) URL.revokeObjectURL(localUrl);
-      resolvePendingGroupMessage(target, tempId, message);
+      if (getSessionUserId() !== myId) return;
+      if (!attachment || legacy) resolvePendingGroupMessage(target, tempId, message);
       drafts.current[target] = sentDraft(
         drafts.current[target] || submitted,
         submitted,
@@ -615,7 +615,7 @@ export default function GroupConversation({
           {showChatSkeleton && <MessengerChatSkeleton />}
 
           <MessageList
-            messages={displayMessages}
+            messages={visibleMessages}
             replyMessages={replyMessages}
             userId={ownId || ""}
             senders={group?.members || users}

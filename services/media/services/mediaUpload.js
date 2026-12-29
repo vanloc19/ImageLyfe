@@ -9,12 +9,12 @@ import crypto from 'crypto';
 import mongoose from 'mongoose';
 import { MediaUsage } from '@imagelyfe/db';
 
-const GB = 1024 ** 3;
+const GB = 1_000_000_000;
 const IMAGEKIT_HOST = 'upload.imagekit.io';
 const IMAGEKIT_API = 'https://api.imagekit.io';
 
 // Free-tier ceilings. Limits keep a safety margin under the real quota; env can override.
-function limits(kind) {
+export function limits(kind) {
   if (kind === 'imagekit') {
     return {
       storage: Number(process.env.IMAGEKIT_STORAGE_LIMIT_BYTES) || 2.7 * GB, // free 3GB
@@ -76,7 +76,7 @@ function getState(key) {
   let s = state.get(key);
   if (!s || s.month !== month) {
     s = {
-      month, storageBytes: 0, bandwidthBytes: 0, classA: 0, classB: 0, pendingBytes: 0,
+      month, storageBytes: s?.storageBytes || 0, bandwidthBytes: 0, classA: 0, classB: 0, pendingBytes: s?.pendingBytes || 0,
       apiStorage: 0, apiBandwidth: 0, apiFetchedAt: 0, loaded: false,
     };
     state.set(key, s);
@@ -94,8 +94,8 @@ async function loadState(key) {
   s.loaded = true;
   try {
     const doc = await MediaUsage.findOne({ poolKey: key }).lean();
+    if (doc) s.storageBytes = doc.storageBytes || 0;
     if (doc && doc.month === s.month) {
-      s.storageBytes = doc.storageBytes || 0;
       s.bandwidthBytes = doc.bandwidthBytes || 0;
       s.classA = doc.classA || 0;
       s.classB = doc.classB || 0;
@@ -107,35 +107,37 @@ async function loadState(key) {
   return s;
 }
 
-function persistState(key) {
+// Never overwrite concurrent reservations or settlements with a legacy RAM snapshot.
+function persistState(key, size) {
   if (!dbReady()) return;
-  const s = getState(key);
-  MediaUsage.updateOne(
-    { poolKey: key },
-    { $set: { month: s.month, storageBytes: s.storageBytes, bandwidthBytes: s.bandwidthBytes, classA: s.classA, classB: s.classB, apiFetchedAt: s.apiFetchedAt ? new Date(s.apiFetchedAt) : null } },
-    { upsert: true }
-  ).catch(() => {});
+  const month = currentMonth();
+  const monthly = field => ({ $cond: [{ $eq: ['$month', month] }, { $ifNull: ['$' + field, 0] }, 0] });
+  MediaUsage.updateOne({ poolKey: key }, [{ $set: {
+    month, storageBytes: { $add: [{ $ifNull: ['$storageBytes', 0] }, size] },
+    classA: { $add: [monthly('classA'), 1] }, classB: monthly('classB'), bandwidthBytes: monthly('bandwidthBytes'),
+  } }], { upsert: true }).catch(() => console.warn('Chưa ghi được dung lượng tải lên.'));
 }
 
-async function refreshImagekitUsage(pool) {
+export async function refreshImagekitUsage(pool) {
   const s = getState(poolKey(pool));
-  if (Date.now() - s.apiFetchedAt < API_REFRESH_MS) return;
+  if (Date.now() - s.apiFetchedAt < API_REFRESH_MS) return s;
   const now = new Date();
   const startDate = `${currentMonth()}-01`;
   const endDate = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   try {
     const res = await fetch(`${IMAGEKIT_API}/v1/accounts/usage?startDate=${startDate}&endDate=${endDate}`, {
       headers: { Accept: 'application/json', Authorization: basicAuth(pool.privateKey) },
+      signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) throw new Error(`usage HTTP ${res.status}`);
     const data = await res.json();
     s.apiStorage = Number(data.mediaLibraryStorageBytes) || 0;
     s.apiBandwidth = Number(data.bandwidthBytes) || 0;
     s.apiFetchedAt = Date.now();
-    persistState(poolKey(pool));
-  } catch (err) {
-    console.warn(`[mediaUpload] ImageKit pool ${pool.n} usage fetch failed, using local counters:`, err.message);
+  } catch {
+    console.warn(`[mediaUpload] ImageKit pool ${pool.n} usage unavailable, using local counters`);
   }
+  return s;
 }
 
 export function isPoolFull(pool, s, incomingBytes = 0) {
@@ -202,7 +204,7 @@ function settleUpload(pool, size, ok) {
     s.storageBytes += size;
     s.apiStorage = Math.max(s.apiStorage, 0) + size; // keep API-cached total monotonic until next refresh
     s.classA += 1;
-    persistState(poolKey(pool));
+    persistState(poolKey(pool), size);
   }
 }
 
@@ -537,6 +539,10 @@ async function deleteLegacyCloudinary(target) {
 
 export async function deleteMedia(target) {
   if (!target) return false;
+  if (target.storageKey && dbReady()) {
+    const {deleteUploaded}=await import('./direct.js');
+    if (await deleteUploaded(target.storageKey)) return true;
+  }
   const url = String(target.url || '');
   if (!target.provider && !parseStorageKey(target.storageKey) && /res\.cloudinary\.com/i.test(url)) {
     return deleteLegacyCloudinary(target);
