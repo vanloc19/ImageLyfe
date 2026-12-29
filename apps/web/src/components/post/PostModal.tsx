@@ -9,6 +9,7 @@ import { ChevronLeft, X } from "lucide-react";
 import { useTime } from "@/hooks/useTime";
 import PostSetting from "./PostSettingModal";
 import { deletePostById } from "@/services/PostService";
+import ActionOverlay, { SUCCESS_HOLD_MS } from '@/components/common/ActionOverlay';
 import { Post } from "@/types/Home";
 import Comment from "./CommentList";
 import CommentInput from "./CommentInput";
@@ -74,6 +75,16 @@ export default function PostModal({
   const { fromNow } = useTime();
   const handleUserClick = useHandleUserClick();
   const [showSettings, setShowSettings] = useState(false);
+  const [deletion, setDeletion] = useState<'uploading' | 'success' | 'error'>();
+  useEffect(() => {
+    if (deletion !== 'success') return;
+    const timer = window.setTimeout(() => {
+      onClose?.();
+      const username = getSessionUsername();
+      router.push(username ? `/${username}` : '/');
+    }, SUCCESS_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [deletion, onClose, router]);
   const videoRef = useRef<HTMLVideoElement>(null);
   const previousUrl = useRef<string>("");
   const [replyTo, setReplyTo] = useState<ReplyData | null>(null);
@@ -560,16 +571,14 @@ export default function PostModal({
     }
 
     if (action === "delete") {
+      if (deletion) return;
+      setShowSettings(false);
+      setDeletion('uploading');
       try {
         await deletePostById(post._id);
-        setShowSettings(false);
-        if (onClose) onClose();
-
-        const username = getSessionUsername();
-        router.push(username ? `/${username}` : "/");
+        setDeletion('success');
       } catch {
-        setShowSettings(false);
-        if (onClose) onClose();
+        setDeletion('error');
       }
     } else {
       setShowSettings(false);
@@ -900,6 +909,10 @@ export default function PostModal({
       </div>
     );
   };
+
+  if (deletion === 'uploading') return <ActionOverlay status="uploading" label="Đang xóa bài viết" uploadingText="Đang xóa bài viết..." />;
+  if (deletion === 'success') return <ActionOverlay status="success" label="Đã xóa bài viết" successText="Bài viết của bạn đã được xóa." />;
+  if (deletion === 'error') return <ActionOverlay status="error" label="Không thể xóa bài viết" errorMessage="Bài viết chưa được xóa. Vui lòng thử lại." onClose={() => setDeletion(undefined)} />;
 
   const mobileCommentPortal =
     typeof window !== "undefined" && isMobileViewport && showMobileComments

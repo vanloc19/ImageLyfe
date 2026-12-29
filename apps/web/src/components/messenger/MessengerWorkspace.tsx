@@ -21,6 +21,7 @@ import {
   getMediaDimensions,
   preloadImageUrl,
 } from "@/utils/compressMedia";
+import { enqueue, legacy } from '@/upload/engine';
 import { optimizeVideoForUpload } from "@/utils/videoOptimize";
 import { useRecentChatsStore } from "@/store/recentChatsStore";
 import { useInboxStore } from "@/store/inbox";
@@ -477,6 +478,12 @@ export default function MessengerComponent({
     const tempId = `temp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const nowIso = new Date().toISOString();
 
+    if (file && !legacy) {
+      const currentFile = file;
+      setFile(null);
+      setFilePreview(null);
+      return submitDirect(message, currentFile);
+    }
     if (file) {
       const currentFile = file;
       const mediaType: "image" | "video" = currentFile.type.startsWith("image/")
@@ -583,7 +590,7 @@ export default function MessengerComponent({
     const target = selectedUser;
     if (!target || !userId) throw new Error('Chưa chọn người nhận.');
     const currentSocket = socketService.getSocket();
-    if (!currentSocket.connected) throw new Error('Mất kết nối. Nội dung chưa gửi được giữ lại.');
+    if ((!attachment || legacy) && !currentSocket.connected) throw new Error('Mất kết nối. Nội dung chưa gửi được giữ lại.');
 
     const tempId = `composer_${crypto.randomUUID()}`;
     const resolvedReplyId = includeReply && typeof replyTo === 'string' ? replyTo : null;
@@ -595,6 +602,10 @@ export default function MessengerComponent({
     const dims =
       attachment && localUrl ? await getMediaDimensions(attachment, localUrl) : null;
 
+    if (getSessionUserId() !== userId) {
+      if (localUrl) URL.revokeObjectURL(localUrl);
+      return;
+    }
     // Show instant local preview bubble with vertical skeleton shimmer; recipient receives only after upload succeeds
     dispatch(
       addMessage({
@@ -626,6 +637,9 @@ export default function MessengerComponent({
 
     let result: { ok: boolean; error?: string; message: { _id: string; createdAt: string; message: string; senderId: unknown; receiverId: unknown; mediaUrl?: string; mediaType?: 'image' | 'video' | 'audio'; replyTo?: unknown } };
     try {
+      if (attachment && !legacy) {
+        result = await enqueue({id:tempId,purpose:'message',files:[attachment],data:{receiverId:target._id,message:text,replyTo:resolvedReplyId}}) as typeof result;
+      } else {
       let media: string | undefined;
       if (attachment) {
         const prepared = await compressImageIfNeeded(attachment);
@@ -638,6 +652,8 @@ export default function MessengerComponent({
         ...(resolvedReplyId ? { replyTo: resolvedReplyId } : {}),
         ...(media && mediaType ? { media, mediaType } : {}),
       });
+      }
+      if (getSessionUserId() !== userId) return;
       if (!result.ok) throw new Error(result.error || 'Gửi thất bại. Nội dung được giữ lại.');
     } catch (err) {
       if (localUrl) URL.revokeObjectURL(localUrl);
@@ -646,7 +662,7 @@ export default function MessengerComponent({
     }
 
     const saved = result.message;
-    if (saved.mediaType === 'image' && saved.mediaUrl) {
+    if (saved.mediaType === 'image' && saved.mediaUrl && !saved.mediaUrl.startsWith('/api/media/private/')) {
       await preloadImageUrl(saved.mediaUrl);
     }
     if (localUrl) URL.revokeObjectURL(localUrl);

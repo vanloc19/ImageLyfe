@@ -96,6 +96,8 @@ export const deleteUser = async (
 export const uploadAvatar = async (
   file: File
 ): Promise<UploadAvatarResponse> => {
+  const {enqueue,legacy} = await import('@/upload/engine');
+  if (!legacy) return await enqueue({id:crypto.randomUUID(),purpose:'avatar',files:[file],data:{}}) as UploadAvatarResponse;
   const formData = new FormData();
   formData.append("file", file);
 

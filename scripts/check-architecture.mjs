@@ -44,6 +44,7 @@ const MODEL_OWNERS = {
   ChatReport: 'chat',
   Note: 'chat',
   Notification: 'notification',
+  UploadAsset: 'media',
   MediaUsage: 'media',
   MediaMigrationBackup: 'media',
 };

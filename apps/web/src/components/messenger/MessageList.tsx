@@ -8,6 +8,8 @@ import { IoMdMore } from "react-icons/io";
 import { RotateCcw, Trash2 } from "lucide-react";
 import { useTime } from "@/hooks/useTime";
 import type { Message } from "@/types/User";
+import { usePrivateMedia } from '@/upload/usePrivateMedia';
+import { enqueue, useUploads } from '@/upload/engine';
 import VideoPlayer from "@/components/common/VideoPlayer";
 import { getVideoPosterUrl } from "@/utils/mediaUrl";
 import { computeChatMediaBox } from "@/utils/compressMedia";
@@ -59,8 +61,8 @@ type Props = {
   onCallBack?: (callType: "audio" | "video") => void;
 };
 export default function MessageList({
-  messages,
-  replyMessages = messages,
+  messages: rows,
+  replyMessages = rows,
   userId,
   senders,
   preview = false,
@@ -70,6 +72,8 @@ export default function MessageList({
   onDeleteMessageForMe,
   onCallBack,
 }: Props) {
+  const messages = usePrivateMedia(rows, userId);
+  const jobs = useUploads(state => state.jobs);
   const { formatTime } = useTime();
   const [previewMedia, setPreviewMedia] = useState<{
     src: string;
@@ -132,6 +136,7 @@ export default function MessageList({
         const msgReceiverId = getId(msg.receiverId);
         const sender = senders.find((user) => user._id === msgSenderId);
         const isCurrentUser = msgSenderId === userId;
+        const failed = msg.pendingUpload && isCurrentUser && jobs.find(j => j.ownerId === userId && j.id === msg._id && j.error);
         const showSenderName =
           showNames &&
           !isCurrentUser &&
@@ -539,13 +544,11 @@ export default function MessageList({
                           }}
                         >
                           {msg.mediaType === "audio" ? (
-                            <audio
-                              src={msg.mediaUrl}
-                              controls
-                              preload="metadata"
-                              aria-label="Tin nhắn thoại"
-                              className="max-w-full"
-                            />
+                            <div className="relative overflow-hidden rounded-full">
+                              <audio src={msg.mediaUrl} controls preload="metadata" aria-label="Tin nhắn thoại"
+                                className={`max-w-full ${msg.pendingUpload ? 'opacity-50 blur-sm' : ''}`} />
+                              {msg.pendingUpload && <span className="absolute inset-0 ig-skeleton-vertical" role="status" aria-label="Đang gửi tin nhắn thoại" />}
+                            </div>
                           ) : msg.mediaType === "image" ? (
                             <>
                               <div
@@ -673,6 +676,11 @@ export default function MessageList({
                         </div>
                       )}
 
+                      {failed && <span role="button" tabIndex={0} className="cursor-pointer text-ig-meta text-red-500"
+                        onClick={() => void enqueue(failed).catch(() => undefined)}
+                        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.currentTarget.click(); }}>
+                        {failed.error} Chạm để thử lại.
+                      </span>}
                       {msg.isRecalled ? (
                         <div
                           title={tooltipTime}

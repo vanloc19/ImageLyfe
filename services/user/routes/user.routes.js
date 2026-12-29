@@ -21,7 +21,7 @@ import {
   setVirtualMessengerSeeder,
 } from '../controllers/user.controller.js';
 import { verifyToken, optionalVerifyToken } from '@imagelyfe/common';
-import { upload } from '@imagelyfe/media';
+import { upload, acceptLegacy } from '@imagelyfe/media';
 
 export function createRouter({ ensureVirtualMessengerSeeded } = {}) {
   if (typeof ensureVirtualMessengerSeeded !== 'function') {
@@ -47,7 +47,7 @@ export function createRouter({ ensureVirtualMessengerSeeded } = {}) {
   router.delete('/deleteUser/:id', verifyToken, deleteUser);
 
   // Avatar & Profile settings routes
-  router.post('/uploadAvatar', verifyToken, upload.single('file'), uploadAvatar);
+  router.post('/uploadAvatar', verifyToken, acceptLegacy, upload.single('file'), uploadAvatar);
   router.delete('/deleteAvatar', verifyToken, deleteAvatar);
   router.put('/updateBio', verifyToken, updateBio);
   router.put('/updateProfile', verifyToken, updateProfile);

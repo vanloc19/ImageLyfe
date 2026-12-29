@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import { uploadAvatar, deleteAvatar } from "@/services/UserService";
 import { useUser } from "@/hooks/useUser";
 import styles from "./UploadAvatarModal.module.scss";
+import ActionOverlay, { SUCCESS_HOLD_MS } from '@/components/common/ActionOverlay';
 
 const DEFAULT_AVATAR_URL =
   "https://thumbs.dreamstime.com/b/default-avatar-profile-icon-vector-social-media-user-portrait-176256935.jpg";
@@ -24,6 +25,12 @@ export default function UploadAvatar({
     null
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    if (!saved) return;
+    const timer = window.setTimeout(() => onClose?.(), SUCCESS_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [saved, onClose]);
   const [isClosing, setIsClosing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -80,11 +87,7 @@ export default function UploadAvatar({
           profilePicture: nextUrl,
         });
         onAvatarChange?.(nextUrl);
-        setBusyAction(null);
-        setIsClosing(true);
-        setTimeout(() => {
-          onClose?.();
-        }, 150);
+        setSaved(true);
         return;
       }
 
@@ -116,11 +119,7 @@ export default function UploadAvatar({
           profilePicture: nextUrl,
         });
         onAvatarChange?.(nextUrl);
-        setBusyAction(null);
-        setIsClosing(true);
-        setTimeout(() => {
-          onClose?.();
-        }, 150);
+        setSaved(true);
         return;
       }
 
@@ -135,6 +134,14 @@ export default function UploadAvatar({
     }
   };
 
+  if (busyAction || errorMsg) {
+    const changing = busyAction === 'upload';
+    return <ActionOverlay label={errorMsg ? 'Không thể cập nhật ảnh đại diện' : saved ? 'Đã cập nhật ảnh đại diện' : 'Đang cập nhật ảnh đại diện'}
+      status={errorMsg ? 'error' : saved ? 'success' : 'uploading'} errorMessage={errorMsg || undefined}
+      uploadingText={changing ? 'Đang tải ảnh lên...' : 'Đang gỡ ảnh hiện tại...'}
+      successText={changing ? 'Ảnh đại diện đã được thay đổi.' : 'Đã gỡ ảnh đại diện.'}
+      onClose={errorMsg ? () => setErrorMsg(null) : undefined} />;
+  }
   return (
     <div
       className={`${styles.overlay} ${isClosing ? styles.overlayClosing : ""}`}
@@ -153,22 +160,6 @@ export default function UploadAvatar({
             Thay đổi ảnh đại diện
           </h3>
 
-          {busyAction && (
-            <div className={styles.statusRow} aria-live="polite">
-              <span className={styles.spinner} />
-              <span>
-                {busyAction === "upload"
-                  ? "Đang tải ảnh lên..."
-                  : "Đang gỡ ảnh hiện tại..."}
-              </span>
-            </div>
-          )}
-
-          {errorMsg && (
-            <p className={styles.errorText} role="alert">
-              {errorMsg}
-            </p>
-          )}
         </div>
 
         <input

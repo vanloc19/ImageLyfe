@@ -20,6 +20,8 @@ import {
 } from "@/utils/profilePrefetch";
 import HighlightViewerModal from "./HighlightViewerModal";
 import HighlightEditorModal from "./HighlightEditorModal";
+import ActionOverlay, { SUCCESS_HOLD_MS } from '@/components/common/ActionOverlay';
+import { getOptimizedImageUrl } from '@/utils/mediaUrl';
 
 interface AddStoryProps {
   profileId: string;
@@ -41,6 +43,12 @@ export default function AddStory({ profileId, username }: AddStoryProps) {
   const [loading, setLoading] = useState(!initialHighlights);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [showEditor, setShowEditor] = useState(false);
+  const [deletion, setDeletion] = useState<'uploading' | 'success' | 'error'>();
+  useEffect(() => {
+    if (deletion !== 'success') return;
+    const timer = window.setTimeout(() => setDeletion(undefined), SUCCESS_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [deletion]);
   const [canScrollPrev, setCanScrollPrev] = useState(false);
   const [canScrollNext, setCanScrollNext] = useState(false);
   const stripRef = useRef<HTMLElement | null>(null);
@@ -106,6 +114,10 @@ export default function AddStory({ profileId, username }: AddStoryProps) {
 
   return (
     <>
+      {deletion && createPortal(<ActionOverlay status={deletion}
+        label={deletion === 'error' ? 'Không thể xóa tin nổi bật' : deletion === 'success' ? 'Đã xóa tin nổi bật' : 'Đang xóa tin nổi bật'}
+        uploadingText="Đang xóa tin nổi bật..." successText="Tin nổi bật đã được xóa."
+        errorMessage="Không thể xóa tin nổi bật. Vui lòng thử lại." onClose={() => setDeletion(undefined)} />, document.body)}
       <div className={styles.stripWrapper}>
         {canScrollPrev && (
           <button
@@ -154,7 +166,7 @@ export default function AddStory({ profileId, username }: AddStoryProps) {
                 <div className={styles.storyInner}>
                   {hl.coverUrl ? (
                     <Image
-                      src={hl.coverUrl}
+                      src={getOptimizedImageUrl(hl.coverUrl, 176, 'thumb')}
                       alt={hl.title}
                       width={88}
                       height={88}
@@ -202,8 +214,15 @@ export default function AddStory({ profileId, username }: AddStoryProps) {
             ownerId={profileId}
             onClose={() => setViewerIndex(null)}
             onDeleteHighlight={async (id) => {
-              await deleteHighlight(id);
-              setHighlights((prev) => prev.filter((item) => item._id !== id));
+              setDeletion('uploading');
+              try {
+                await deleteHighlight(id);
+                setHighlights(prev => prev.filter(item => item._id !== id));
+                setDeletion('success');
+              } catch (error) {
+                setDeletion('error');
+                throw error;
+              }
             }}
           />,
           document.body

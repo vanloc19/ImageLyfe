@@ -84,6 +84,8 @@ const StorySchema = new mongoose.Schema({
   timestamps: true
 });
 
+StorySchema.add({ clientRequestId: String, slideId: String });
+StorySchema.index({author:1,clientRequestId:1,slideId:1},{unique:true,partialFilterExpression:{clientRequestId:{$type:'string'}}});
 StorySchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export default mongoose.model('Story', StorySchema);

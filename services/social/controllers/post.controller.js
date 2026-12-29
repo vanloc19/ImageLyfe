@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
 import { Post, User, Comment, StoryMusic, VirtualInteraction } from '@imagelyfe/db';
 import { VIRTUAL_HOME_FEED, VIRTUAL_REELS_FEED, buildPostMatchQuery, findSeedCommentBaseLikes, getPostBaseLikes, getSeedCommentSummaryForPost, getSeedCommentsSliceForPost, getVirtualPostById, getVirtualPostsByUsername, getVirtualUserByIdentifier, isVanlocPost, isVirtualCommentId, isVirtualPostId, getCache, setCache, getOrSetCache, invalidateFeedCaches, invalidateUserCaches, parseFeedSeed, seededShuffle, ENGAGEMENT_POINTS, isPostIndexWorthy, normalizeQualityCaptionKey, pingPublicPaths } from '@imagelyfe/common';
-import { uploadImage, uploadVideo, deleteMedia } from '@imagelyfe/media';
+import { resolveAssets, attachAssets, deleteUploaded, uploadImage, uploadVideo, deleteMedia } from '@imagelyfe/media';
 import {
   createCommentForPost,
   createCommentForReel,
@@ -30,13 +30,24 @@ export const createPost = async (req, res) => {
       });
     }
 
+    const clientRequestId = req.body.assets ? req.body.clientRequestId : undefined;
+    const verified = req.body.assets && await resolveAssets(authorId,'post',req.body);
+    if (verified) {
+      const saved = await Post.findOne({author:authorId,clientRequestId}).populate('author','username profilePicture fullName checkMark').lean();
+      if (saved) {
+        await attachPostToUser(authorId, saved._id);
+        invalidateFeedCaches();
+        invalidateUserCaches(authorId);
+        return res.json({success:true,post:saved});
+      }
+    }
     const incomingFiles = [
       ...(Array.isArray(req.files?.files) ? req.files.files : []),
       ...(Array.isArray(req.files?.file) ? req.files.file : []),
       ...(req.file ? [req.file] : []),
     ].slice(0, 10);
 
-    if (incomingFiles.length === 0) {
+    if (!verified && incomingFiles.length === 0) {
       return res
         .status(400)
         .json({ success: false, message: "Không có file nào được tải lên" });
@@ -75,7 +86,7 @@ export const createPost = async (req, res) => {
     }
 
     // Upload all media items in parallel for dramatically faster multi-photo publishing
-    const mediaItems = await Promise.all(
+    const mediaItems = verified ? verified.map(({secure_url, ...item}) => ({...item, url:secure_url})) : await Promise.all(
       preparedFiles.map(async ({ file, itemType }, idx) => {
         const uploaded =
           itemType === "video"
@@ -153,6 +164,7 @@ export const createPost = async (req, res) => {
     const verifiedTagIds = taggedUserDocs.map((u) => u._id);
 
     const newPost = new Post({
+      clientRequestId,
       caption,
       desc,
       fileUrl: primary.url,
@@ -169,6 +181,7 @@ export const createPost = async (req, res) => {
     });
 
     await newPost.save();
+    if (verified) await attachAssets(authorId,clientRequestId,req.body.assets.flatMap(a=>[a.assetId,a.posterAssetId].filter(Boolean)));
 
     // Notify tagged users (non-blocking, excluding self)
     if (taggedUserDocs.length > 0) {
@@ -259,7 +272,8 @@ export const createPost = async (req, res) => {
       post: realtimePost,
     });
   } catch (error) {
-    console.error("Lỗi khi tạo bài viết:", error);
+    if (error.uploadStatus) return res.status(error.uploadStatus).json({success:false,message:error.message});
+    console.error('Lỗi khi tạo bài viết:', error.name);
     res.status(500).json({ success: false, message: "Lỗi máy chủ" });
   }
 };
@@ -299,55 +313,27 @@ export const deletePostById = async (req, res) => {
     }
 
     const destroyTargets = new Map();
-    if (Array.isArray(post.media)) {
-      for (const item of post.media) {
-        if (item?.publicId) {
-          destroyTargets.set(item.publicId, {
-            publicId: item.publicId,
-            provider: item.provider || null,
-            storageKey: item.storageKey || null,
-            url: item.url,
-            resourceType: item.type === "video" ? "video" : "image",
-          });
-        }
-        if (item?.posterPublicId) {
-          destroyTargets.set(item.posterPublicId, {
-            publicId: item.posterPublicId,
-            provider: "imagekit",
-            storageKey: item.posterStorageKey || null,
-            url: item.posterUrl,
-            resourceType: "image",
-          });
-        }
+    const collect = (storageKey, publicId, provider, url, resourceType) => {
+      const key = storageKey || publicId;
+      if (key && !destroyTargets.has(key)) {
+        destroyTargets.set(key, {storageKey, publicId, provider, url, resourceType});
       }
+    };
+    for (const item of [...(post.media || []), post]) {
+      if (!item) continue;
+      collect(item.storageKey, item.publicId || item.filePublicId, item.provider, item.url || item.fileUrl, item.type === 'video' ? 'video' : 'image');
+      collect(item.posterStorageKey, item.posterPublicId, 'imagekit', item.posterUrl, 'image');
     }
-    if (post.filePublicId && !destroyTargets.has(post.filePublicId)) {
-      destroyTargets.set(post.filePublicId, {
-        publicId: post.filePublicId,
-        provider: post.provider || null,
-        storageKey: post.storageKey || null,
-        url: post.fileUrl,
-        resourceType: post.type === "video" ? "video" : "image",
-      });
-    }
-    if (post.posterPublicId && !destroyTargets.has(post.posterPublicId)) {
-      destroyTargets.set(post.posterPublicId, {
-        publicId: post.posterPublicId,
-        provider: "imagekit",
-        storageKey: post.posterStorageKey || null,
-        url: post.posterUrl,
-        resourceType: "image",
-      });
-    }
+    await post.deleteOne();
     for (const target of destroyTargets.values()) {
       try {
+        if (target.storageKey && await deleteUploaded(target.storageKey)) continue;
         await deleteMedia(target);
       } catch (deleteError) {
-        console.error("Lỗi khi xóa file media:", deleteError);
+        console.warn('Chưa dọn được tệp bài viết:', deleteError.name);
       }
     }
 
-    await post.deleteOne();
     await detachPostFromUser(currentUserId, postId);
     void awardEngagementPoints([
       { userId: currentUserId, delta: -ENGAGEMENT_POINTS.POST_CREATED },

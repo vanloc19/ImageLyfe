@@ -19,7 +19,7 @@ import {
   prefetchReelsWindow,
   type PrefetchableReel,
 } from "@/utils/mediaPrefetch";
-import { getVideoPosterUrl } from "@/utils/mediaUrl";
+import { getOptimizedImageUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 
 export const PROFILE_TTL_MS = 300_000;
 export const PROFILE_POSTS_TTL_MS = 300_000;
@@ -75,7 +75,7 @@ export async function fetchAndCacheProfile(
     if (res?.user) {
       writeProfileToCache(res.user, norm);
       if (res.user.profilePicture) {
-        prefetchImage(res.user.profilePicture);
+        prefetchImage(getOptimizedImageUrl(res.user.profilePicture, 320, 'avatar'));
       }
       return res.user;
     }
@@ -117,7 +117,7 @@ export async function fetchAndCacheProfilePosts<T = unknown>(params: {
         const poster = getVideoPosterUrl(url, firstMedia?.posterUrl);
         if (poster) prefetchImage(poster);
       } else {
-        prefetchImage(url);
+        prefetchImage(getOptimizedImageUrl(url, undefined, 'thumb'));
       }
     });
 
@@ -135,7 +135,7 @@ export async function fetchAndCacheHighlights(
     const list = await getUserHighlights(norm);
     writeSWR(getProfileHighlightsCacheKey(norm), list, { persist: true });
     list.slice(0, 6).forEach((h) => {
-      if (h?.coverUrl) prefetchImage(h.coverUrl);
+      if (h?.coverUrl) prefetchImage(getOptimizedImageUrl(h.coverUrl, 176, 'thumb'));
     });
     return list;
   });

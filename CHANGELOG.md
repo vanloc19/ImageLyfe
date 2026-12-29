@@ -4,6 +4,12 @@ All notable changes to ImageLyfe, built from the repository git history.
 
 ## Unreleased
 
+### Shared uploads and mobile composer
+- Upload directly to ImageKit and R2 through one persistent browser queue, with interrupted-transfer recovery, private chat delivery and duplicate-publication protection.
+- Show background post progress on the profile, keep Messenger media pending inline, and share success/error feedback across upload and account operations.
+- Preserve original video audio, allow Reel segments up to three minutes, and keep the mobile Post/Story editor full-height with an inline grid of selected media.
+- Watch gateway workspace dependencies in development so controller and model changes reload automatically.
+
 ### Mobile playback
 - Use the same video preload and audio policy on iPhone as on other phones. Remove whole-video Blob prefetching and support vertical Reel swipes without native snap prediction.
 - Start audio on confirmed Reels and Story swipes before the transition finishes. Keep passing clips silent and respect mute, manual pause and call interruptions.

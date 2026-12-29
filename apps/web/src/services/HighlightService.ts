@@ -49,7 +49,13 @@ export async function createHighlight(payload: {
   items?: HighlightItem[];
   files?: File[];
   coverUrl?: string;
-}): Promise<Highlight> {
+}, requestId = crypto.randomUUID() as string): Promise<Highlight> {
+  const {enqueue,legacy} = await import('@/upload/engine');
+  if (!legacy) {
+    const {files=[],...data}=payload;
+    const result=await enqueue({id:requestId,purpose:'highlight',files,data}) as {highlight:Highlight};
+    return result.highlight;
+  }
   const hasFiles = Array.isArray(payload.files) && payload.files.length > 0;
   let body: BodyInit;
 
@@ -95,6 +101,11 @@ export async function updateHighlight(
     coverUrl?: string;
   }
 ): Promise<{ highlight?: Highlight; deleted?: boolean }> {
+  const {enqueue,legacy} = await import('@/upload/engine');
+  if (!legacy) {
+    const {files=[],...data}=payload;
+    return await enqueue({id:crypto.randomUUID(),purpose:'highlight',files,data:{...data,highlightId:id}}) as {highlight?:Highlight;deleted?:boolean};
+  }
   const hasFiles = Array.isArray(payload.files) && payload.files.length > 0;
   let body: BodyInit;
 

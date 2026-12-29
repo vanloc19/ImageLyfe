@@ -97,6 +97,10 @@ app.head('/', (req, res) => {
 // Archive story hết hạn mỗi 15 phút (mỗi phút gây tải DB/CPU thừa trên Render free)
 cron.schedule('*/15 * * * *', async () => {
   await archiveExpiredStories();
+  if (process.env.UPLOAD_CLEANUP === '1') {
+    const { sweepUploads } = await import('@imagelyfe/media');
+    await sweepUploads().catch(() => console.warn('Chưa dọn được phiên tải lên.'));
+  }
 });
 
 const PORT = process.env.PORT || 5000;
