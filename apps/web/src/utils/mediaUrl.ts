@@ -17,8 +17,8 @@ function isCompactMobileViewport(): boolean {
 export function getImageKitUrl(url: string, width = 1080): string {
   if (!IMAGEKIT_REGEX.test(url)) return url;
   const [base, query] = url.split("?");
-  if (/[?&](tr=|\/tr:)/.test(query || "")) return url;
   const params = new URLSearchParams(query || "");
+  if (params.has("tr") || base.includes("/tr:")) return url;
   params.set("tr", `w-${width},q-auto,f-auto`);
   return `${base}?${params.toString()}`;
 }

@@ -3,8 +3,10 @@
 import React from "react";
 import {
   applyVideoCrossOrigin,
+  canRouteVideoAudio,
   claimStoryVideo,
   markStoryVideoUnlocked,
+  prepareVideoAudio,
   releaseStoryVideo,
 } from "@/utils/iosVideoPool";
 import {
@@ -19,6 +21,7 @@ export interface StoryPooledVideoHostProps {
   src: string;
   poster?: string;
   muted: boolean;
+  routeEmbeddedAudio: boolean;
   autoPlay?: boolean;
   fitClass: string;
   setVideoRef: React.Dispatch<React.SetStateAction<HTMLVideoElement | null>>;
@@ -31,6 +34,7 @@ export function StoryPooledVideoHost({
   src,
   poster,
   muted,
+  routeEmbeddedAudio,
   autoPlay = true,
   fitClass,
   setVideoRef,
@@ -80,7 +84,8 @@ export function StoryPooledVideoHost({
       setVideoRefRef.current((prev) => (prev === video ? null : prev));
     };
 
-    const video = claimStoryVideo(ownerId, host, handleReleased, src);
+    const routeAudio = routeEmbeddedAudio && canRouteVideoAudio(src) && canRouteVideoAudio(playableSrc);
+    const video = claimStoryVideo(ownerId, host, handleReleased, src, routeAudio);
     if (!video) {
       releaseBlobPin();
       return;
@@ -113,7 +118,7 @@ export function StoryPooledVideoHost({
     // Poster overlay is rendered at z-[2] above the video until frame 0 decodes,
     // preventing black flash and hiding iOS Safari's unstarted video chrome completely.
     video.removeAttribute("poster");
-    applyVideoCrossOrigin(video, playableSrc);
+    applyVideoCrossOrigin(video, playableSrc, routeAudio);
 
     const markReadyIfDecoded = () => {
       if (disposed) return;
@@ -150,10 +155,11 @@ export function StoryPooledVideoHost({
       if (disposed) return;
       if (video.src.startsWith("blob:")) {
         invalidateVideoBlobUrl(src);
-        applyVideoCrossOrigin(video, src);
+        applyVideoCrossOrigin(video, src, routeAudio);
         video.src = src;
         video.load();
         if (autoPlayRef.current && !isActiveCallMediaLocked()) {
+          if (routeAudio) prepareVideoAudio(video);
           void video.play().catch(() => {});
         }
       }
@@ -193,18 +199,12 @@ export function StoryPooledVideoHost({
 
     // Start playback immediately before paint instead of waiting for a second render+effect cycle.
     if (autoPlayRef.current && video.paused && !isActiveCallMediaLocked()) {
+      if (routeAudio) prepareVideoAudio(video);
       const p = video.play();
       if (p && typeof p.then === "function") {
         p.then(() => {
-          if (disposed || video.dataset.poolOwner !== ownerId) {
-            try {
-              video.pause();
-              video.muted = true;
-            } catch {
-              // Ignore stale pause errors
-            }
-            return;
-          }
+          // A newer layout effect can already be playing this same pooled element.
+          if (disposed || video.dataset.poolOwner !== ownerId) return;
           if (!video.muted) {
             markStoryVideoUnlocked();
           }
@@ -236,7 +236,7 @@ export function StoryPooledVideoHost({
       releaseStoryVideo(ownerId);
       setVideoRefRef.current((prev) => (prev === video ? null : prev));
     };
-  }, [storyId, src]);
+  }, [storyId, src, routeEmbeddedAudio]);
 
   React.useEffect(() => {
     const video = videoNodeRef.current;

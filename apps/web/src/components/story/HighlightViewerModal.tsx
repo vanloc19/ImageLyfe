@@ -26,13 +26,18 @@ import {
 import type { Highlight } from "@/services/HighlightService";
 import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 import {
+  canRouteVideoAudio,
   isMobileVideoEnvironment,
+  prepareVideoAudio,
+  releaseVideoAudio,
   shouldUseVideoCrossOrigin,
+  supportsVideoPreload,
 } from "@/utils/iosVideoPool";
 import AmbientGlow from "@/components/common/AmbientGlow";
 import ImagelyfeLogo from "@/components/common/BrandLogo";
 import { sendMessage as sendMessageApi } from "@/services/MessengerService";
 import { hasClientAuthSession } from "@/utils/authSession";
+import { isActiveCallMediaLocked, subscribeActiveCallMediaLock } from "@/utils/callMediaLock";
 import styles from "./HighlightViewerModal.module.scss";
 
 interface HighlightViewerModalProps {
@@ -96,6 +101,19 @@ export default function HighlightViewerModal({
   const [deleting, setDeleting] = useState(false);
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
 
+  const activeVideo = useRef<HTMLVideoElement | null>(null);
+  const bindVideo = useCallback((video: HTMLVideoElement | null) => {
+    const previous = activeVideo.current;
+    if (previous && previous !== video) {
+      previous.pause();
+      previous.muted = true;
+      releaseVideoAudio(previous);
+      if (previous.readyState >= 1) previous.currentTime = 0;
+    }
+    activeVideo.current = video;
+    setVideoEl(video);
+  }, []);
+
   // Smooth modal open/close animation states
   const [isMounted, setIsMounted] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
@@ -138,8 +156,11 @@ export default function HighlightViewerModal({
   const item = items[slideIdx];
   const slideKey = `${album?._id || albumIdx}:${item?._id || slideIdx}`;
   const isLiked = Boolean(likedSlides[slideKey]);
+  const callLocked = React.useSyncExternalStore(
+    subscribeActiveCallMediaLock, isActiveCallMediaLocked, () => false,
+  );
   const effectivePaused =
-    paused || isInputFocused || showMoreMenu || dragX !== 0;
+    paused || callLocked || isInputFocused || showMoreMenu || dragX !== 0;
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -237,13 +258,17 @@ export default function HighlightViewerModal({
 
   // Sync HTMLVideoElement play/pause with iOS webkit-playsinline + NotAllowedError muted fallback
   useEffect(() => {
-    if (!videoEl || item?.mediaType !== "video") return;
+    if (!videoEl || activeVideo.current !== videoEl || item?.mediaType !== "video") return;
+    let cancelled = false;
     videoEl.playsInline = true;
     videoEl.setAttribute("playsinline", "true");
     videoEl.setAttribute("webkit-playsinline", "true");
+    // Ref cleanup also mutes the element when React reattaches the same slide.
+    videoEl.muted = muted;
     if (effectivePaused) {
       videoEl.pause();
     } else {
+      prepareVideoAudio(videoEl);
       const p = videoEl.play();
       if (p && typeof p.catch === "function") {
         p.catch((err: unknown) => {
@@ -251,7 +276,7 @@ export default function HighlightViewerModal({
             err && typeof err === "object" && "name" in err
               ? String((err as { name?: string }).name)
               : "";
-          if (errName === "AbortError") return;
+          if (cancelled || activeVideo.current !== videoEl || errName === "AbortError") return;
           if (!videoEl.muted) {
             videoEl.muted = true;
             setMuted(true);
@@ -260,7 +285,8 @@ export default function HighlightViewerModal({
         });
       }
     }
-  }, [effectivePaused, videoEl, item?.mediaType]);
+    return () => { cancelled = true; };
+  }, [effectivePaused, videoEl, item?.mediaType, muted]);
 
   // Smooth pausable progress timer for image slides
   useEffect(() => {
@@ -328,17 +354,19 @@ export default function HighlightViewerModal({
     }
   };
 
-  const handleTouchEnd = () => {
+  const handleTouchEnd = (e: React.TouchEvent) => {
     const start = touchStartRef.current;
     touchStartRef.current = null;
-    if (!start || start.locked !== "x") {
+    if (e.type === "touchcancel" || !start || start.locked !== "x" || !e.changedTouches.length || e.touches.length) {
       setDragX(0);
       return;
     }
+    // The final touchmove can be coalesced when the finger reverses direction.
+    const dx = e.changedTouches[0].clientX - start.x;
     const threshold = 64;
-    if (dragX < -threshold && albumIdx < highlights.length - 1) {
+    if (dx < -threshold && albumIdx < highlights.length - 1) {
       selectAlbum(albumIdx + 1);
-    } else if (dragX > threshold && albumIdx > 0) {
+    } else if (dx > threshold && albumIdx > 0) {
       selectAlbum(albumIdx - 1);
     }
     setDragX(0);
@@ -346,6 +374,8 @@ export default function HighlightViewerModal({
 
   if (!album || !item) return null;
 
+  // The foreground viewer owns its next slide even when background pools are suspended.
+  const canWarmNext = supportsVideoPreload();
   const canGoPrev = slideIdx > 0 || albumIdx > 0;
   const canGoNext =
     slideIdx < items.length - 1 || albumIdx < highlights.length - 1;
@@ -510,6 +540,8 @@ export default function HighlightViewerModal({
           const isActive = offset === 0;
           const slotClass = getSlotClass(offset);
           const hlItems = hl.items || [];
+          const warmFirst = offset === 1 && slideIdx === items.length - 1 &&
+            hlItems[0]?.mediaType === "video" && canWarmNext;
           const hlCover = hl.coverUrl || hlItems[0]?.media || "";
 
           // Live finger-tracking override on mobile drag
@@ -596,79 +628,81 @@ export default function HighlightViewerModal({
               </button>
 
               {/* Active Media Sliding Track (smooth horizontal transition between slides) */}
-              {isActive && (
-                <>
-                  <div className={styles.mediaViewport}>
-                    <div
-                      className={styles.slideTrack}
-                      style={{
-                        transform: `translate3d(${-slideIdx * 100}%, 0, 0)`,
-                      }}
-                    >
-                      {hlItems.map((sl, sIdx) => {
-                        const isCurrentSlide = sIdx === slideIdx;
-                        const isNeighborSlide = Math.abs(sIdx - slideIdx) === 1;
-                        return (
-                          <div
-                            key={sl._id || sIdx}
-                            className={styles.slideItem}
-                          >
-                            {isCurrentSlide ? (
-                              sl.mediaType === "video" ? (
-                                <video
-                                  key={sl.media}
-                                  ref={setVideoEl}
-                                  src={getCompatibleVideoUrl(sl.media)}
-                                  poster={getVideoPosterUrl(sl.media, sl.posterUrl)}
-                                  crossOrigin={
-                                    shouldUseVideoCrossOrigin(sl.media)
-                                      ? "anonymous"
-                                      : undefined
+              {(isActive || warmFirst) && (
+                <div className={styles.mediaViewport} hidden={!isActive}>
+                  <div
+                    className={styles.slideTrack}
+                    style={{
+                      transform: `translate3d(${-slideIdx * 100}%, 0, 0)`,
+                    }}
+                  >
+                    {hlItems.map((sl, sIdx) => {
+                      const isCurrentSlide = isActive && sIdx === slideIdx;
+                      const preloadVideo = sl.mediaType === "video" &&
+                        (warmFirst ? sIdx === 0 : sIdx === slideIdx + 1 && canWarmNext);
+                      const isNeighborSlide = isActive && Math.abs(sIdx - slideIdx) === 1;
+                      const videoSrc = (isCurrentSlide || preloadVideo) && sl.mediaType === "video"
+                        ? getCompatibleVideoUrl(sl.media) : "";
+                      const routeAudio = canRouteVideoAudio(videoSrc);
+                      return (
+                        <div
+                          key={sl._id || sIdx}
+                          className={styles.slideItem}
+                        >
+                          {isCurrentSlide || preloadVideo ? (
+                            sl.mediaType === "video" ? (
+                              <video
+                                key={sl.media}
+                                ref={isCurrentSlide ? bindVideo : undefined}
+                                crossOrigin={routeAudio || shouldUseVideoCrossOrigin(sl.media) ? "anonymous" : undefined}
+                                src={videoSrc}
+                                poster={getVideoPosterUrl(sl.media, sl.posterUrl)}
+                                autoPlay={!routeAudio && isCurrentSlide && !effectivePaused}
+                                playsInline
+                                preload="auto"
+                                muted={!isCurrentSlide || muted}
+                                className={styles.mediaEl}
+                                onTimeUpdate={(e) => {
+                                  const v = e.currentTarget;
+                                  if (isCurrentSlide && v.duration > 0) {
+                                    setProgress(
+                                      Math.min(1, v.currentTime / v.duration),
+                                    );
                                   }
-                                  autoPlay
-                                  playsInline
-                                  preload="auto"
-                                  muted={muted}
-                                  className={styles.mediaEl}
-                                  onTimeUpdate={(e) => {
-                                    const v = e.currentTarget;
-                                    if (v.duration > 0) {
-                                      setProgress(
-                                        Math.min(1, v.currentTime / v.duration),
-                                      );
-                                    }
-                                  }}
-                                  onEnded={goNext}
-                                />
-                              ) : (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                  src={sl.media}
-                                  alt={sl.caption || hl.title}
-                                  className={styles.mediaEl}
-                                  draggable={false}
-                                />
-                              )
-                            ) : isNeighborSlide ? (
-                              // Render real poster/image for adjacent slides so slide transitions never flash black
+                                }}
+                                onEnded={isCurrentSlide ? goNext : undefined}
+                              />
+                            ) : (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img
-                                src={
-                                  sl.mediaType === "video"
-                                    ? getVideoPosterUrl(sl.media, sl.posterUrl) || hlCover
-                                    : sl.media
-                                }
-                                alt=""
+                                src={sl.media}
+                                alt={sl.caption || hl.title}
                                 className={styles.mediaEl}
                                 draggable={false}
                               />
-                            ) : null}
-                          </div>
-                        );
-                      })}
-                    </div>
+                            )
+                          ) : isNeighborSlide ? (
+                            // Render real poster/image for adjacent slides so slide transitions never flash black
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={
+                                sl.mediaType === "video"
+                                  ? getVideoPosterUrl(sl.media, sl.posterUrl) || hlCover
+                                  : sl.media
+                              }
+                              alt=""
+                              className={styles.mediaEl}
+                              draggable={false}
+                            />
+                          ) : null}
+                        </div>
+                      );
+                    })}
                   </div>
-
+                </div>
+              )}
+              {isActive && (
+                <>
                   {/* Active HUD (fades in smoothly as card expands into center) */}
                   <div
                     className={`${styles.activeHud} ${styles.activeHudVisible}`}

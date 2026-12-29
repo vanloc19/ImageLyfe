@@ -616,10 +616,9 @@
 
 /* Mobile TikTok-style Full-Bleed Layout */
 @media (max-width: 768px) {
-  /* Keep scroller and slides fixed at 100dvh forever so scroll-snap offsetTop NEVER shifts during swipe;
-     only shrink/expand .reelStage inside each slide to match mobile SiderBar visibility seamlessly. */
+  /* Only the controls clear the tab bar. Media must fill every snap slot. */
   .reelsPage {
-    --reel-h: calc(100dvh - 56px - var(--pwa-bottom-inset, 0px));
+    --reel-bottom: calc(56px + var(--pwa-bottom-inset, 0px));
     position: fixed;
     inset: 0;
     width: 100%;
@@ -633,8 +632,99 @@
     overscroll-behavior: none;
   }
 
-  .reelsPage.mobileNavHidden {
-    --reel-h: 100dvh;
+  .reelsPage.mobileNavHidden,
+  .reelsPage.reelsOverlayMode {
+    --reel-bottom: var(--pwa-bottom-inset, 0px);
+  }
+
+  .reelsPage.reelsOverlayMode {
+    z-index: 1300;
+    background-color: #000000;
+    clip-path: inset(0px 0px 0px 0px round 0px);
+    opacity: 1;
+    transition:
+      clip-path 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: clip-path, opacity;
+
+    .overlayHeader,
+    .actionRail,
+    .mobileMetaOverlay {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+      transition:
+        opacity 220ms cubic-bezier(0.22, 1, 0.36, 1) 70ms,
+        transform 240ms cubic-bezier(0.22, 1, 0.36, 1) 70ms;
+    }
+
+    &.reelsOverlayEntering,
+    &.reelsOverlayClosing {
+      .overlayHeader,
+      .actionRail,
+      .mobileMetaOverlay {
+        opacity: 0;
+        transform: translate3d(0, 10px, 0);
+        transition:
+          opacity 120ms ease,
+          transform 120ms ease;
+      }
+    }
+
+    &.reelsOverlayClosing {
+      transition:
+        clip-path 240ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 200ms cubic-bezier(0.22, 1, 0.36, 1) 40ms;
+    }
+  }
+
+  .overlayHeader {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1320;
+    height: calc(52px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 12px 0 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.52) 0%,
+      rgba(0, 0, 0, 0) 100%
+    );
+    pointer-events: none;
+  }
+
+  .overlayBackBtn {
+    width: 40px;
+    height: 40px;
+    border-radius: 9999px;
+    border: 0;
+    background: transparent;
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    pointer-events: auto;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 120ms ease, opacity 120ms ease;
+
+    &:active {
+      transform: scale(0.9);
+      opacity: 0.72;
+    }
+  }
+
+  .overlayTitle {
+    color: #ffffff;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
   }
 
   .reelsScroller {
@@ -663,8 +753,8 @@
 
   .reelStage {
     width: 100%;
-    height: var(--reel-h);
-    min-height: var(--reel-h);
+    height: 100%;
+    min-height: 100%;
     display: block;
     position: relative;
     overflow: hidden;
@@ -741,7 +831,7 @@
     right: 0;
     bottom: 0;
     z-index: 6;
-    padding: 48px 76px 18px 14px;
+    padding: 48px 76px calc(18px + var(--reel-bottom)) 14px;
     background: linear-gradient(
       to top,
       rgba(0, 0, 0, 0.78) 0%,
@@ -780,7 +870,7 @@
   .actionRail {
     position: absolute;
     right: 10px;
-    bottom: 18px;
+    bottom: calc(18px + var(--reel-bottom));
     width: 52px;
     padding: 0;
     gap: 16px;
@@ -788,14 +878,6 @@
   }
 
   .reelsPage.mobileNavHidden {
-    .mobileMetaOverlay {
-      padding-bottom: calc(18px + var(--pwa-bottom-inset, 0px));
-    }
-
-    .actionRail {
-      bottom: calc(18px + var(--pwa-bottom-inset, 0px));
-    }
-
     .toast {
       bottom: calc(24px + var(--pwa-bottom-inset, 0px));
     }

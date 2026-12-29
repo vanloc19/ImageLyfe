@@ -415,6 +415,11 @@ select {
   html,
   body {
     background-color: var(--ig-primary-background);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "kern" 1;
   }
 
   body::-webkit-scrollbar,

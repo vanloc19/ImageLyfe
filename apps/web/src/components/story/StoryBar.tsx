@@ -146,7 +146,7 @@ export default function StoryUserHome() {
     return <SeketonStory />;
   }
 
-  if (error) {
+  if (error && stories.length === 0) {
     return (
       <div className={`w-full ${styles.container}`}>
         <div className="px-4 py-3 text-center text-red-500">{error}</div>
@@ -155,7 +155,11 @@ export default function StoryUserHome() {
   }
 
   return (
-    <div className={`w-full ${styles.container}`}>
+    <div
+      className={`w-full ${styles.container}`}
+      data-story-bar="true"
+      data-no-tab-swipe="true"
+    >
       <div className={styles.railWrap}>
         {canSlidePrev && (
           <IgSlideArrow
@@ -178,8 +182,13 @@ export default function StoryUserHome() {
         <Swiper
           modules={[FreeMode]}
           slidesPerView="auto"
-          spaceBetween={16}
+          spaceBetween={12}
+          breakpoints={{ 769: { spaceBetween: 16 } }}
           freeMode={true}
+          threshold={8}
+          touchStartPreventDefault={false}
+          preventClicks={true}
+          preventClicksPropagation={true}
           onSwiper={(sw) => {
             swiperRef.current = sw;
             syncNavArrows(sw);

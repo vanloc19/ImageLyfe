@@ -40,6 +40,7 @@ import {
   type StoryAuthorCarouselItem,
   type Viewer,
   getStoryMediaFit,
+  shouldMuteStoryVideo,
 } from "./StoryTypes";
 
 function getSlotClass(offset: number): string {
@@ -266,18 +267,17 @@ const StoryUi: React.FC<StoryUiProps> = ({
     dir: CubeDragDir | null;
     progress: number;
     snapping: boolean;
-    snapShouldCommit: boolean;
+    outgoing: CubeFaceData | null;
     snapTimer: number | null;
     snapToken: number;
   }>({
     dir: null,
     progress: 0,
     snapping: false,
-    snapShouldCommit: false,
+    outgoing: null,
     snapTimer: null,
     snapToken: 0,
   });
-  const wasPlayingBeforeHoldRef = React.useRef<boolean>(false);
   const pendingTapSnapRef = React.useRef<{
     dir: CubeDragDir;
     token: number;
@@ -521,8 +521,6 @@ const StoryUi: React.FC<StoryUiProps> = ({
   hasPrevAuthorRef.current = hasPrevAuthor;
   const hasNextAuthorRef = React.useRef(hasNextAuthor);
   hasNextAuthorRef.current = hasNextAuthor;
-  const prevStoryRef = React.useRef(prevStory);
-  prevStoryRef.current = prevStory;
   const nextStoryRef = React.useRef(nextStory);
   nextStoryRef.current = nextStory;
   const onCommitSlideRef = React.useRef(onCommitSlide);
@@ -603,7 +601,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
     state.dir = null;
     state.progress = 0;
     state.snapping = false;
-    state.snapShouldCommit = false;
+    state.outgoing = null;
     state.snapToken += 1;
 
     const vp = cubeViewportRef.current;
@@ -634,54 +632,48 @@ const StoryUi: React.FC<StoryUiProps> = ({
     onCubeInteractingChangeRef.current?.(false);
   }, [resetCubeInlineStyles]);
 
+  const activeFace = React.useMemo<CubeFaceData | null>(() => story ? {
+    key: `${author._id}-${story._id}`,
+    author, stories, slideIndex: current, story, isOwner,
+  } : null, [author, stories, current, story, isOwner]);
+
+  // Commit only on release. Keep the outgoing face for the hinge, not its decoder.
+  const commitCubeTarget = React.useCallback((dir: CubeDragDir) => {
+    if (!activeFace) return;
+    const face = currentFaceRef.current;
+    const video = face?.querySelector("video");
+    const frame = face?.querySelector("canvas");
+    if (video && frame && video.dataset.poolOwner === `story:${activeFace.story._id}` &&
+        video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.videoWidth && video.videoHeight) {
+      // Freeze just this face before the pool moves. No encoding or pixel readback.
+      const scale = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight));
+      frame.width = Math.max(1, Math.round(video.videoWidth * scale));
+      frame.height = Math.max(1, Math.round(video.videoHeight * scale));
+      try {
+        frame.getContext("2d")?.drawImage(video, 0, 0, frame.width, frame.height);
+      } catch {
+        // The poster underneath remains visible if the frame is unavailable.
+      }
+    }
+    cubeActiveRef.current.outgoing = activeFace;
+    onCubeInteractingChangeRef.current?.(false);
+    const index = activeFace.slideIndex + (dir === "next" ? 1 : -1);
+    if (index >= 0 && index < activeFace.stories.length) {
+      onCommitSlideRef.current(index);
+    } else {
+      onCommitAuthorSwitchRef.current(dir);
+    }
+  }, [activeFace]);
+
   const finishCubeSnap = React.useCallback(
     (dir: CubeDragDir, shouldCommit: boolean, expectedToken: number) => {
-      const state = cubeActiveRef.current;
-      if (state.snapToken !== expectedToken) return;
-
-      if (shouldCommit) {
-        // Keep the cube locked on the incoming face (progress = 1, target on top)
-        // until React commits the new current slide/author in useLayoutEffect —
-        // eliminates the 1-frame flash back to the outgoing slide!
-        state.snapping = false;
-        state.progress = 1;
-        applyCubeFrame(dir, 1, false);
-        wasPlayingBeforeHoldRef.current = false;
-        onCubeInteractingChangeRef.current?.(false);
-
-        if (dir === "next") {
-          if (currentRef.current < storiesLenRef.current - 1) {
-            onCommitSlideRef.current(currentRef.current + 1);
-          } else if (hasNextAuthorRef.current) {
-            onCommitAuthorSwitchRef.current("next");
-          }
-        } else {
-          if (currentRef.current > 0) {
-            onCommitSlideRef.current(currentRef.current - 1);
-          } else if (hasPrevAuthorRef.current) {
-            onCommitAuthorSwitchRef.current("prev");
-          }
-        }
-
-        // Safety cleanup only if parent commit was a no-op (e.g., author fetch failed)
-        state.snapTimer = window.setTimeout(() => {
-          if (cubeActiveRef.current.snapToken === expectedToken) {
-            resetCubeInlineStyles();
-            setCubeDragDir(null);
-          }
-        }, 280);
-        return;
-      }
-
+      if (cubeActiveRef.current.snapToken !== expectedToken) return;
+      if (shouldCommit) applyCubeFrame(dir, 1, false);
       resetCubeInlineStyles();
       setCubeDragDir(null);
       onCubeInteractingChangeRef.current?.(false);
-      if (wasPlayingBeforeHoldRef.current) {
-        wasPlayingBeforeHoldRef.current = false;
-        setIsPlaying(true);
-      }
     },
-    [applyCubeFrame, resetCubeInlineStyles, setIsPlaying]
+    [applyCubeFrame, resetCubeInlineStyles]
   );
 
   // Immediately align mounted target face on the very frame React renders it (zero pop),
@@ -729,11 +721,12 @@ const StoryUi: React.FC<StoryUiProps> = ({
     );
   }, [isMobile, cubeDragDir, applyCubeFrame, finishCubeSnap]);
 
-  // Ensure cube transforms reset cleanly whenever author or active slide changes (e.g. instant tap cut)
+  // A release changes the active slide before the hinge has finished turning.
   React.useLayoutEffect(() => {
+    if (isMobile && cubeActiveRef.current.outgoing) return;
     resetCubeInlineStyles();
     setCubeDragDir(null);
-  }, [author._id, current, story?._id, resetCubeInlineStyles]);
+  }, [isMobile, author._id, current, story?._id, resetCubeInlineStyles]);
 
   React.useEffect(() => {
     return () => {
@@ -751,9 +744,9 @@ const StoryUi: React.FC<StoryUiProps> = ({
       }
       state.dir = dir;
       state.snapping = true;
-      state.snapShouldCommit = shouldCommit;
       state.snapToken += 1;
       const token = state.snapToken;
+      if (shouldCommit) commitCubeTarget(dir);
 
       if (Math.abs(targetProgress - state.progress) < 0.005) {
         state.progress = targetProgress;
@@ -783,7 +776,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
         finishCubeSnap(dir, shouldCommit, token);
       }, CUBE_SNAP_DURATION_MS + 40);
     },
-    [applyCubeFrame, finishCubeSnap]
+    [applyCubeFrame, finishCubeSnap, commitCubeTarget]
   );
 
   const triggerCubeTap = React.useCallback(
@@ -791,21 +784,6 @@ const StoryUi: React.FC<StoryUiProps> = ({
       const canGoNext =
         currentRef.current < storiesLenRef.current - 1 || hasNextAuthorRef.current;
       const canGoPrev = currentRef.current > 0 || hasPrevAuthorRef.current;
-
-      // Rapid tap while a cube animation is already in flight: flush the
-      // in-flight target AND advance for this new tap so every single tap
-      // moves exactly 1 slide (A1 -> A2 -> A3 -> B1) with zero dropped taps.
-      if (cubeActiveRef.current.snapping || cubeActiveRef.current.dir) {
-        const activeDir = cubeActiveRef.current.dir;
-        resetCubeInlineStyles();
-        setCubeDragDir(null);
-        onCubeInteractingChangeRef.current?.(false);
-        if (activeDir === "next") nextStoryRef.current();
-        else if (activeDir === "prev") prevStoryRef.current();
-        if (dir === "next") nextStoryRef.current();
-        else if (canGoPrev) prevStoryRef.current();
-        return;
-      }
 
       if (dir === "next" && !canGoNext) {
         nextStoryRef.current();
@@ -828,13 +806,12 @@ const StoryUi: React.FC<StoryUiProps> = ({
       state.dir = dir;
       state.progress = 0;
       state.snapping = true;
-      state.snapShouldCommit = true;
       state.snapToken += 1;
       pendingTapSnapRef.current = { dir, token: state.snapToken };
-      onCubeInteractingChangeRef.current?.(true);
       setCubeDragDir(dir);
+      commitCubeTarget(dir);
     },
-    [resetCubeInlineStyles]
+    [commitCubeTarget]
   );
 
   // Mobile gestures:
@@ -846,18 +823,8 @@ const StoryUi: React.FC<StoryUiProps> = ({
   // - Mouse drag (> 45px): prevStory() / nextStory()
   const handleCardPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest("button, input, textarea, a")) return;
-    if (isMobile && cubeActiveRef.current.snapping) {
-      const { dir, snapShouldCommit } = cubeActiveRef.current;
-      if (snapShouldCommit && dir) {
-        resetCubeInlineStyles();
-        setCubeDragDir(null);
-        onCubeInteractingChangeRef.current?.(false);
-        if (dir === "next") nextStoryRef.current();
-        else prevStoryRef.current();
-      } else {
-        cancelCubeInteraction();
-      }
-    }
+    // The previous release already advanced once. Interrupt only its animation.
+    if (isMobile && cubeActiveRef.current.snapping) cancelCubeInteraction();
     const rect = e.currentTarget.getBoundingClientRect();
     const now = performance.now();
     pointerDownRef.current = {
@@ -872,7 +839,6 @@ const StoryUi: React.FC<StoryUiProps> = ({
       samples: [{ x: e.clientX, t: now }],
     };
     wasPausedByHoldRef.current = false;
-    wasPlayingBeforeHoldRef.current = isPlaying;
     clearHoldPauseTimer();
     // PC click is a pause/resume toggle handled on pointer-up; do not arm
     // the mobile press-and-hold pause for a desktop mouse.
@@ -885,7 +851,9 @@ const StoryUi: React.FC<StoryUiProps> = ({
         isPlayingRef.current
       ) {
         wasPausedByHoldRef.current = true;
-        setIsPlaying(false);
+        // A mobile hold can become a swipe. Suspend the gesture, not the user's play intent.
+        if (isMobile) onCubeInteractingChangeRef.current?.(true);
+        else setIsPlaying(false);
       }
     }, 220);
   };
@@ -979,10 +947,6 @@ const StoryUi: React.FC<StoryUiProps> = ({
           resetCubeInlineStyles();
           setCubeDragDir(null);
           onCubeInteractingChangeRef.current?.(false);
-          if (wasPlayingBeforeHoldRef.current) {
-            wasPlayingBeforeHoldRef.current = false;
-            setIsPlaying(true);
-          }
           return;
         }
 
@@ -997,7 +961,10 @@ const StoryUi: React.FC<StoryUiProps> = ({
           !isStaleMotion && samples.length >= 2 && last.t - first.t >= 16
             ? (last.x - first.x) / (last.t - first.t)
             : 0;
-        const progress = cubeActiveRef.current.progress;
+        // The last move may have been coalesced, especially on a reversal.
+        const dx = e.clientX - start.x;
+        const width = Math.max(1, cubeViewportRef.current?.clientWidth || start.cardWidth);
+        const progress = (dir === "next" ? -dx : dx) / width;
         const wantsCommit =
           !cancelled &&
           canDragInDir(dir) &&
@@ -1013,7 +980,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
 
       if (wasPausedByHoldRef.current) {
         wasPausedByHoldRef.current = false;
-        setIsPlaying(true);
+        onCubeInteractingChangeRef.current?.(false);
         return;
       }
 
@@ -1053,7 +1020,6 @@ const StoryUi: React.FC<StoryUiProps> = ({
     resetCubeInlineStyles,
     startCubeSnap,
     triggerCubeTap,
-    setIsPlaying,
   ]);
 
   // Prevent iOS Safari elastic bounce / horizontal back-swipe while actively rotating the cube
@@ -1187,6 +1153,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
     story?.expiresAt,
     story?.mediaType,
     story?.mediaUrl,
+    story?.posterUrl,
   ]);
 
   const activeAuthorIdx = Math.max(
@@ -1209,7 +1176,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
         const nextSlide = stories[nextIdx];
         if (!nextSlide) return null;
         return {
-          key: `${author._id}-${nextSlide._id}-${nextIdx}`,
+          key: `${author._id}-${nextSlide._id}`,
           author,
           stories,
           slideIndex: nextIdx,
@@ -1220,7 +1187,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
       if (!hasNextAuthor) return null;
       if (nextAuthorPreview?.story) {
         return {
-          key: `author-${nextAuthorPreview.author._id}-${nextAuthorPreview.story._id}`,
+          key: `${nextAuthorPreview.author._id}-${nextAuthorPreview.story._id}`,
           author: nextAuthorPreview.author,
           stories: [nextAuthorPreview.story],
           slideIndex: 0,
@@ -1254,7 +1221,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
       const prevSlide = stories[prevIdx];
       if (!prevSlide) return null;
       return {
-        key: `${author._id}-${prevSlide._id}-${prevIdx}`,
+        key: `${author._id}-${prevSlide._id}`,
         author,
         stories,
         slideIndex: prevIdx,
@@ -1265,7 +1232,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
     if (!hasPrevAuthor) return null;
     if (prevAuthorPreview?.story) {
       return {
-        key: `author-${prevAuthorPreview.author._id}-${prevAuthorPreview.story._id}`,
+        key: `${prevAuthorPreview.author._id}-${prevAuthorPreview.story._id}`,
         author: prevAuthorPreview.author,
         stories: [prevAuthorPreview.story],
         slideIndex: 0,
@@ -1385,9 +1352,8 @@ const StoryUi: React.FC<StoryUiProps> = ({
                   src={getCompatibleVideoUrl(s.mediaUrl)}
                   poster={posterSrc}
                   autoPlay={isPlaying}
-                  muted={
-                    s.audioUrl ? s.muteOriginalAudio !== false : isMuted
-                  }
+                  muted={shouldMuteStoryVideo(s, isMuted)}
+                  routeEmbeddedAudio={!shouldMuteStoryVideo(s, false)}
                   fitClass={fitClassForThisSlide}
                   setVideoRef={setVideoRef}
                   onLoadedMetadata={(video) => {
@@ -1514,7 +1480,8 @@ const StoryUi: React.FC<StoryUiProps> = ({
     face: CubeFaceData,
     role: "current" | "target"
   ) => {
-    const isPrimary = role === "current";
+    const isCurrentFace = role === "current";
+    const isPrimary = face.key === activeFace?.key;
     const activeDir = cubeDragDir || cubeActiveRef.current.dir;
     const geom = activeDir
       ? getCubeFaceGeometry(activeDir, role, cubeActiveRef.current.progress)
@@ -1522,11 +1489,11 @@ const StoryUi: React.FC<StoryUiProps> = ({
     return (
       <div
         key={face.key}
-        ref={isPrimary ? currentFaceRef : targetFaceRef}
+        ref={isCurrentFace ? currentFaceRef : targetFaceRef}
         data-story-cube-face={role}
         className={styles.storyCubeFace}
         style={{
-          zIndex: isPrimary
+          zIndex: isCurrentFace
             ? cubeActiveRef.current.progress >= 0.99
               ? 1
               : 2
@@ -1680,6 +1647,13 @@ const StoryUi: React.FC<StoryUiProps> = ({
         {/* Media fills the cube face */}
         <div className="w-full h-full flex items-center justify-center overflow-hidden relative">
           {renderSlideMedia(face.story, isPrimary)}
+          {isCurrentFace && face.story.mediaType.startsWith("video") && (
+            <canvas
+              hidden={isPrimary}
+              aria-hidden="true"
+              className={`absolute inset-0 z-[2] w-full h-full pointer-events-none ${storyFitStyles[face.story._id] || "object-cover"}`}
+            />
+          )}
         </div>
 
         {/* Caption belongs to this face and rotates with it */}
@@ -1734,7 +1708,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
 
         {/* Subtle 3D cube depth shade anchored to the moving hinge crease */}
         <div
-          ref={isPrimary ? currentShadeRef : targetShadeRef}
+          ref={isCurrentFace ? currentShadeRef : targetShadeRef}
           className={styles.storyCubeShade}
           style={
             geom
@@ -1749,18 +1723,11 @@ const StoryUi: React.FC<StoryUiProps> = ({
     );
   };
 
-  const currentFaceData: CubeFaceData | null = story
-    ? {
-        key: `${author._id}-${story._id}-${current}`,
-        author,
-        stories,
-        slideIndex: current,
-        story,
-        isOwner,
-      }
-    : null;
-  const targetFaceData =
-    isMobile && cubeDragDir ? resolveTargetFace(cubeDragDir) : null;
+  const outgoing = isMobile && cubeDragDir ? cubeActiveRef.current.outgoing : null;
+  const currentFaceData = outgoing ?? activeFace;
+  const targetFaceData = outgoing && outgoing.key !== activeFace?.key
+    ? activeFace
+    : isMobile && cubeDragDir ? resolveTargetFace(cubeDragDir) : null;
 
   const modalNode = (
     <div
@@ -1885,7 +1852,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
 
           return (
             <div
-              key={item.author._id}
+              key={isMobile ? "mobile-stage" : item.author._id}
               data-story-card-offset={offset}
               className={`${styles.storyCardSlot} ${slotClass}`}
             >

@@ -26,6 +26,7 @@ interface SingleSlotPoolState {
   owner: PoolOwner | null;
   parkingAttr: string;
   parkingHost: HTMLDivElement | null;
+  standby?: HTMLVideoElement;
 }
 
 const feedPool: SingleSlotPoolState = {
@@ -72,18 +73,63 @@ export function isMobileVideoEnvironment(): boolean {
 // an arbitrary pub-*.r2.dev bucket may still omit ACAO, and setting
 // crossOrigin="anonymous" on a non-CORS response can make desktop browsers
 // reject playback entirely.
-const CORS_MEDIA_HOSTS = new Set(
-  (process.env.NEXT_PUBLIC_MEDIA_ORIGINS || "")
-    .split(",")
-    .map((origin) => {
-      try {
-        return new URL(origin.trim()).hostname.toLowerCase();
-      } catch {
-        return "";
+const mediaOrigins = (process.env.NEXT_PUBLIC_MEDIA_ORIGINS || "")
+  .split(",")
+  .flatMap((origin) => {
+    try {
+      return [new URL(origin.trim())];
+    } catch {
+      return [];
+    }
+  });
+const CORS_MEDIA_HOSTS = new Set(mediaOrigins.map(url => url.hostname));
+
+// Chromium can stall moving frames when switching from muted to native audio.
+// Only CORS-readable media can use Web Audio, and the binding is permanent.
+let videoAudioContext: AudioContext | undefined;
+const routedVideos = new WeakMap<HTMLVideoElement, { source: MediaElementAudioSourceNode; connected: boolean }>();
+
+export function canRouteVideoAudio(src: string): boolean {
+  // A foreground player can start while its dialog suspends background preloads.
+  if (!src || typeof window === "undefined" || !supportsVideoPreload() || !window.AudioContext) return false;
+  try {
+    const url = new URL(src, window.location.href);
+    if (url.protocol === "blob:") return url.origin === window.location.origin;
+    return (url.protocol === "https:" || url.protocol === "http:") &&
+      (url.origin === window.location.origin || mediaOrigins.some(o => o.origin === url.origin));
+  } catch {
+    return false;
+  }
+}
+
+export function prepareVideoAudio(video: HTMLVideoElement): void {
+  if (video.crossOrigin !== "anonymous" || !canRouteVideoAudio(video.src)) return;
+  try {
+    videoAudioContext ??= new window.AudioContext();
+    if (videoAudioContext.state !== "running") return;
+    const route = routedVideos.get(video);
+    if (route) {
+      if (!route.connected) {
+        route.source.connect(videoAudioContext.destination);
+        route.connected = true;
       }
-    })
-    .filter(Boolean)
-);
+    } else if (video.paused) {
+      // Bind before the first play, including while metadata is still loading.
+      const source = videoAudioContext.createMediaElementSource(video);
+      source.connect(videoAudioContext.destination);
+      routedVideos.set(video, { source, connected: true });
+    }
+  } catch {
+    // A restricted browser or a player already bound elsewhere keeps its own output.
+  }
+}
+
+export function releaseVideoAudio(video: HTMLVideoElement): void {
+  const route = routedVideos.get(video);
+  if (!route?.connected) return;
+  route.source.disconnect();
+  route.connected = false;
+}
 
 export function isVideoCorsHost(url?: string | null): boolean {
   if (!url || !/^https?:\/\//i.test(url)) return false;
@@ -106,9 +152,10 @@ export function shouldUseVideoCrossOrigin(src?: string | null): boolean {
 
 export function applyVideoCrossOrigin(
   video: HTMLVideoElement,
-  src?: string | null
+  src?: string | null,
+  routeAudio = false,
 ): void {
-  if (shouldUseVideoCrossOrigin(src) && src && src.startsWith("http")) {
+  if (routeAudio || (shouldUseVideoCrossOrigin(src) && src?.startsWith("http"))) {
     video.crossOrigin = "anonymous";
   } else {
     video.removeAttribute("crossorigin");
@@ -252,11 +299,90 @@ function primePoolVideo(pool: SingleSlotPoolState): void {
   }
 }
 
+let standbyPaused = false;
+export function pauseStandby(paused: boolean): void {
+  standbyPaused = paused;
+  if (paused) {
+    clearStandby(feedPool);
+    clearStandby(storyPool);
+  }
+}
+
+export function canPreloadNextVideo(): boolean {
+  return !standbyPaused && supportsVideoPreload();
+}
+
+export function supportsVideoPreload(): boolean {
+  if (!isMobileVideoEnvironment() || isIOSWebKit() || typeof navigator === "undefined") return false;
+  const connection = (navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string };
+  }).connection;
+  return !connection?.saveData && connection?.effectiveType !== "slow-2g";
+}
+
+function clearStandby(pool: SingleSlotPoolState): void {
+  const video = pool.standby;
+  if (!video) return;
+  pool.standby = undefined;
+  video.removeAttribute("src");
+  video.load();
+  video.remove();
+}
+
+function warmPoolVideo(pool: SingleSlotPoolState, url?: string | null, routeEmbeddedAudio = false): void {
+  if (!url || !canPreloadNextVideo() || url === pool.video?.dataset.poolSrc) {
+    clearStandby(pool);
+    return;
+  }
+  if (typeof document === "undefined") return;
+  // ponytail: keep one forward candidate per pool; distant jumps stream normally.
+  const video = pool.standby ?? (pool.standby = createPooledVideo(pool));
+  if (video.dataset.poolSrc === url && !video.error) return;
+  video.muted = true;
+  applyVideoCrossOrigin(video, url, routeEmbeddedAudio && canRouteVideoAudio(url));
+  video.dataset.poolSrc = url;
+  video.src = url;
+  video.load();
+}
+
+function promoteStandby(pool: SingleSlotPoolState, expectedSrc?: string): void {
+  const standby = pool.standby;
+  // Reuse an in-flight request too; the player separately gates frame visibility.
+  if (!standby || !canPreloadNextVideo() || standby.dataset.poolSrc !== expectedSrc || standby.error) return;
+  if (pool.owner) pauseAllPoolVideos(pool);
+  discardPoolVideo(pool);
+  pool.video = standby;
+  pool.standby = undefined;
+}
+
+function discardPoolVideo(pool: SingleSlotPoolState): void {
+  const outgoing = pool.video;
+  if (!outgoing) return;
+  pool.video = null;
+  outgoing.pause();
+  releaseVideoAudio(outgoing);
+  outgoing.removeAttribute("src");
+  outgoing.load();
+  outgoing.remove();
+  delete outgoing.dataset.poolOwner;
+}
+
+function videoForSource(pool: SingleSlotPoolState, expectedSrc: string | undefined, routeAudio: boolean) {
+  // A MediaElementSource cannot be detached to restore native output.
+  if (pool.video && routedVideos.has(pool.video) &&
+      (pool.video.dataset.poolSrc !== expectedSrc || !routeAudio)) {
+    discardPoolVideo(pool);
+  }
+  return ensurePoolVideo(pool);
+}
+
 function claimPoolVideo(
   pool: SingleSlotPoolState,
   ownerId: string,
   host: HTMLElement,
-  onReleased: () => void
+  onReleased: () => void,
+  expectedSrc?: string,
+  routeAudio = false,
 ): HTMLVideoElement | null {
   if (pool.owner && pool.owner.id !== ownerId) {
     const prev = pool.owner;
@@ -268,7 +394,8 @@ function claimPoolVideo(
     }
   }
 
-  const video = ensurePoolVideo(pool);
+  if (!pool.owner) promoteStandby(pool, expectedSrc);
+  const video = videoForSource(pool, expectedSrc, routeAudio);
   if (!video) return null;
 
   pool.owner = { id: ownerId, onReleased };
@@ -346,19 +473,18 @@ export function markSharedVideoUnlocked(): void {
   feedPool.unlocked = true;
 }
 
-// Kept as a no-op export for callers; single-element architecture eliminates standby decoder contention & audio-lock loss.
-export function warmSharedVideoUrl(_url?: string | null): void {
-  void _url;
+export function warmSharedVideoUrl(url?: string | null, routeEmbeddedAudio = false): void {
+  warmPoolVideo(feedPool, url, routeEmbeddedAudio);
 }
 
 export function claimSharedVideo(
   ownerId: string,
   host: HTMLElement,
   onReleased: () => void,
-  _expectedSrc?: string
+  expectedSrc?: string,
+  routeAudio = false,
 ): HTMLVideoElement | null {
-  void _expectedSrc;
-  return claimPoolVideo(feedPool, ownerId, host, onReleased);
+  return claimPoolVideo(feedPool, ownerId, host, onReleased, expectedSrc, routeAudio);
 }
 
 export function releaseSharedVideo(ownerId: string): void {
@@ -392,8 +518,10 @@ export function prepareStoryVideoOnGesture(
     return;
   }
   const actualSrc = playableUrl?.trim() || expectedSrc;
+  const routeAudio = !muted && canRouteVideoAudio(expectedSrc) && canRouteVideoAudio(actualSrc);
 
-  const video = ensurePoolVideo(storyPool);
+  promoteStandby(storyPool, expectedSrc);
+  const video = videoForSource(storyPool, expectedSrc, routeAudio);
   if (!video) return;
 
   try {
@@ -406,7 +534,7 @@ export function prepareStoryVideoOnGesture(
     video.loop = false;
     video.muted = muted;
     video.volume = 1;
-    applyVideoCrossOrigin(video, actualSrc);
+    applyVideoCrossOrigin(video, actualSrc, routeAudio);
     delete video.dataset.poolIdle;
     delete video.dataset.userPaused;
 
@@ -427,6 +555,7 @@ export function prepareStoryVideoOnGesture(
       }
     }
 
+    if (routeAudio) prepareVideoAudio(video);
     const p = video.play();
     if (p && typeof p.then === "function") {
       p.then(() => {
@@ -446,18 +575,22 @@ export function markStoryVideoUnlocked(): void {
   storyPool.unlocked = true;
 }
 
-export function warmStoryVideoUrl(_url?: string | null): void {
-  void _url;
+export function warmStoryVideoUrl(url?: string | null, routeEmbeddedAudio = false): void {
+  warmPoolVideo(storyPool, url, routeEmbeddedAudio);
+}
+
+export function isStoryVideoStandby(media: HTMLMediaElement): boolean {
+  return media === storyPool.standby;
 }
 
 export function claimStoryVideo(
   ownerId: string,
   host: HTMLElement,
   onReleased: () => void,
-  _expectedSrc?: string
+  expectedSrc?: string,
+  routeAudio = false,
 ): HTMLVideoElement | null {
-  void _expectedSrc;
-  return claimPoolVideo(storyPool, ownerId, host, onReleased);
+  return claimPoolVideo(storyPool, ownerId, host, onReleased, expectedSrc, routeAudio);
 }
 
 export function releaseStoryVideo(ownerId: string): void {
@@ -473,7 +606,9 @@ export function pauseAllStoryVideos(): void {
 export function primeSharedVideoOnGesture(): void {
   if (typeof window === "undefined") return;
 
-  unlockWebAudioContext();
+  // The Reel context already provides the gesture unlock; don't prime a second one.
+  if (videoAudioContext?.state === "suspended") void videoAudioContext.resume().catch(() => {});
+  else if (!videoAudioContext) unlockWebAudioContext();
   if (storyPool.owner) {
     primePoolVideo(storyPool);
   } else {

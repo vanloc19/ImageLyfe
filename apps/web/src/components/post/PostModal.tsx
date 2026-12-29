@@ -459,10 +459,12 @@ export default function PostModal({
     };
   }, [detail]);
 
-  // Capture base route ONCE when modal mounts, acquire video modal lock, and restore on unmount
-  useEffect(() => {
+  // Child layout effects run first, so enable autoplay only after pausing the feed.
+  const [hasPlaybackLock, setHasPlaybackLock] = useState(false);
+  useLayoutEffect(() => {
     if (detail) return;
     acquireVideoModalLock();
+    setHasPlaybackLock(true);
     previousUrl.current = window.location.pathname + window.location.search;
     return () => {
       const snapshot = captureModalPlaybackSnapshot();
@@ -780,20 +782,12 @@ export default function PostModal({
           <div
             key={currentPost._id}
             className={`relative z-[1] w-full h-full flex items-center justify-center ${styles.mediaFadeStage}`}
-            style={
-              activeMediaDims && desktopGeometry && mediaAspect < 0.85
-                ? {
-                    width: `min(100%, ${Math.round(desktopGeometry.modalH * mediaAspect)}px)`,
-                    height: "100%",
-                    borderRadius: "8px",
-                    overflow: "hidden",
-                  }
-                : undefined
-            }
           >
             <MediaCarousel
               postId={currentPost._id}
               items={mediaItems}
+              mediaRatios={mediaRatios}
+              isMobile={isMobileViewport}
               alt={
                 currentPost.caption || currentPost.author?.username || "Post"
               }
@@ -806,7 +800,7 @@ export default function PostModal({
               }
               rounded={!isMobileViewport}
               dotsPlacement="overlay"
-              autoPlayVideo
+              autoPlayVideo={detail || hasPlaybackLock}
               initialIndex={safeInitialSlideIndex}
               initialVideoTime={initialVideoTime}
               initialPosterUrl={initialPosterUrl}

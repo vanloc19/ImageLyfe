@@ -10,7 +10,7 @@ import React, {
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Clapperboard, X } from "lucide-react";
+import { ChevronLeft, Clapperboard, X } from "lucide-react";
 import type { Post } from "@/types/Home";
 import {
   deletePostById,
@@ -21,10 +21,6 @@ import {
 import { followUserApi } from "@/services/UserService";
 import { useUser } from "@/hooks/useUser";
 import { useHandleUserClick } from "@/hooks/useHandleUserClick";
-import {
-  acquireVideoModalLock,
-  releaseVideoModalLock,
-} from "@/components/common/VideoPlayer";
 import { isIOSStandalonePwa } from "@/components/common/IOSDetector";
 import PostSetting, { MenuItem } from "@/components/post/PostSettingModal";
 import Comment from "@/components/post/CommentList";
@@ -40,14 +36,19 @@ import {
   writeSWR,
 } from "@/utils/fastCache";
 import { prefetchReelsWindow } from "@/utils/mediaPrefetch";
+import { canPreloadNextVideo, warmSharedVideoUrl } from "@/utils/iosVideoPool";
 import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
 import { hasClientAuthSession } from "@/utils/authSession";
-import { warmSharedVideoUrl } from "@/utils/iosVideoPool";
+import { useVirtualizer } from "@/hooks/useVirtualizer";
 import { IgChevronDownIcon, IgChevronUpIcon } from "./ReelsIcons";
 import {
   REPOSTED_STORAGE_KEY,
   SAVED_STORAGE_KEY,
   extractReelIdFromLocation,
+  getAlignedReelSnapTarget,
+  getReelAudioTarget,
+  getReelSnapTarget,
+  getReelVideoMedia,
   persistIdSet,
   readStoredIdSet,
 } from "./ReelHelpers";
@@ -63,21 +64,91 @@ import styles from "./ReelsView.module.scss";
 let reelsViewportCache: ReelsViewportSnapshot | null = null;
 let hasMountedReelsOnce = false;
 
+export interface ReelsOverlayRect {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+function buildClipInsetFromRect(rect?: ReelsOverlayRect | null): string {
+  if (!rect || typeof window === "undefined") {
+    return "inset(8% 0% 8% 0% round 12px)";
+  }
+  const vw = Math.max(1, window.innerWidth);
+  const vh = Math.max(1, window.innerHeight);
+  const top = Math.max(0, Math.round(rect.top));
+  const left = Math.max(0, Math.round(rect.left));
+  const right = Math.max(0, Math.round(vw - (rect.left + rect.width)));
+  const bottom = Math.max(0, Math.round(vh - (rect.top + rect.height)));
+  return `inset(${top}px ${right}px ${bottom}px ${left}px round 0px)`;
+}
+
 export default function ReelsView({
   initialReelId,
+  initialReel,
+  initialTime = 0,
+  originRect = null,
+  onBack,
 }: {
   initialReelId?: string;
+  initialReel?: ReelPost;
+  initialTime?: number;
+  originRect?: ReelsOverlayRect | null;
+  onBack?: () => void;
 } = {}) {
+  const isOverlayMode = Boolean(onBack);
+  const [overlayPhase, setOverlayPhase] = useState<
+    "entering" | "open" | "closing"
+  >(() => (isOverlayMode ? "entering" : "open"));
+  const closeTimerRef = useRef<number | null>(null);
   const router = useRouter();
   const { user } = useUser();
   const handleAuthorClick = useHandleUserClick();
 
-  const [reels, setReels] = useState<ReelPost[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [reels, setReels] = useState<ReelPost[]>(() =>
+    initialReel ? [initialReel] : [],
+  );
+  const [loading, setLoading] = useState(() => !initialReel);
+
+  // Discarded renders of the lazy overlay can start media requests even off-DOM.
+  const [canMountPlayers, setCanMountPlayers] = useState(!isOverlayMode);
+  useLayoutEffect(() => {
+    if (!isOverlayMode) return;
+    setCanMountPlayers(true);
+  }, [isOverlayMode]);
+
+  // Smooth Instagram expand animation from the tapped Home video rect on open
+  useEffect(() => {
+    if (!isOverlayMode) return;
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        setOverlayPhase("open");
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+    };
+  }, [isOverlayMode]);
+
+  const handleAnimatedBack = useCallback(() => {
+    if (!onBack) return;
+    if (closeTimerRef.current) return;
+    setOverlayPhase("closing");
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      onBack();
+    }, 240);
+  }, [onBack]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const activeIndexRef = useRef(activeIndex);
+  activeIndexRef.current = activeIndex;
   // True while the scroller is moving so outgoing Reels stop audio immediately
   // instead of waiting for the debounced activeIndex commit.
   const [isScrolling, setIsScrolling] = useState(false);
@@ -143,6 +214,7 @@ export default function ReelsView({
 
       // Instant 0ms restore when returning via Back from a profile/post to the exact reel & scroll position
       if (
+        !isOverlayMode &&
         !append &&
         pageNum === 1 &&
         resolvedTargetId &&
@@ -172,7 +244,7 @@ export default function ReelsView({
 
       // When switching fresh to /reels from another page (not Back-from-profile),
       // rotate to a brand-new feed seed so users always discover fresh Reels!
-      if (!append && pageNum === 1) {
+      if (!isOverlayMode && !append && pageNum === 1) {
         if (!resolvedTargetId && hasMountedReelsOnce) {
           reelsSeedRef.current = resetSessionFeedSeed("reels");
           isFreshReelsVisitRef.current = true;
@@ -194,8 +266,8 @@ export default function ReelsView({
       const cacheKey = `reels:page1:${seed}`;
 
       // Instant hydration from pre-warmed boot cache or persisted SWR on page 1 (skip stale latest on fresh page switch)
-      let hadInstantCache = false;
-      if (!append && pageNum === 1 && !isFreshReelsVisitRef.current) {
+      let hadInstantCache = Boolean(initialReel && !append && pageNum === 1);
+      if (!isOverlayMode && !append && pageNum === 1 && !isFreshReelsVisitRef.current) {
         const warm =
           readSWR<{ reels: ReelPost[]; hasMore: boolean }>(cacheKey, 180_000) ||
           readSWR<{ reels: ReelPost[]; hasMore: boolean }>(
@@ -252,16 +324,22 @@ export default function ReelsView({
         if (append) setLoadingMore(true);
         else if (!hadInstantCache) setLoading(true);
 
-        const res = await dedupeRequest(`req:reels:${pageNum}:${seed}`, () =>
-          getReels(pageNum, 14, seed),
-        );
+        // Reuse the boot page, but pin the exact Home media only in this viewer.
+        const cached = isOverlayMode && pageNum === 1
+          ? readSWR<{ reels: ReelPost[]; hasMore: boolean }>(cacheKey, 180_000)
+          : null;
+        const res = cached?.isFresh && cached.data.reels?.length
+          ? cached.data
+          : await dedupeRequest(`req:reels:page${pageNum}:${seed}`, () =>
+              getReels(pageNum, 14, seed),
+            );
         let list: ReelPost[] = Array.isArray(res?.reels)
           ? res.reels
           : Array.isArray(res?.posts)
             ? res.posts
             : [];
 
-        if (!append && pageNum === 1 && list.length > 0) {
+        if (!append && pageNum === 1 && !cached?.isFresh && list.length > 0) {
           writeSWR(
             cacheKey,
             { reels: list, hasMore: Boolean(res?.hasMore) },
@@ -274,8 +352,13 @@ export default function ReelsView({
           );
         }
 
-        // If opened via /reels/[id], pin that specific reel at index 0 cleanly
-        if (!append && resolvedTargetId) {
+        // If opened via Home video overlay, keep the tapped video pinned at index 0
+        if (!append && initialReel) {
+          list = [
+            initialReel,
+            ...list.filter((p) => p._id !== initialReel._id),
+          ];
+        } else if (!append && resolvedTargetId) {
           const idx = list.findIndex((p) => p._id === resolvedTargetId);
           if (idx > 0) {
             const [found] = list.splice(idx, 1);
@@ -320,7 +403,7 @@ export default function ReelsView({
         setLoadingMore(false);
       }
     },
-    [initialReelId],
+    [initialReelId, initialReel, isOverlayMode],
   );
 
   // Sync active reel ID into URL bar (/reels/<id>) as user scrolls — preserve Next.js history state!
@@ -328,6 +411,7 @@ export default function ReelsView({
   // crawlers and canonical URL resolution see `/reels` cleanly until the user actually scrolls.
   const hasScrolledReelsRef = useRef(Boolean(initialReelId));
   useEffect(() => {
+    if (isOverlayMode) return;
     if (activeIndex > 0) {
       hasScrolledReelsRef.current = true;
     }
@@ -344,10 +428,11 @@ export default function ReelsView({
       }
     }, 200);
     return () => window.clearTimeout(timer);
-  }, [activeIndex, reels]);
+  }, [activeIndex, reels, isOverlayMode]);
 
   // Keep in-memory viewport snapshot synced so Back from profile restores exact reel & feed order
   useEffect(() => {
+    if (isOverlayMode) return;
     if (reels.length === 0) return;
     const active = reels[activeIndex];
     if (!active?._id) return;
@@ -361,7 +446,7 @@ export default function ReelsView({
       followingMap,
       pendingRestore: reelsViewportCache?.pendingRestore ?? false,
     };
-  }, [reels, activeIndex, page, hasMore, followingMap]);
+  }, [reels, activeIndex, page, hasMore, followingMap, isOverlayMode]);
 
   // Restore exact slide scroll position synchronously before first paint when returning via Back
   useLayoutEffect(() => {
@@ -499,7 +584,11 @@ export default function ReelsView({
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [commentReelId, isMobile]);
 
+  // Replaying the mount effect is not another visit: keep the warmed seed and list.
+  const initialLoadRef = useRef<typeof loadReelsPage | null>(null);
   useEffect(() => {
+    if (initialLoadRef.current === loadReelsPage) return;
+    initialLoadRef.current = loadReelsPage;
     loadReelsPage(1, false);
   }, [loadReelsPage]);
 
@@ -581,108 +670,175 @@ export default function ReelsView({
     };
   }, [user?._id]);
 
-  const reelsIdsKey = reels.map((r) => r._id).join("|");
+  const hasReelsList = !loading && reels.length > 0;
+  const [slideHeight, setSlideHeight] = useState(800);
+  useLayoutEffect(() => {
+    const root = scrollerRef.current;
+    if (!hasReelsList || !root) return;
+    const measure = () => {
+      if (root.clientHeight) setSlideHeight(root.clientHeight);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [hasReelsList]);
 
-  // Track active slide via IntersectionObserver + passive scroll fallback inside the snap scroller
+  // Keep navigation and history on the committed slide until snap finishes.
+  const [snapTarget, setSnapTarget] = useState<number | null>(null);
+  const [audioTarget, setAudioTarget] = useState<number | null>(null);
+  const { startIndex } = useVirtualizer({
+    count: hasReelsList ? reels.length : 0,
+    estimatedItemHeight: slideHeight,
+    fixedItemHeight: slideHeight,
+    overscan: 0,
+    scrollMode: "container",
+    scrollContainerRef: scrollerRef,
+    onNearEnd: () => loadReelsPage(page + 1, true),
+    nearEndThreshold: 7 * slideHeight,
+    hasMore,
+    loading: loadingMore,
+  });
+  const previewIndex = isScrolling ? startIndex : activeIndex;
+  const canPreview = isMobile && canPreloadNextVideo();
+  const canPreviewRef = useRef(canPreview);
+  canPreviewRef.current = canPreview;
+  const incoming = canPreview && isScrolling && !commentReelId && !moreReel && overlayPhase === "open"
+    ? snapTarget : null;
+  const preloadIndex = canPreview
+    ? incoming ?? (previewIndex === activeIndex ? activeIndex + 1 : previewIndex)
+    : -1;
+  useEffect(() => {
+    if (isOverlayMode) return;
+    const next = reels[preloadIndex];
+    const media = next && getReelVideoMedia(next);
+    const url = media?.url || next?.fileUrl;
+    warmSharedVideoUrl(url ? getCompatibleVideoUrl(url) : null, !next?.fallbackAudio?.url);
+  }, [isOverlayMode, preloadIndex, reels, activeIndex]);
+  useEffect(() => {
+    if (!isOverlayMode) return () => warmSharedVideoUrl(null);
+  }, [isOverlayMode]);
+
+  // Appending a page must not reset a held gesture or its pending settle timer.
   useEffect(() => {
     const root = scrollerRef.current;
-    if (loading || !root || reels.length === 0) return;
+    if (!hasReelsList || !root) return;
 
-    slideRefs.current.length = reels.length;
-
-    const commitActiveSlide = (idx: number) => {
-      if (Number.isNaN(idx) || idx < 0 || idx >= reels.length) return;
-      if (restoringScrollIndexRef.current !== null) {
-        if (idx === restoringScrollIndexRef.current) {
-          restoringScrollIndexRef.current = null;
-        } else {
-          return;
-        }
-      }
-      setActiveIndex((prev) => (prev === idx ? prev : idx));
-    };
-
-    const syncFromScroll = () => {
-      const viewCenter = root.scrollTop + root.clientHeight / 2;
-      let bestIdx = 0;
-      let bestDist = Infinity;
-      for (let i = 0; i < reels.length; i += 1) {
-        const el = slideRefs.current[i];
-        if (!el) continue;
-        const center = el.offsetTop + el.offsetHeight / 2;
-        const dist = Math.abs(center - viewCenter);
-        if (dist < bestDist) {
-          bestDist = dist;
-          bestIdx = i;
-        }
-      }
-      commitActiveSlide(bestIdx);
+    const commitActiveSlide = () => {
+      if (!root.clientHeight) return;
+      const nearest = Math.round(root.scrollTop / root.clientHeight);
+      const idx = Math.max(0, Math.min(root.childElementCount - 1, nearest));
+      const restoring = restoringScrollIndexRef.current;
+      if (restoring !== null && restoring !== idx) return;
+      restoringScrollIndexRef.current = null;
+      setActiveIndex(idx);
     };
 
     let settleTimer: number | null = null;
-    let pendingObserverIdx: number | null = null;
+    let dragging = false;
+    let touchHeld = false;
+    let alignmentFrame = 0;
+    let predicted: HTMLElement | null = null;
+    let cancelled = false;
+    const revokeAudio = () => {
+      cancelAnimationFrame(alignmentFrame);
+      setAudioTarget(null);
+    };
+    const updateAudioTarget = () => {
+      if (!canPreviewRef.current || dragging || touchHeld || cancelled || restoringScrollIndexRef.current !== null) {
+        revokeAudio();
+        return;
+      }
+      cancelAnimationFrame(alignmentFrame);
+      const top = root.scrollTop;
+      const height = root.clientHeight;
+      // The browser can announce the destination before OR after touchend.
+      // Only the released, majority-visible destination may sound during momentum.
+      if (predicted?.parentElement === root) {
+        setAudioTarget(getReelAudioTarget(
+          top, height, root.childElementCount, activeIndexRef.current, Number(predicted.dataset.reelIndex),
+        ));
+        return;
+      }
+      // No native prediction: require a stable snap instead of guessing mid-fling.
+      setAudioTarget(null);
+      if (!height || Math.abs(top - Math.round(top / height) * height) > 1) return;
+      alignmentFrame = requestAnimationFrame(() => {
+        if (root.clientHeight !== height || restoringScrollIndexRef.current !== null) return;
+        setAudioTarget(getAlignedReelSnapTarget(root.scrollTop, top, height, root.childElementCount, activeIndexRef.current));
+      });
+    };
+    const onSnapChanging = (event: Event) => {
+      if (event.target !== root) return;
+      predicted = (event as Event & { snapTargetBlock?: HTMLElement | null }).snapTargetBlock ?? null;
+      updateAudioTarget();
+    };
     const beginScroll = () => {
       setIsScrolling(true);
     };
     const endScroll = () => {
       setIsScrolling(false);
+      setSnapTarget(null);
+      predicted = null;
+      cancelled = false;
+      revokeAudio();
     };
     const scheduleSettle = () => {
       if (settleTimer !== null) window.clearTimeout(settleTimer);
       settleTimer = window.setTimeout(() => {
         settleTimer = null;
-        const nextIdx = pendingObserverIdx;
-        pendingObserverIdx = null;
-        if (nextIdx !== null) {
-          commitActiveSlide(nextIdx);
-        } else {
-          syncFromScroll();
-        }
+        if (dragging || touchHeld) return;
+        commitActiveSlide();
         endScroll();
-      }, 16);
+      }, 100);
     };
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting && entry.intersectionRatio >= 0.55) {
-            const idx = Number((entry.target as HTMLElement).dataset.reelIndex);
-            // Debounce snap-index commits until scrolling settles so fast flicks never
-            // thrash the single shared <video> through intermediate slides.
-            if (Number.isNaN(idx)) continue;
-            pendingObserverIdx = idx;
-          }
-        }
-      },
-      { root, threshold: [0.55] },
-    );
-
-    slideRefs.current.forEach((el) => {
-      if (el) observer.observe(el);
-    });
-
+    const updateTarget = () => {
+      if (!canPreviewRef.current || restoringScrollIndexRef.current !== null) return;
+      setSnapTarget(dragging ? null : getReelSnapTarget(
+        root.scrollTop, root.clientHeight, root.childElementCount, activeIndexRef.current,
+      ));
+    };
     const onScroll = () => {
       beginScroll();
+      updateTarget();
+      updateAudioTarget();
       scheduleSettle();
     };
     const onScrollEnd = () => {
+      if (dragging || touchHeld) return;
       if (settleTimer !== null) {
         window.clearTimeout(settleTimer);
         settleTimer = null;
       }
-      pendingObserverIdx = null;
-      syncFromScroll();
+      commitActiveSlide();
       endScroll();
     };
+    const onTouchStart = () => {
+      touchHeld = true;
+      cancelled = false;
+      predicted = null;
+      revokeAudio();
+    };
     const onTouchMove = () => {
+      dragging = true;
+      revokeAudio();
+      setSnapTarget(null);
       beginScroll();
-      scheduleSettle();
     };
     const onWheel = () => {
       beginScroll();
+      predicted = null;
+      revokeAudio();
       scheduleSettle();
     };
-    const onTouchEnd = () => {
+    const onTouchEnd = (event: TouchEvent) => {
+      touchHeld = event.touches.length > 0;
+      if (touchHeld) return;
+      dragging = false;
+      cancelled = event.type === "touchcancel";
+      updateTarget();
+      updateAudioTarget();
       // Momentum scrolling that follows will keep rescheduling through onScroll;
       // a gesture that ends without scrolling settles here instead of staying stuck.
       scheduleSettle();
@@ -692,59 +848,37 @@ export default function ReelsView({
     };
 
     root.addEventListener("scroll", onScroll, { passive: true });
+    root.addEventListener("scrollsnapchanging", onSnapChanging);
     root.addEventListener("scrollend", onScrollEnd, { passive: true });
     root.addEventListener("wheel", clearPendingRestore, { passive: true });
     root.addEventListener("wheel", onWheel, { passive: true });
+    root.addEventListener("touchstart", onTouchStart, { passive: true });
     root.addEventListener("touchmove", clearPendingRestore, { passive: true });
     root.addEventListener("touchmove", onTouchMove, { passive: true });
     root.addEventListener("touchend", onTouchEnd, { passive: true });
     root.addEventListener("touchcancel", onTouchEnd, { passive: true });
 
-    syncFromScroll();
+    commitActiveSlide();
 
     return () => {
       if (settleTimer !== null) window.clearTimeout(settleTimer);
-      observer.disconnect();
       root.removeEventListener("scroll", onScroll);
+      root.removeEventListener("scrollsnapchanging", onSnapChanging);
       root.removeEventListener("scrollend", onScrollEnd);
       root.removeEventListener("wheel", clearPendingRestore);
       root.removeEventListener("wheel", onWheel);
+      cancelAnimationFrame(alignmentFrame);
+      root.removeEventListener("touchstart", onTouchStart);
       root.removeEventListener("touchmove", clearPendingRestore);
       root.removeEventListener("touchmove", onTouchMove);
       root.removeEventListener("touchend", onTouchEnd);
       root.removeEventListener("touchcancel", onTouchEnd);
     };
-  }, [reelsIdsKey, reels.length, loading]);
+  }, [hasReelsList]);
 
-  // Keep active+1/+2/+3 warm immediately. Waiting for the active video to
-  // finish buffering, or cancelling on `waiting`, makes every fast swipe pay
-  // a cold R2 request for the following slide.
   useEffect(() => {
-    if (reels.length === 0) return;
-    prefetchReelsWindow(reels, activeIndex, 3);
-    const nextReel = reels[activeIndex + 1];
-    if (nextReel) {
-      const nextMediaVid = Array.isArray(nextReel.media)
-        ? nextReel.media.find((m) => m?.type === "video" && m?.url)?.url
-        : undefined;
-      const nextRawUrl = nextMediaVid || nextReel.fileUrl;
-      if (nextRawUrl) {
-        warmSharedVideoUrl(getCompatibleVideoUrl(nextRawUrl));
-      }
-    }
-  }, [activeIndex, reels]);
-
-  // Preload next API page early (when <= 7 Reels remain) so the prefetch buffer always stays full
-  useEffect(() => {
-    if (
-      hasMore &&
-      !loadingMore &&
-      reels.length > 0 &&
-      activeIndex >= reels.length - 7
-    ) {
-      loadReelsPage(page + 1, true);
-    }
-  }, [activeIndex, hasMore, loadingMore, loadReelsPage, page, reels.length]);
+    if (reels.length) prefetchReelsWindow(reels, previewIndex, 3);
+  }, [previewIndex, reels]);
 
   const scrollToIndex = useCallback(
     (nextIndex: number) => {
@@ -999,12 +1133,15 @@ export default function ReelsView({
     : null;
 
   const mobileCommentOpen = isMobile && Boolean(activeCommentReel);
-  const hasReelsList = !loading && reels.length > 0;
   useBodyScrollLock(mobileCommentOpen);
 
   // Auto-hide mobile bottom SiderBar strictly on slide direction change (activeIndex) so JS NEVER fights touch scroll-snap
   // Disabled in iOS Add-to-Home-Screen (PWA standalone) where the bottom tab bar stays permanently pinned.
   useEffect(() => {
+    if (isOverlayMode) {
+      setMobileNavHidden(false);
+      return;
+    }
     if (!isMobile || !hasReelsList || isIOSStandalonePwa()) {
       setMobileNavHidden(false);
       prevNavIndexRef.current = 0;
@@ -1040,10 +1177,11 @@ export default function ReelsView({
       );
     }
     prevNavIndexRef.current = activeIndex;
-  }, [isMobile, hasReelsList, activeIndex]);
+  }, [isMobile, hasReelsList, activeIndex, isOverlayMode]);
 
   // Always restore mobile SiderBar on unmount from Reels
   useEffect(() => {
+    if (isOverlayMode) return;
     return () => {
       window.dispatchEvent(
         new CustomEvent("ig:mobile-nav-visibility", {
@@ -1051,16 +1189,7 @@ export default function ReelsView({
         }),
       );
     };
-  }, []);
-
-  // Pause active Reels video cleanly while mobile comment drawer is open, and resume on close
-  useEffect(() => {
-    if (!mobileCommentOpen) return;
-    acquireVideoModalLock();
-    return () => {
-      releaseVideoModalLock();
-    };
-  }, [mobileCommentOpen]);
+  }, [isOverlayMode]);
 
   if (loading) {
     return <ReelsLoadingSkeleton />;
@@ -1083,19 +1212,55 @@ export default function ReelsView({
     );
   }
 
+  const overlayClipStyle: React.CSSProperties | undefined = isOverlayMode
+    ? overlayPhase === "entering" || overlayPhase === "closing"
+      ? {
+          clipPath: buildClipInsetFromRect(originRect),
+          opacity: overlayPhase === "closing" ? 0.92 : 0.96,
+        }
+      : {
+          clipPath: "inset(0px 0px 0px 0px round 0px)",
+          opacity: 1,
+        }
+    : undefined;
+
   return (
     <div
+      data-reels-overlay={isOverlayMode ? "true" : undefined}
+      style={overlayClipStyle}
       className={`${styles.reelsPage} ${
-        mobileNavHidden ? styles.mobileNavHidden : ""
-      }`}
+        isOverlayMode ? styles.reelsOverlayMode : ""
+      } ${
+        isOverlayMode && overlayPhase === "entering"
+          ? styles.reelsOverlayEntering
+          : ""
+      } ${
+        isOverlayMode && overlayPhase === "closing"
+          ? styles.reelsOverlayClosing
+          : ""
+      } ${mobileNavHidden ? styles.mobileNavHidden : ""}`}
     >
+      {isOverlayMode && (
+        <div className={styles.overlayHeader}>
+          <button
+            type="button"
+            className={styles.overlayBackBtn}
+            onClick={handleAnimatedBack}
+            aria-label="Quay lại bảng tin"
+          >
+            <ChevronLeft size={28} strokeWidth={2} />
+          </button>
+          <span className={styles.overlayTitle}>Reels</span>
+        </div>
+      )}
+
       <div ref={scrollerRef} className={styles.reelsScroller}>
         {reels.map((reel, idx) => {
           const authorId = reel.author?._id || "";
           const isOwnPost = Boolean(user?._id && authorId === user._id);
-          // On mobile/iOS, window heavy ReelSlideCard mounts to [activeIndex - 1 .. activeIndex + 2]
-          // so WebKit never holds 14-42 off-screen <video>/layer trees that cause swipe jank.
-          const shouldMountCard = !isMobile || Math.abs(idx - activeIndex) <= 2;
+          // Keep snap targets stable, but only mount nearby players and the current owner.
+          const distance = Math.abs(idx - previewIndex);
+          const shouldMountCard = idx === activeIndex || distance <= 3;
           return (
             <div
               key={reel._id}
@@ -1105,15 +1270,19 @@ export default function ReelsView({
               data-reel-index={idx}
               className={styles.reelSlide}
             >
-              {shouldMountCard ? (
+              {canMountPlayers && shouldMountCard ? (
                 <ReelSlideCard
                   reel={reel}
                   isActive={idx === activeIndex}
-                  // Next Reel is pre-warmed directly in the standby iosVideoPool slot (0ms handoff, no duplicate download)
-                  preloadVideo={idx === activeIndex}
+                  silentPreview={idx === incoming}
+                  previewAudioAllowed={idx === incoming && idx === audioTarget}
+                  preloadNext={idx === preloadIndex}
+                  preloadVideo={idx >= previewIndex - 1 && idx <= previewIndex + 3}
                   pausedByOverlay={mobileCommentOpen}
                   isScrolling={isScrolling}
                   isMobile={isMobile}
+                  useSharedPool={!isOverlayMode}
+                  initialTime={isOverlayMode && idx === 0 ? initialTime : 0}
                   isOwnPost={isOwnPost}
                   isSaved={savedIds.has(reel._id)}
                   isReposted={repostedIds.has(reel._id)}

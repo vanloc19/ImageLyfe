@@ -19,12 +19,31 @@ export function formatReelCount(value: number): string {
   return value.toLocaleString("vi-VN");
 }
 
-export function getReelVideoUrl(post: ReelPost): string {
-  if (Array.isArray(post.media)) {
-    const vid = post.media.find((m) => m?.type === "video" && m?.url);
-    if (vid?.url) return vid.url;
-  }
-  return post.fileUrl;
+// Use the majority-visible slide, not the virtualizer's first partially visible row.
+export function getReelSnapTarget(top: number, height: number, count: number, active: number) {
+  if (height <= 0 || !count) return null;
+  const index = Math.max(0, Math.min(count - 1, Math.round(top / height)));
+  return index === active ? null : index;
+}
+
+// A prediction alone can point several slides ahead during a fling.
+export function getReelAudioTarget(
+  top: number, height: number, count: number, active: number, predicted: number | null,
+) {
+  if (predicted === null || Math.abs(top - predicted * height) >= height / 2) return null;
+  return getReelSnapTarget(top, height, count, active) === predicted ? predicted : null;
+}
+
+export function getAlignedReelSnapTarget(top: number, previousTop: number, height: number, count: number, active: number) {
+  if (top !== previousTop) return null;
+  const target = getReelSnapTarget(top, height, count, active);
+  return target !== null && Math.abs(top - target * height) <= 1 ? target : null;
+}
+
+export function getReelVideoMedia(post: ReelPost) {
+  return Array.isArray(post.media)
+    ? post.media.find((m) => m?.type === "video" && m?.url)
+    : undefined;
 }
 
 export function readStoredIdSet(key: string): Set<string> {

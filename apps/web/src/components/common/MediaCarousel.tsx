@@ -27,12 +27,22 @@ export function getPostMediaItems(
 interface MediaCarouselProps {
   postId?: string;
   items: PostMediaItem[];
+  mediaRatios: Record<number, number>;
+  isMobile: boolean;
   alt?: string;
   objectFit?: "cover" | "contain";
   rounded?: boolean;
   dotsPlacement?: "overlay" | "below";
   autoPlayVideo?: boolean;
   autoAdvance?: boolean;
+  forcePaused?: boolean;
+  showProgressBar?: boolean;
+  onVideoClick?: (
+    item: PostMediaItem,
+    index: number,
+    currentTime: number,
+    originRect?: { top: number; left: number; width: number; height: number },
+  ) => void;
   initialIndex?: number;
   initialVideoTime?: number;
   initialPosterUrl?: string;
@@ -102,12 +112,17 @@ function getImageLyfeDotLayout(active: number, total: number) {
 export default function MediaCarousel({
   postId,
   items,
+  mediaRatios,
+  isMobile,
   alt = "Post",
   objectFit = "cover",
   rounded = false,
   dotsPlacement = "overlay",
   autoPlayVideo = false,
   autoAdvance = false,
+  forcePaused = false,
+  showProgressBar = true,
+  onVideoClick,
   initialIndex = 0,
   initialVideoTime = 0,
   initialPosterUrl,
@@ -430,7 +445,7 @@ export default function MediaCarousel({
     const st = pointerStateRef.current;
     if (!st || st.pointerId !== e.pointerId) return;
 
-    if (st.lockedAxis === "x") {
+    if (st.lockedAxis === "x" && e.type === "pointerup") {
       try {
         e.currentTarget.releasePointerCapture(e.pointerId);
       } catch {
@@ -522,7 +537,7 @@ export default function MediaCarousel({
   };
 
   return (
-    <div className={styles.carouselRoot}>
+    <div className={styles.carouselRoot} data-media-carousel="true">
       <div
         ref={viewportRef}
         className={`${styles.viewport} ${rounded ? styles.viewportRounded : ""} ${
@@ -557,6 +572,15 @@ export default function MediaCarousel({
                 ? "metadata"
                 : "none";
             const shouldLoop = !(autoAdvance && hasMultiple);
+            const ratio = mediaRatios[idx];
+            const slideFit = isMobile && ratio < 1 ? "cover" : objectFit;
+            // Fit the entire player (including controls), not the viewport holding the arrows.
+            const playerStyle = slideFit === "contain" && ratio > 0
+              ? {
+                  width: `min(100%, ${ratio * 100}cqh)`,
+                  height: `min(100%, ${100 / ratio}cqw)`,
+                }
+              : undefined;
 
             return (
             <div key={`${item.url}-${idx}`} className={styles.slide}>
@@ -579,6 +603,8 @@ export default function MediaCarousel({
                       : 0
                   }
                   autoPlay={autoPlayVideo && idx === safeIndex}
+                  routeEmbeddedAudio={isMobile}
+                  forcePaused={forcePaused}
                   preload={slidePreload}
                   loop={shouldLoop}
                   onEnded={() => {
@@ -593,9 +619,31 @@ export default function MediaCarousel({
                     }
                   }}
                   playsInline
-                  objectFit={objectFit}
+                  objectFit={slideFit}
+                  containerStyle={playerStyle}
+                  showProgressBar={showProgressBar}
                   showFullscreen={showFullscreen}
                   isModalPlayer={isModalPlayer}
+                  onClick={
+                    onVideoClick
+                      ? (e) => {
+                          e.stopPropagation();
+                          const el = videoElsByIndexRef.current[idx];
+                          const time =
+                            el && Number.isFinite(el.currentTime)
+                              ? el.currentTime
+                              : 0;
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          if (el && !el.paused) el.pause();
+                          onVideoClick(item, idx, time, {
+                            top: rect.top,
+                            left: rect.left,
+                            width: rect.width,
+                            height: rect.height,
+                          });
+                        }
+                      : undefined
+                  }
                   onVideoElement={(el) => {
                     videoElsByIndexRef.current[idx] = el;
                     if (idx === safeIndex) {
@@ -634,7 +682,7 @@ export default function MediaCarousel({
                   }
                   draggable={false}
                   className={styles.slideImage}
-                  style={{ objectFit }}
+                  style={{ objectFit: slideFit }}
                   onLoad={(e) => {
                     const img = e.currentTarget;
                     recordDimensions(

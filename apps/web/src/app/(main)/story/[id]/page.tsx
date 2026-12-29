@@ -300,6 +300,10 @@ export default function StoryPageDetail() {
         story: {
           _id: raw._id,
           mediaUrl: raw.media,
+          posterUrl: raw.posterUrl,
+          audioUrl: raw.audio,
+          audioStart: raw.audioStart,
+          muteOriginalAudio: raw.muteOriginalAudio,
           mediaType: (raw.mediaType?.includes("video") ? "video" : "image") as
             | "image"
             | "video",

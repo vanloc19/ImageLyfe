@@ -111,6 +111,83 @@ test("mobile portrait story media fills screen, landscape stays contained", asyn
   assert.match(types, /if \(isMobileViewport\) return ratio < 1 \? "object-cover" : "object-contain";/);
 });
 
+test("a confirmed cube starts its destination on release, not in the transition-end callback", () => {
+  const finish = source.slice(source.indexOf("const finishCubeSnap"), source.indexOf("// Immediately align"));
+  assert.ok(finish.includes("resetCubeInlineStyles()"));
+  assert.doesNotMatch(finish, /onCommit(?:Slide|AuthorSwitch)Ref\.current/);
+  const snap = source.slice(source.indexOf("const startCubeSnap"), source.indexOf("// Mobile gestures:"));
+  assert.match(snap, /if \(shouldCommit\) commitCubeTarget\(dir\)/);
+  assert.match(snap, /pendingTapSnapRef\.current = \{ dir,[\s\S]*commitCubeTarget\(dir\)/);
+});
+
+test("a mobile hold that turns into an author swipe suspends only the gesture, not play intent", () => {
+  const hold = source.slice(source.indexOf("holdPauseTimerRef.current = window.setTimeout"), source.indexOf("// Window-level pointermove"));
+  assert.match(hold, /if \(isMobile\) onCubeInteractingChangeRef\.current\?\.\(true\);\s*else setIsPlaying\(false\);/);
+  const release = source.slice(source.indexOf("const handleEnd = (e: PointerEvent"), source.indexOf("const onUp = (e: PointerEvent"));
+  assert.match(release, /if \(wasPausedByHoldRef\.current\)[\s\S]*onCubeInteractingChangeRef\.current\?\.\(false\)/);
+  assert.doesNotMatch(release, /setIsPlaying\(true\)/);
+});
+
+test("calls suspend both Story viewers without releasing the pooled owner or overwriting manual pause", async () => {
+  const highlight = await readFile(new URL("../../apps/web/src/components/story/HighlightViewerModal.tsx", import.meta.url), "utf8");
+  assert.match(modalSource, /const effectivePlaying = isPlaying && !isViewersOpen && !isCubeDragging && !callLocked/);
+  assert.match(highlight, /const effectivePaused =\s*paused \|\| callLocked/);
+  for (const viewer of [modalSource, highlight]) {
+    assert.match(viewer, /useSyncExternalStore\(\s*subscribeActiveCallMediaLock,\s*isActiveCallMediaLocked/);
+  }
+});
+
+test("a Story author change cannot start a clip outside the viewer's mute and call policy", async () => {
+  const context = await readFile(new URL("../../apps/web/src/contexts/StoryContext.tsx", import.meta.url), "utf8");
+  const change = context.slice(context.indexOf("const getImmediateAuthorStories"), context.indexOf("const handleNextAuthor"));
+  assert.ok(change.includes("applyImmediateAuthor"));
+  assert.ok(!change.includes("prepareStoryVideoOnGesture("), "the pooled host applies the viewer's policy on commit");
+});
+
+test("late Story callbacks cannot pause a video reclaimed by another slide", () => {
+  const player = modalSource.slice(modalSource.indexOf("const isStaleVideoRun"), modalSource.indexOf("// Progress is clock-driven"));
+  assert.ok(player.includes("videoRef.dataset.poolOwner !== expectedOwner"));
+  assert.doesNotMatch(player, /if \(isStaleVideoRun\(\)\) \{\s*try \{\s*videoRef\.pause\(\)/);
+});
+
+test("the outgoing Story keeps its last video frame before the pool switches owners", () => {
+  const commit = source.slice(source.indexOf("const commitCubeTarget"), source.indexOf("const finishCubeSnap"));
+  assert.match(commit, /video\.dataset\.poolOwner[\s\S]*drawImage\(video,[\s\S]*onCommitSlideRef\.current/);
+  assert.doesNotMatch(commit, /toDataURL|toBlob/);
+  assert.ok(source.includes("<canvas") && source.includes("hidden={isPrimary}"));
+});
+
+test("closing Story clears both audio nodes even after swapping their roles", () => {
+  const close = modalSource.slice(modalSource.indexOf("const handleClose"), modalSource.indexOf("// Synchronously stop all pooled"));
+  assert.ok(close.includes("stopAndClearAudio(getStandbyAudio())"));
+  assert.ok(close.includes("const primary = primaryAudioRef.current;") && close.includes("stopAndClearAudio(primary)"));
+});
+
+test("the active Highlight restores the mute preference on ref reattachment", async () => {
+  const highlight = await readFile(new URL("../../apps/web/src/components/story/HighlightViewerModal.tsx", import.meta.url), "utf8");
+  const playback = highlight.slice(highlight.indexOf("// Sync HTMLVideoElement"), highlight.indexOf("const handleTouchStart"));
+  assert.ok(playback.includes("videoEl.muted = muted;") && playback.indexOf("videoEl.muted = muted;") < playback.indexOf("videoEl.play()"));
+});
+
+test("a cancelled Highlight swipe never selects another album", async () => {
+  const highlight = await readFile(new URL("../../apps/web/src/components/story/HighlightViewerModal.tsx", import.meta.url), "utf8");
+  const end = highlight.slice(highlight.indexOf("const handleTouchEnd"), highlight.indexOf("const canGoPrev"));
+  assert.match(end, /e\.type === "touchcancel"[\s\S]*setDragX\(0\);\s*return;[\s\S]*selectAlbum/);
+});
+
+test("a reversed Highlight swipe uses the release point even if the last move was coalesced", async () => {
+  const highlight = await readFile(new URL("../../apps/web/src/components/story/HighlightViewerModal.tsx", import.meta.url), "utf8");
+  const end = highlight.slice(highlight.indexOf("const handleTouchEnd"), highlight.indexOf("const canGoPrev"));
+  assert.match(end, /e\.changedTouches\[0\]\.clientX - start\.x/);
+  assert.doesNotMatch(end, /if \(dragX [<>]/);
+});
+
+test("a Story release back at the starting point cannot commit the last drag position", () => {
+  const release = source.slice(source.indexOf("const handleEnd = (e: PointerEvent"), source.indexOf("startCubeSnap(dir, wantsCommit)"));
+  assert.ok(release.includes("e.clientX - start.x"));
+  assert.ok(!release.includes("const progress = cubeActiveRef.current.progress"));
+});
+
 test("mobile story swipe uses custom 3D cube hinge with per-face chrome and no scroll-snap", () => {
   assert.doesNotMatch(scss, /scroll-snap-type:\s*x\s+mandatory/);
   assert.doesNotMatch(scss, /\.storyTrack\b/);

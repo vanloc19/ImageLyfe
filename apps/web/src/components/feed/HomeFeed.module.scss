@@ -18,7 +18,7 @@
 
   @media (max-width: 768px) {
     background-color: transparent;
-    padding-bottom: 16px;
+    padding-bottom: 14px;
     border: none;
 
     img {
@@ -35,36 +35,30 @@
     aspect-ratio: var(--mobile-video-aspect, 9 / 16) !important;
     /* Width-locked height ceiling so mobile browser toolbar collapse/expand never resizes feed videos */
     max-height: min(calc(100vw * 1.45), 620px);
-    border-radius: 0 !important;
+    border-radius: var(--ig-radius-media);
 
-    /* Pin VideoPlayer container directly to the post-max-height box so iOS Safari never shifts the bottom time bar on tall vertical videos */
+    /* Pin the player to the height-capped frame on mobile Safari. */
     > div {
       position: absolute !important;
       inset: 0 !important;
       width: 100% !important;
       height: 100% !important;
-      border-radius: 0 !important;
-    }
-
-    video {
-      width: 100% !important;
-      height: 100% !important;
-      border-radius: 0 !important;
     }
   }
 }
 
 .InteractionButtonContainer {
-  @media (max-width: 480px) {
-    padding: 16px 8px;
+  @media (max-width: 768px) {
+    padding: 10px 12px 6px;
   }
 }
 
 /* Mobile feed text/icon scale: closer to the Instagram app's readable sizes */
 @media (max-width: 768px) {
   .headerUsername {
-    font-size: var(--ig-text-body-size);
-    line-height: var(--ig-text-body-line);
+    font-size: 14px;
+    line-height: 18px;
+    letter-spacing: -0.01em;
 
     svg {
       width: 14px;
@@ -73,18 +67,20 @@
   }
 
   .headerTime {
-    font-size: var(--ig-text-meta-size);
-    line-height: var(--ig-text-meta-line);
+    font-size: 12px;
+    line-height: 15px;
+    letter-spacing: -0.005em;
   }
 
   .dotsButton svg {
-    width: 27px;
-    height: 27px;
+    width: 22px;
+    height: 22px;
   }
 
   .captionRow {
-    font-size: var(--ig-text-body-size);
-    line-height: var(--ig-text-body-line);
+    font-size: 14px;
+    line-height: 19px;
+    letter-spacing: -0.005em;
 
     svg {
       width: 14px;
@@ -93,8 +89,8 @@
   }
 
   .commentsLink {
-    font-size: var(--ig-text-body-size);
-    line-height: var(--ig-text-body-line);
+    font-size: 14px;
+    line-height: 18px;
   }
 }
 

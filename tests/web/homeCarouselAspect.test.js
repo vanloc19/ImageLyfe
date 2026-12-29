@@ -17,13 +17,24 @@ test("MediaCarousel exposes per-slide dimension reporting including cached image
   assert.match(carousel, /img\.complete\s*&&\s*img\.naturalWidth\s*>\s*0\s*&&\s*img\.naturalHeight\s*>\s*0/);
 });
 
+test("Home and comments anchor arrows to the pane and fit the player to each slide", async () => {
+  const modal = await readFile(new URL("../../apps/web/src/components/post/PostModal.tsx", import.meta.url), "utf8");
+  const css = await readFile(new URL("../../apps/web/src/components/common/MediaCarousel.module.scss", import.meta.url), "utf8");
+  assert.doesNotMatch(modal, /desktopGeometry\.modalH \* mediaAspect/);
+  assert.doesNotMatch(homeFeed, /buildVideoMatchFrameStyle\(false\)/);
+  for (const source of [homeFeed, modal]) assert.match(source, /mediaRatios=\{mediaRatios\}/);
+  assert.match(carousel, /containerStyle=\{/);
+  assert.match(css, /@media \(max-width: 768px\)\s*\{\s*\.navHitWrap\s*\{\s*display: none/);
+});
+
 test("HomeFeed probes all carousel slides and locks mixed-orientation posts to tallest slide height at full width", () => {
   assert.match(homeFeed, /const postMediaRatiosCache = new Map<string, Record<number, number>>\(\)/);
   assert.match(homeFeed, /mediaItems\.forEach\(\(item,\s*idx\)\s*=>/);
   assert.match(homeFeed, /const minCarouselRatio =/);
   assert.match(homeFeed, /maxCarouselRatio \/ minCarouselRatio > 1\.08/);
-  assert.match(homeFeed, /hasMixedCarouselAspect\s*\?\s*\{\s*width:\s*"100%"\s*\}/);
-  assert.match(homeFeed, /objectFit=\{hasMixedCarouselAspect \? "contain" : "cover"\}/);
+  assert.match(homeFeed, /w-full \[&>div>div:first-child\]:\[aspect-ratio:var\(--carousel-aspect\)\]/);
+  assert.match(homeFeed, /objectFit=\{!isMobileView \|\| hasMixedCarouselAspect \? "contain" : "cover"\}/);
+  assert.match(carousel, /isMobile && ratio < 1 \? "cover" : objectFit/);
   assert.match(homeFeed, /\[&>div>div:first-child\]:\[max-height:var\(--carousel-max-h\)\]/);
   assert.match(homeFeed, /onMediaDimensions=\{\(idx,\s*\{\s*width,\s*height\s*\}\)\s*=>/);
 });
