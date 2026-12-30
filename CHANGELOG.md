@@ -11,8 +11,8 @@ All notable changes to ImageLyfe, built from the repository git history.
 - Watch gateway workspace dependencies in development so controller and model changes reload automatically.
 
 ### Mobile playback
-- Stop preloading the next Home and Reel video through extra native players on iPhone; the Reels overlay no longer uses the shared pool.
-- Preload the next Story video on iPhone without replacing the player that holds sound permission.
+- Keep the gesture-authorized player on iPhone across Reel, Home overlay and Story transitions while preloading the next clip.
+- Restore Reel playback after reversing a swipe, align interrupted touch snaps and keep Reel and Story posters until the first frame is presented.
 - Keep Story video fit stable when returning to a slide (its poster no longer overrides the video size), and improve the tablet portrait layout.
 - Keep bounded video preloading without whole-video Blob caching. Retain gesture-owned native media on WebKit and support vertical Reel swipes without native snap prediction.
 - Stabilize mobile Reel sizing and swipe settling, cancel stale comment-close scroll corrections, and keep the mute button reachable without moving when its slider opens.

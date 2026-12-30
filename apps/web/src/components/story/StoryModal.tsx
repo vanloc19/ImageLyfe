@@ -27,6 +27,7 @@ import {
   pauseAllStoryVideos,
   prepareVideoAudio,
   primeStoryVideoOnGesture,
+  requiresMediaGestureElement,
   subscribeMediaGestureUnlock,
   warmStoryVideoUrl,
 } from "@/utils/iosVideoPool";
@@ -209,7 +210,12 @@ const StoryModal: React.FC<
   const claimAudio = useCallback((url: string, clipStart: number) => {
     const active = getAudioEl();
     if (active?.dataset.storySrc === url) return active;
-    const audio = selectStoryAudio(active, getStandbyAudio(), url, canPreloadNextVideo());
+    const audio = selectStoryAudio(
+      active,
+      getStandbyAudio(),
+      url,
+      canPreloadNextVideo() && !requiresMediaGestureElement(),
+    );
     if (!audio) return null;
     stopAndClearAudio(active);
     if (audio !== active) usingPreloadRef.current = !usingPreloadRef.current;

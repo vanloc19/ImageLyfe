@@ -399,7 +399,7 @@ test('foreground original audio remains eligible while a dialog suspends backgro
   assert.equal(pool.canRouteVideoAudio('/foreground.mp4'), false);
   window.innerWidth = 390;
   navigator.userAgent = 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 CriOS/131.0 Mobile/15E148 Safari/604.1';
-  assert.equal(pool.canRouteVideoAudio('/foreground.mp4'), true, 'iPhone follows the Android audio path');
+  assert.equal(pool.canRouteVideoAudio('/foreground.mp4'), false, 'WebKit keeps native output across source changes');
   assert.equal(pool.canRouteVideoAudio('https://other.example.test/clip.mp4'), false);
 });
 
@@ -423,22 +423,30 @@ test('Story replaces an unused standby and hands the matching video to its viewe
   releaseStoryVideo('story');
 });
 
-test('iPhone follows the same preload and promotion path as Android', async t => {
+test('iPhone preloads but keeps the gesture-owned video on Reel and Story handoff', async t => {
   const { host, videos } = mediaDom(t, { ios: true });
   window.location = new URL('https://app.example.test/');
   window.AudioContext = class {};
   const pool = await import('../../apps/web/src/utils/iosVideoPool.ts?ios-same-path');
   assert.equal(pool.canPreloadNextVideo(), true, 'no gesture needed before preloading');
-  assert.equal(pool.canRouteVideoAudio('/foreground.mp4'), true);
-  const first = pool.claimSharedVideo('first', host, () => {}, current);
-  first.dataset.poolSrc = current;
-  pool.warmSharedVideoUrl(next);
-  const standby = videos[1];
-  assert.equal(standby.src, next);
-  const loads = standby.loads;
-  pool.releaseSharedVideo('first');
-  assert.equal(pool.claimSharedVideo('second', host, () => {}, next), standby);
-  assert.equal(standby.loads, loads, 'promotion must not restart the download');
+  for (const kind of ['Shared', 'Story']) {
+    const claim = pool[`claim${kind}Video`], release = pool[`release${kind}Video`];
+    const first = claim('first', host, () => {}, current);
+    first.src = first.dataset.poolSrc = current;
+    await first.play();
+    pool[`mark${kind}VideoUnlocked`]();
+    pool[`warm${kind}VideoUrl`](next);
+    const standby = videos.at(-1);
+    assert.equal(standby.src, next);
+    assert.ok(standby.paused && standby.muted);
+    release('first');
+    const second = claim('second', host, () => {}, next);
+    assert.ok(second === first, `${kind}: permission belongs to the element, not the pool`);
+    await second.play();
+    release('first');
+    assert.equal(second.paused, false, 'late release must not pause the destination');
+    release('second');
+  }
   window.innerWidth = 1024;
   assert.equal(pool.supportsVideoPreload(), false);
 });
