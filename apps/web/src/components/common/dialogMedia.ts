@@ -1,6 +1,6 @@
 import { acquireVideoModalLock, releaseVideoModalLock, isVideoModalLocked } from './videoPlayerCoordinator';
 import { isActiveCallMediaLocked } from '@/utils/callMediaLock';
-import { isStoryVideoStandby, pauseStandby } from '@/utils/iosVideoPool';
+import { isSharedVideoStandby, isStoryVideoStandby, pauseStandby } from '@/utils/iosVideoPool';
 
 // Include portals and nested dialogs, but leave detached encoders and call streams alone.
 const selector = '[role="dialog"], [role="alertdialog"], dialog[open], [data-story-modal-root="true"], [data-reels-overlay="true"]';
@@ -11,7 +11,9 @@ export function observeDialogs() {
   const block = (el: HTMLMediaElement) => {
     const top = stack.at(-1);
     if (!top || el.srcObject || el.dataset.callMedia === 'true' || top.contains(el)) return false;
-    // Story prepares one parked video and its audio outside the portal.
+    // The Reels overlay and Story prepare one parked video outside their portal.
+    if (top.matches('[data-reels-overlay]') && el.paused && el.muted && isSharedVideoStandby(el)) return false;
+    // Story also prepares its audio there.
     if (top.matches('[data-story-modal-root]')) {
       if (el.paused && el.muted && isStoryVideoStandby(el)) return false;
       if (el instanceof HTMLAudioElement && (el.dataset.storySrc || (el.paused && el.dataset.preloadSrc))) return false;

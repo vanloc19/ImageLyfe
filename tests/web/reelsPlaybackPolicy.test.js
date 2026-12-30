@@ -159,18 +159,14 @@ test('manual resume ignores interrupted playback and a denial arriving after own
   }
 });
 
-// Id: web.reels.overlay-owner.unit | ExpectedSource: specs/29-12-2026/reels-mobile-regression/spec.md §Requirements.
-test('mobile WebKit overlay hands the existing media owner through each Reel instead of mounting new audible nodes', () => {
+// Id: web.reels.overlay-owner.unit | ExpectedSource: user request 31-12-2026, iPhone follows the Android path.
+test('the overlay uses the same prepared-player path on every phone', () => {
   const source = component('reels/ReelsView');
   const prop = source.match(/useSharedPool=\{([^}]+)\}/)[1];
   const declaration = source.match(/const useReelPool = [^;]+;/)?.[0] || '';
-  const usesPool = (isOverlayMode, isMobile, webkit) => execute(declaration + `\nreturn ${prop};`, {
-    isOverlayMode, isMobile, requiresMediaGestureElement: () => webkit,
-  });
-  assert.equal(usesPool(true, true, true), true, 'one native element must own sound across overlay swipes');
-  assert.equal(usesPool(false, true, true), true);
-  assert.equal(usesPool(true, true, false), false, 'other overlay engines retain their prepared-player path');
-  assert.equal(usesPool(true, false, true), false, 'desktop overlay remains independent');
+  const usesPool = isOverlayMode => execute(declaration + `\nreturn ${prop};`, { isOverlayMode });
+  assert.equal(usesPool(true), false, 'overlay keeps its prepared players');
+  assert.equal(usesPool(false), true);
 });
 
 function mountUnusedReelAudio(audio, options = {}) {

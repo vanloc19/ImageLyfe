@@ -62,7 +62,7 @@ test("Story navigation arrows stay docked symmetrically beside the steady active
 test("Story image slides measure natural dimensions on both active and inactive nodes including cached refs", () => {
   assert.match(source, /const recordStoryImageDims = React\.useCallback/);
   const calls = source.match(/recordStoryImageDims\(\s*s\._id,\s*img\.naturalWidth,\s*img\.naturalHeight\s*\)/g) || [];
-  assert.equal(calls.length, 5, "expected ref and onLoad measurement on active/inactive image slides and inactive video poster");
+  assert.equal(calls.length, 4, "expected ref and onLoad measurement on active/inactive image slides");
   const completeGuards = source.match(/img\.complete\s*&&\s*img\.naturalWidth\s*>\s*0\s*&&\s*img\.naturalHeight\s*>\s*0/g) || [];
   assert.equal(completeGuards.length, 3, "expected img.complete guards on active/inactive image slides and side-card thumbnail");
 });
@@ -93,6 +93,13 @@ test("a pooled video claim reports already-loaded source dimensions to its new S
   assert.match(host, /video\.videoWidth\s*>\s*0\s*&&\s*video\.videoHeight\s*>\s*0/);
   assert.match(host, /if \(video\.videoWidth > 0 && video\.videoHeight > 0\)\s*\{\s*onLoadedMetadataRef\.current\(video\);\s*\}/);
 });
+
+test("inactive video posters do not overwrite authoritative video dimensions", () => {
+  assert.match(source, /if \(fromPoster && existing\) return;/);
+  assert.match(source, /\(fromPoster && prevStyles\[storyId\]\) \|\|/);
+  assert.match(source, /img\.naturalHeight,\s*true\s*\);/);
+});
+
 test("desktop Story click toggles pause/resume without navigating, mobile tap still navigates", () => {
   assert.match(source, /if \(!isMobile && e\.pointerType === "mouse"\) return;/);
   assert.match(

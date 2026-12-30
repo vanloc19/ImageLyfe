@@ -27,9 +27,6 @@ import { getSessionFeedSeed } from "@/utils/fastCache";
 import { prefetchProfileBundle } from "@/utils/profilePrefetch";
 import {
   canPreloadNextVideo,
-  findNextSingleVideoPost,
-  requiresMediaGestureElement,
-  supportsVideoPreload,
 } from "@/utils/iosVideoPool";
 import PostTaggedOverlay from "@/components/post/PostTaggedOverlay";
 
@@ -974,11 +971,6 @@ export default function HomeUi({
       ? posts.findIndex((p) => visiblePosts.includes(p._id))
       : 0;
   const baseIdx = activeVisibleIdx >= 0 ? activeVisibleIdx : 0;
-  // iOS cannot promote a standby without losing sound, so the next post's own preview loads instead.
-  const nextLocalVideoId =
-    requiresMediaGestureElement() && supportsVideoPreload()
-      ? findNextSingleVideoPost(posts, baseIdx)?._id
-      : undefined;
 
   return (
     <div
@@ -1001,8 +993,7 @@ export default function HomeUi({
         const isMultiMedia = Array.isArray(post.media) && post.media.length > 1;
         const shouldPreloadVideo =
           postIndex === baseIdx ||
-          (isMultiMedia && postIndex === baseIdx + 1) ||
-          post._id === nextLocalVideoId;
+          (isMultiMedia && postIndex === baseIdx + 1);
 
         return (
           <div key={post._id} className="mb-0 md:mb-8">

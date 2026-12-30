@@ -6,7 +6,7 @@ import VideoPlayer from "@/components/common/VideoPlayer";
 import AmbientGlow from "@/components/common/AmbientGlow";
 import { hasClientAuthSession } from "@/utils/authSession";
 import { prefetchProfileBundle } from "@/utils/profilePrefetch";
-import { requiresMediaGestureElement, subscribeMediaGestureUnlock } from "@/utils/iosVideoPool";
+import { subscribeMediaGestureUnlock } from "@/utils/iosVideoPool";
 import {
   isActiveCallMediaLocked,
   subscribeActiveCallMediaLock,
@@ -324,7 +324,7 @@ export const ReelSlideCard = memo(function ReelSlideCard({
               suspended={false}
               silentPreview={silentPreview && !previewAudioAllowed}
               forcePaused={pausedByOverlay || (isScrolling && !silentPreview)}
-              preload={isActive || (preloadNext && (!useSharedPool || requiresMediaGestureElement())) ? "auto" : "none"}
+              preload={isActive || (preloadNext && !useSharedPool) ? "auto" : "none"}
               preloadPreview={preloadVideo}
               loop
               muted={!useSharedPool && !ownsPlayback ? true : undefined}

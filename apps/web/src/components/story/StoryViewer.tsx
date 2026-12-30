@@ -224,9 +224,11 @@ const StoryUi: React.FC<StoryUiProps> = ({
   );
   const mediaDimsRef = React.useRef<Record<string, { w: number; h: number }>>({});
   const recordStoryImageDims = React.useCallback(
-    (storyId: string, width: number, height: number) => {
+    (storyId: string, width: number, height: number, fromPoster = false) => {
       if (!storyId || width <= 0 || height <= 0) return;
       const existing = mediaDimsRef.current[storyId];
+      // A video poster is only a first guess: it never replaces known dimensions.
+      if (fromPoster && existing) return;
       if (existing && existing.w === width && existing.h === height) return;
       mediaDimsRef.current[storyId] = { w: width, h: height };
       const determinedFit = getStoryMediaFit(
@@ -235,6 +237,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
         typeof window !== "undefined" ? window.innerWidth <= 768 : false
       );
       setStoryFitStyles((prevStyles) =>
+        (fromPoster && prevStyles[storyId]) ||
         prevStyles[storyId] === determinedFit
           ? prevStyles
           : { ...prevStyles, [storyId]: determinedFit }
@@ -1427,7 +1430,8 @@ const StoryUi: React.FC<StoryUiProps> = ({
                     recordStoryImageDims(
                       s._id,
                       img.naturalWidth,
-                      img.naturalHeight
+                      img.naturalHeight,
+                      true
                     );
                   }
                 }}

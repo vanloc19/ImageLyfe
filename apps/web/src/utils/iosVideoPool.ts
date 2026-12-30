@@ -78,7 +78,7 @@ const routedVideos = new WeakMap<HTMLVideoElement, { source: MediaElementAudioSo
 
 export function canRouteVideoAudio(src: string): boolean {
   // A foreground player can start while its dialog suspends background preloads.
-  if (!src || typeof window === "undefined" || !supportsVideoPreload() || !window.AudioContext || requiresMediaGestureElement()) return false;
+  if (!src || typeof window === "undefined" || !supportsVideoPreload() || !window.AudioContext) return false;
   try {
     const url = new URL(src, window.location.href);
     if (url.protocol === "blob:") return url.origin === window.location.origin;
@@ -305,7 +305,7 @@ export function findNextSingleVideoPost<
 }
 
 export function canPreloadNextVideo(): boolean {
-  return !standbyPaused && supportsVideoPreload() && !requiresMediaGestureElement();
+  return !standbyPaused && supportsVideoPreload();
 }
 
 export function supportsVideoPreload(): boolean {
@@ -316,12 +316,17 @@ export function supportsVideoPreload(): boolean {
   return !connection?.saveData && connection?.effectiveType !== "slow-2g";
 }
 
+function emptyVideo(video: HTMLVideoElement): void {
+  video.removeAttribute("src");
+  video.load();
+  delete video.dataset.poolSrc;
+}
+
 function clearStandby(pool: SingleSlotPoolState): void {
   const video = pool.standby;
   if (!video) return;
   pool.standby = undefined;
-  video.removeAttribute("src");
-  video.load();
+  emptyVideo(video);
   video.remove();
 }
 
@@ -335,6 +340,7 @@ function warmPoolVideo(pool: SingleSlotPoolState, url?: string | null, routeEmbe
   const video = pool.standby ?? (pool.standby = createPooledVideo(pool));
   if (video.dataset.poolSrc === url && !video.error) return;
   video.muted = true;
+  video.preload = "auto";
   applyVideoCrossOrigin(video, url, routeEmbeddedAudio && canRouteVideoAudio(url));
   video.dataset.poolSrc = url;
   video.src = url;
@@ -346,9 +352,9 @@ function promoteStandby(pool: SingleSlotPoolState, expectedSrc?: string): void {
   // Reuse an in-flight request too; the player separately gates frame visibility.
   if (!standby || !canPreloadNextVideo() || standby.dataset.poolSrc !== expectedSrc || standby.error) return;
   if (pool.owner) pauseAllPoolVideos(pool);
+  pool.standby = undefined;
   discardPoolVideo(pool);
   pool.video = standby;
-  pool.standby = undefined;
 }
 
 function discardPoolVideo(pool: SingleSlotPoolState): void {
@@ -456,6 +462,10 @@ function pauseAllPoolVideos(pool: SingleSlotPoolState): void {
 }
 
 // --- Public Feed & Reels Shared Pool API ---
+
+export function isSharedVideoStandby(media: HTMLMediaElement): boolean {
+  return media === feedPool.standby;
+}
 
 export function getOrCreateSharedVideo(): HTMLVideoElement | null {
   return ensurePoolVideo(feedPool);
@@ -599,11 +609,8 @@ export function primeSharedVideoOnGesture(): void {
   // The Reel context already provides the gesture unlock; don't prime a second one.
   if (videoAudioContext?.state === "suspended") void videoAudioContext.resume().catch(() => {});
   else if (!videoAudioContext) unlockWebAudioContext();
-  if (storyPool.owner) {
-    primePoolVideo(storyPool);
-  } else {
-    primePoolVideo(feedPool);
-  }
+  const pool = storyPool.owner ? storyPool : feedPool;
+  primePoolVideo(pool);
 
   gestureListeners.forEach((cb) => cb());
 }
