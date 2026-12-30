@@ -477,6 +477,8 @@ export const getPublicSitemapUsers = async (req, res) => {
         const uname = String(candidate.username || "").trim();
         if (!uname || seen.has(uname.toLowerCase())) return;
         seen.add(uname.toLowerCase());
+        if (uname.includes("@")) return;
+        if (isReal && !candidate.postsCount && !candidate.bio?.trim()) return;
         if (!isReal && !isProfileIndexWorthy(candidate)) return;
         users.push({
           username: uname,

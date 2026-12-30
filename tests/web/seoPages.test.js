@@ -59,21 +59,23 @@ test('sitemap uses dynamic sitemap index with sub-sitemaps, honest lastmod, vide
   assert.match(indexRoute, /sitemap-profiles\.xml/);
   assert.match(indexRoute, /sitemap-posts\.xml/);
   assert.match(indexRoute, /sitemap-reels\.xml/);
-  assert.match(indexRoute, /includeAll:\s*true/);
+  for (const name of ['sitemap', 'sitemap-pages', 'sitemap-profiles', 'sitemap-posts', 'sitemap-reels', 'video-sitemap']) {
+    assert.doesNotMatch(read(`app/${name}.xml/route.ts`), /includeAll:\s*true/);
+  }
 
   const profilesRoute = read('app/sitemap-profiles.xml/route.ts');
   assert.match(profilesRoute, /profileLastMod \? \{ lastmod: profileLastMod \} : \{\}/);
-  assert.match(profilesRoute, /includeAll:\s*true/);
+  assert.match(profilesRoute, /sitemapUnavailable/);
   assert.match(profilesRoute, /RESERVED_SITEMAP_USERNAMES/);
 
   const postsRoute = read('app/sitemap-posts.xml/route.ts');
   assert.match(postsRoute, /type:\s*"image"/);
-  assert.match(postsRoute, /includeAll:\s*true/);
+  assert.match(postsRoute, /sitemapUnavailable/);
   assert.match(postsRoute, /postLastMod \? \{ lastmod: postLastMod \} : \{\}/);
 
   const reelsRoute = read('app/sitemap-reels.xml/route.ts');
   assert.match(reelsRoute, /type:\s*"video"/);
-  assert.match(reelsRoute, /includeAll:\s*true/);
+  assert.match(reelsRoute, /sitemapUnavailable/);
   assert.match(reelsRoute, /reelLastMod \? \{ lastmod: reelLastMod \} : \{\}/);
 
   const pagesRoute = read('app/sitemap-pages.xml/route.ts');

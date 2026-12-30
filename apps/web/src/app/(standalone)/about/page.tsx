@@ -385,7 +385,7 @@ export default async function AboutPage() {
             })}
           </div>
 
-          {featuredUsers.length > 0 && (
+          {featuredUsers && featuredUsers.length > 0 && (
             <div style={{ marginTop: 40 }}>
               <span className={styles.discoverEyebrow}>HỒ SƠ CÔNG KHAI</span>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 12 }}>

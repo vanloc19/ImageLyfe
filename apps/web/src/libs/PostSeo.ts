@@ -321,85 +321,34 @@ export const fetchPublicProfileSeo = cache(
   }
 );
 
-export async function fetchPublicSitemapPosts(
-  limit = 500,
-  revalidateSeconds = 300,
-  options: {
-    type?: "video" | "image" | "all";
-    videoRatio?: number;
-    includeAll?: boolean;
-  } = {}
-): Promise<PublicSitemapPostItem[]> {
+// null means unavailable, not a successful empty catalogue.
+async function fetchSitemapFeed<T>(path: string, field: "posts" | "users", revalidate: number): Promise<T[] | null> {
   try {
-    const apiBase = getBackendApiBaseUrl();
-    if (!apiBase) return [];
-    const fetchInit: RequestInit & { next?: { revalidate: number } } =
-      revalidateSeconds > 0
-        ? {
-            next: { revalidate: revalidateSeconds },
-            signal: AbortSignal.timeout(8000),
-          }
-        : {
-            cache: "no-store",
-            signal: AbortSignal.timeout(8000),
-          };
-    const params = new URLSearchParams({ limit: String(limit) });
-    if (options.type === "video" || options.type === "image") {
-      params.set("type", options.type);
-    } else if (options.videoRatio !== undefined) {
-      params.set("videoRatio", String(options.videoRatio));
-    } else {
-      params.set("videoRatio", "0.4");
-    }
-    if (options.includeAll) {
-      params.set("includeAll", "1");
-    }
-    const res = await fetch(
-      `${apiBase}/api/posts/public/sitemap?${params.toString()}`,
-      fetchInit
-    );
-    if (!res.ok) return [];
+    const res = await fetch(`${getBackendApiBaseUrl()}/api/${path}`, {
+      next: { revalidate },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
     const data = await res.json();
-    if (!data?.success || !Array.isArray(data.posts)) return [];
-    return data.posts as PublicSitemapPostItem[];
+    return data?.success && Array.isArray(data[field]) ? data[field] : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
-export async function fetchPublicSitemapUsers(
-  limit = 500,
-  revalidateSeconds = 300,
-  options: { includeAll?: boolean } = {}
-): Promise<PublicSitemapUserItem[]> {
-  try {
-    const apiBase = getBackendApiBaseUrl();
-    if (!apiBase) return [];
-    const fetchInit: RequestInit & { next?: { revalidate: number } } =
-      revalidateSeconds > 0
-        ? {
-            next: { revalidate: revalidateSeconds },
-            signal: AbortSignal.timeout(8000),
-          }
-        : {
-            cache: "no-store",
-            signal: AbortSignal.timeout(8000),
-          };
-    const params = new URLSearchParams({ limit: String(limit) });
-    if (options.includeAll) {
-      params.set("includeAll", "1");
-    }
-    const res = await fetch(
-      `${apiBase}/api/user/public/sitemap?${params.toString()}`,
-      fetchInit
-    );
-    if (!res.ok) return [];
-    const data = await res.json();
-    if (!data?.success || !Array.isArray(data.users)) return [];
-    return data.users as PublicSitemapUserItem[];
-  } catch {
-    return [];
-  }
+export function fetchPublicSitemapPosts(
+  limit: number,
+  revalidate: number,
+  options: { type?: "video" | "image"; videoRatio?: number }
+) {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (options.type) params.set("type", options.type);
+  else params.set("videoRatio", String(options.videoRatio ?? 0.4));
+  return fetchSitemapFeed<PublicSitemapPostItem>(`posts/public/sitemap?${params}`, "posts", revalidate);
+}
+
+export function fetchPublicSitemapUsers(limit: number, revalidate: number) {
+  return fetchSitemapFeed<PublicSitemapUserItem>(`user/public/sitemap?limit=${limit}`, "users", revalidate);
 }
 
 function deriveServerVideoPoster(url: string): string {
@@ -543,7 +492,7 @@ export async function fetchHotReelsVideos(
     .slice(0, limit);
 }
 
-function sitemapPostToPreview(item: PublicSitemapPostItem): PublicFeedPreviewItem {
+export function sitemapPostToPreview(item: PublicSitemapPostItem): PublicFeedPreviewItem {
   return {
     _id: item._id,
     caption: String(item.caption || "").trim(),
@@ -569,31 +518,23 @@ function paginate<T>(all: T[], page: number, pageSize: number) {
   };
 }
 
-// Directory pages mirror the sitemap list exactly, so every indexable URL is reachable via
-// deterministic pagination links (guest grids stay crawlable and stable across requests).
+// Only a successful feed can establish that a page is out of range.
 export async function fetchPublicPostsDirectory(
   limit = 48,
-  page = 1
-): Promise<PublicDirectoryResult> {
-  const all = await fetchPublicSitemapPosts(500, 300, { videoRatio: 0.4 });
-  const result = paginate(all.map(sitemapPostToPreview), page, limit);
-  return result;
-}
-
-export async function fetchPublicReelsDirectory(
-  limit = 36,
-  page = 1
-): Promise<PublicDirectoryResult> {
-  const all = await fetchPublicSitemapPosts(500, 300, { type: "video" });
-  const result = paginate(all.map(sitemapPostToPreview), page, limit);
-  return result;
+  page = 1,
+  type?: "image" | "video"
+): Promise<PublicDirectoryResult | null> {
+  const all = await fetchPublicSitemapPosts(5000, 300, { type });
+  if (!all) return null;
+  const result = paginate(all, page, limit);
+  return { ...result, items: result.items.map(sitemapPostToPreview) };
 }
 
 export async function fetchPublicProfileDirectory(
   limit = 48,
   page = 1
 ): Promise<{ items: PublicProfileDirectoryItem[]; total: number; page: number; hasMore: boolean }> {
-  const all = await fetchPublicSitemapUsers(500, 300);
+  const all = (await fetchPublicSitemapUsers(5000, 300)) ?? [];
   const mapped: PublicProfileDirectoryItem[] = all
     .map((u) => ({
       username: String(u.username || ""),

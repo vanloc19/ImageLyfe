@@ -1,9 +1,11 @@
-import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import Link from "next/link";
 import {
   SITE_NAME,
   buildBreadcrumbNode,
-  createPageMetadata,
+  directoryMetadata,
+  directoryPage,
+  directoryPath,
   getSiteUrl,
   serializeJsonLd,
 } from "@/libs/Seo";
@@ -19,7 +21,7 @@ import {
 } from "@/components/seo/PublicContentGrid";
 import guestStyles from "@/components/seo/PublicContentGrid.module.scss";
 
-export const metadata: Metadata = createPageMetadata({
+export const generateMetadata = directoryMetadata({
   title: "Bài viết & ảnh đẹp nổi bật từ cộng đồng mạng xã hội",
   description:
     "Xem nhanh bộ sưu tập ảnh đẹp, album khoảnh khắc và video công khai mới nhất từ bạn bè và nhà sáng tạo trên mạng xã hội ImageLyfe.",
@@ -41,15 +43,20 @@ export default async function PostsDirectoryPage({
   searchParams?: Promise<{ page?: string }>;
 }) {
   const siteUrl = getSiteUrl();
-  const resolvedParams = searchParams ? await searchParams : undefined;
-  const parsedPage = Number.parseInt(String(resolvedParams?.page || "1"), 10);
-  const currentPage = Number.isNaN(parsedPage) || parsedPage < 1 ? 1 : parsedPage;
+  const currentPage = directoryPage((await searchParams)?.page);
+  const collectionUrl = siteUrl + directoryPath("/posts", currentPage);
 
   const [hasSession, postsPage, profilesPage] = await Promise.all([
     hasServerAuthSession(),
     fetchPublicPostsDirectory(PAGE_SIZE, currentPage),
     fetchPublicProfileDirectory(48, 1),
   ]);
+
+  if (!postsPage) {
+    if (hasSession) return <ExploreUi />;
+    throw new Error("Tạm thời không tải được bài viết.");
+  }
+  if (!hasSession && currentPage > 1 && !postsPage.items.length) notFound();
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -60,8 +67,8 @@ export default async function PostsDirectoryPage({
       ]),
       {
         "@type": "CollectionPage",
-        "@id": `${siteUrl}/posts`,
-        url: `${siteUrl}/posts`,
+        "@id": collectionUrl,
+        url: collectionUrl,
         name: `Danh sách bài viết nổi bật • ${SITE_NAME}`,
         description: `Thư viện ảnh và video công khai mới nhất từ cộng đồng ${SITE_NAME}.`,
         inLanguage: "vi-VN",

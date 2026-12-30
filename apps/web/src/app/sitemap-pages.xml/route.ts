@@ -13,12 +13,12 @@ export const revalidate = 300;
 export async function GET() {
   const siteUrl = getSiteUrl();
   const [posts, reels] = await Promise.all([
-    fetchPublicSitemapPosts(500, 300, { type: "image", includeAll: true }),
-    fetchPublicSitemapPosts(500, 300, { type: "video", includeAll: true }),
+    fetchPublicSitemapPosts(500, 300, { type: "image" }),
+    fetchPublicSitemapPosts(500, 300, { type: "video" }),
   ]);
 
   const latestFeedDate =
-    getLatestValidDate([...posts, ...reels]) || SITEMAP_STATIC_EDITORIAL_LASTMOD;
+    getLatestValidDate([...(posts ?? []), ...(reels ?? [])]);
 
   const xml = renderUrlsetXml([
     {

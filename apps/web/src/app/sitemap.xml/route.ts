@@ -13,15 +13,15 @@ export async function GET() {
   const siteUrl = getSiteUrl();
 
   const [posts, reels, users] = await Promise.all([
-    fetchPublicSitemapPosts(5000, 300, { type: "image", includeAll: true }),
-    fetchPublicSitemapPosts(5000, 300, { type: "video", includeAll: true }),
-    fetchPublicSitemapUsers(5000, 300, { includeAll: true }),
+    fetchPublicSitemapPosts(5000, 300, { type: "image" }),
+    fetchPublicSitemapPosts(5000, 300, { type: "video" }),
+    fetchPublicSitemapUsers(5000, 300),
   ]);
 
-  const latestPostsDate = getLatestValidDate(posts);
-  const latestReelsDate = getLatestValidDate(reels);
-  const latestUsersDate = getLatestValidDate(users);
-  const latestContentDate = getLatestValidDate([...posts, ...reels]);
+  const latestPostsDate = getLatestValidDate(posts ?? []);
+  const latestReelsDate = getLatestValidDate(reels ?? []);
+  const latestUsersDate = getLatestValidDate(users ?? []);
+  const latestContentDate = getLatestValidDate([...(posts ?? []), ...(reels ?? [])]);
 
   const pagesLastmod =
     latestContentDate &&

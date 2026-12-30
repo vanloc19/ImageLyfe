@@ -88,12 +88,12 @@ export async function generateMetadata({
   const shortCaption = post.caption ? truncateText(post.caption, 72) : "";
 
   const pageTitle = shortCaption
-    ? `${authorDisplay} (@${username}): "${shortCaption}"`
+    ? `${shortCaption} — ${authorDisplay} (@${username})`
     : `Bài viết của ${authorDisplay} (@${username})`;
 
   const description = post.caption
     ? truncateText(
-        `${post.likesCount.toLocaleString("vi-VN")} lượt thích, ${post.commentsCount.toLocaleString("vi-VN")} bình luận — ${authorDisplay} (@${username}) trên ${SITE_NAME}: "${post.caption}"`,
+        `${post.caption} — Bài viết của ${authorDisplay} (@${username}) trên ${SITE_NAME}.`,
         155
       )
     : `Xem ${post.type === "video" ? "video" : "ảnh"} của ${authorDisplay} (@${username}) trên ${SITE_NAME} — ${post.likesCount.toLocaleString("vi-VN")} lượt thích, ${post.commentsCount.toLocaleString("vi-VN")} bình luận.`;

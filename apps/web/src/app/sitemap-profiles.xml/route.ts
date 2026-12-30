@@ -3,6 +3,7 @@ import { fetchPublicSitemapUsers } from "@/libs/PostSeo";
 import {
   RESERVED_SITEMAP_USERNAMES,
   SITEMAP_HEADERS,
+  sitemapUnavailable,
   isValidHttpUrl,
   parseValidDate,
   renderUrlsetXml,
@@ -13,9 +14,8 @@ export const revalidate = 300;
 
 export async function GET() {
   const siteUrl = getSiteUrl();
-  const publicUsers = await fetchPublicSitemapUsers(5000, 300, {
-    includeAll: true,
-  });
+  const publicUsers = await fetchPublicSitemapUsers(5000, 300);
+  if (!publicUsers) return sitemapUnavailable();
 
   const seenUrls = new Set<string>();
   const entries: SitemapUrlEntry[] = [];

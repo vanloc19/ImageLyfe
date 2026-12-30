@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { BRAND_FAQ_ITEMS, SITE_NAME, truncateText } from "@/libs/Seo";
+import { BRAND_FAQ_ITEMS, SITE_NAME } from "@/libs/Seo";
+import { PublicContentGrid } from "./PublicContentGrid";
 import type {
   PublicFeedPreviewItem,
   PublicSitemapUserItem,
@@ -8,8 +9,7 @@ import styles from "./GuestLandingShowcase.module.scss";
 
 interface GuestLandingShowcaseProps {
   featuredUsers: PublicSitemapUserItem[];
-  featuredPosts: PublicFeedPreviewItem[];
-  featuredReels: PublicFeedPreviewItem[];
+  items: PublicFeedPreviewItem[];
 }
 
 const HIGHLIGHTS = [
@@ -37,10 +37,8 @@ const HIGHLIGHTS = [
 
 export default function GuestLandingShowcase({
   featuredUsers,
-  featuredPosts,
-  featuredReels,
+  items,
 }: GuestLandingShowcaseProps) {
-  const curatedItems = [...featuredPosts.slice(0, 6), ...featuredReels.slice(0, 6)];
 
   return (
     <section
@@ -95,7 +93,7 @@ export default function GuestLandingShowcase({
           </div>
         </div>
 
-        {(featuredUsers.length > 0 || curatedItems.length > 0) && (
+        {(featuredUsers.length > 0 || items.length > 0) && (
           <div className={styles.discoveryBlock}>
             {featuredUsers.length > 0 && (
               <div>
@@ -117,32 +115,8 @@ export default function GuestLandingShowcase({
               </div>
             )}
 
-            {curatedItems.length > 0 && (
-              <div>
-                <h2 className={styles.sectionTitle}>
-                  Bài viết &amp; Reels công khai mới nhất
-                </h2>
-                <ul className={styles.pillList}>
-                  {curatedItems.map((item) => (
-                    <li key={`${item.type}-${item._id}`}>
-                      <Link
-                        href={
-                          item.type === "video"
-                            ? `/reels/${encodeURIComponent(item._id)}`
-                            : `/post/${encodeURIComponent(item._id)}`
-                        }
-                        className={styles.pillLink}
-                      >
-                        {item.caption
-                          ? truncateText(item.caption, 48)
-                          : item.type === "video"
-                            ? `Reels của @${item.authorUsername}`
-                            : `Bài viết của @${item.authorUsername}`}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+            {items.length > 0 && (
+              <PublicContentGrid title="Bài viết và Reels công khai" items={items} compact />
             )}
           </div>
         )}

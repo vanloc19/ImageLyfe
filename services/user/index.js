@@ -1,5 +1,5 @@
 export { createRouter } from './routes/user.routes.js';
-export { searchUsers, setVirtualMessengerSeeder } from './controllers/user.controller.js';
+export { searchUsers, setVirtualMessengerSeeder, getPublicSitemapUsers } from './controllers/user.controller.js';
 export {
   seedVirtualUsers,
   collectVirtualCreators,
