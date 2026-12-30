@@ -27,7 +27,9 @@ import {
   pauseAllStoryVideos,
   prepareVideoAudio,
   primeStoryVideoOnGesture,
+  requiresMediaGestureElement,
   subscribeMediaGestureUnlock,
+  supportsVideoPreload,
   warmStoryVideoUrl,
 } from "@/utils/iosVideoPool";
 import StoryUi from "./StoryViewer";
@@ -1065,8 +1067,18 @@ const StoryModal: React.FC<
     );
   }
 
+  // iOS cannot promote a standby without losing sound; buffer the next clip with a video that never plays.
+  const upcoming = stories[current + 1] ?? nextAuthorPreview?.story;
+  const iosNextVideoUrl =
+    upcoming?.mediaType?.startsWith("video") && requiresMediaGestureElement() && supportsVideoPreload()
+      ? getCompatibleVideoUrl(upcoming.mediaUrl)
+      : null;
+
   return (
     <>
+      {iosNextVideoUrl && (
+        <video key={iosNextVideoUrl} src={iosNextVideoUrl} preload="auto" muted playsInline aria-hidden="true" className="hidden" />
+      )}
       {/* Fallback <audio> when StoryModal renders standalone (/story/[id]); provider passes externalAudioRef on Home */}
       {!externalAudioRef && (
         <audio
