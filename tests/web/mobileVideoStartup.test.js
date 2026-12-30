@@ -399,7 +399,7 @@ test('foreground original audio remains eligible while a dialog suspends backgro
   assert.equal(pool.canRouteVideoAudio('/foreground.mp4'), false);
   window.innerWidth = 390;
   navigator.userAgent = 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 CriOS/131.0 Mobile/15E148 Safari/604.1';
-  assert.equal(pool.canRouteVideoAudio('/foreground.mp4'), false, 'iPhone Chrome also uses gesture-bound WebKit');
+  assert.equal(pool.canRouteVideoAudio('/foreground.mp4'), true, 'iPhone follows the Android audio path');
   assert.equal(pool.canRouteVideoAudio('https://other.example.test/clip.mp4'), false);
 });
 
@@ -423,36 +423,24 @@ test('Story replaces an unused standby and hands the matching video to its viewe
   releaseStoryVideo('story');
 });
 
-test('iPhone feed and Story retain their gesture-owned elements instead of promoting a new player', async t => {
+test('iPhone follows the same preload and promotion path as Android', async t => {
   const { host, videos } = mediaDom(t, { ios: true });
-  const pool = await import('../../apps/web/src/utils/iosVideoPool.ts?phone-handoff');
-  for (const [claim, warm, release] of [
-    [pool.claimSharedVideo, pool.warmSharedVideoUrl, pool.releaseSharedVideo],
-    [pool.claimStoryVideo, pool.warmStoryVideoUrl, pool.releaseStoryVideo],
-  ]) {
-    const first = claim('first', host, () => {}, current);
-    first.dataset.poolSrc = current;
-    first.src = current;
-    const count = videos.length;
-    warm(next);
-    assert.equal(videos.length, count);
-    assert.equal(first.src, current, 'warming must not disturb the current owner');
-    release('first');
-    assert.equal(claim('second', host, () => {}, next), first);
-    release('second');
-  }
-});
-
-test('iPhone keeps byte preload eligible but leaves sound native and avoids standby replacement', async t => {
-  const { canPreloadNextVideo, canRouteVideoAudio, supportsVideoPreload } = await import('../../apps/web/src/utils/iosVideoPool.ts?ios-preload');
-  mediaDom(t, { ios: true });
   window.location = new URL('https://app.example.test/');
   window.AudioContext = class {};
-  assert.equal(supportsVideoPreload(), true);
-  assert.equal(canPreloadNextVideo(), false);
-  assert.equal(canRouteVideoAudio('/foreground.mp4'), false);
+  const pool = await import('../../apps/web/src/utils/iosVideoPool.ts?ios-same-path');
+  assert.equal(pool.canPreloadNextVideo(), true, 'no gesture needed before preloading');
+  assert.equal(pool.canRouteVideoAudio('/foreground.mp4'), true);
+  const first = pool.claimSharedVideo('first', host, () => {}, current);
+  first.dataset.poolSrc = current;
+  pool.warmSharedVideoUrl(next);
+  const standby = videos[1];
+  assert.equal(standby.src, next);
+  const loads = standby.loads;
+  pool.releaseSharedVideo('first');
+  assert.equal(pool.claimSharedVideo('second', host, () => {}, next), standby);
+  assert.equal(standby.loads, loads, 'promotion must not restart the download');
   window.innerWidth = 1024;
-  assert.equal(supportsVideoPreload(), false);
+  assert.equal(pool.supportsVideoPreload(), false);
 });
 
 test('Home picks the same next single video for standby and iPhone local preload', async () => {
@@ -476,41 +464,6 @@ test('a released single-page swipe without snap events needs an aligned start an
   assert.equal(target(500, 1030, 200), null, 'passed target');
   assert.equal(target(500, 1410, 200), null, 'multi-page drag');
   assert.equal(target(500, 794, 0), null, 'no swipe');
-});
-
-// ExpectedSource: specs/29-12-2026/reels-mobile-regression/spec.md §Requirements.
-test('WebKit keeps the gesture-owned video through forward and reverse handoffs without disabling byte preload', async t => {
-  const { host, videos } = mediaDom(t);
-  navigator.userAgent = 'Mozilla/5.0 AppleWebKit/605.1.15 Version/18.0 Safari/604.1';
-  window.location = new URL('https://app.example.test/');
-  window.AudioContext = class {};
-  const pool = await import('../../apps/web/src/utils/iosVideoPool.ts?webkit-gesture-owner');
-  assert.equal(pool.supportsVideoPreload(), true);
-  assert.equal(pool.canRouteVideoAudio('/clip.mp4'), false, 'native output must not be permanently rebound');
-  const first = pool.claimSharedVideo('first', host, () => {}, current);
-  first.src = current;
-  first.dataset.poolSrc = current;
-  first.gestureAllowed = true;
-  first.play = function () {
-    if (!this.muted && !this.gestureAllowed) return Promise.reject(new DOMException('Gesture required', 'NotAllowedError'));
-    this.paused = false;
-    return Promise.resolve();
-  };
-  await first.play();
-  pool.markSharedVideoUnlocked();
-  for (const [owner, url] of [['next', next], ['back', current]]) {
-    pool.warmSharedVideoUrl(url, true);
-    pool.releaseSharedVideo(owner === 'next' ? 'first' : 'next');
-    const video = pool.claimSharedVideo(owner, host, () => {}, url);
-    assert.equal(video, first, 'the gesture permission belongs to the element, not the pool');
-    video.dataset.poolSrc = url;
-    video.src = url;
-    video.muted = false;
-    await video.play();
-    assert.equal(video.paused, false);
-  }
-  pool.releaseSharedVideo('back');
-  assert.equal(videos.length, 1, 'do not download a second native player that cannot be promoted');
 });
 
 test('desktop and Data Saver do not create an extra preloading video', async (t) => {

@@ -1007,6 +1007,31 @@
   }
 }
 
+/* Small tablet (mobile interaction): keep the cube 9:16 instead of cropping full-bleed. */
+@media (min-width: 600px) and (max-width: 768px) and (orientation: portrait) {
+  .storyCubeViewport {
+    width: min(100%, calc((100dvh - 58px - env(safe-area-inset-bottom)) * 9 / 16));
+  }
+}
+
+/* Portrait tablet (desktop interaction): no room beside the card, so dock the reply below it. */
+@media (min-width: 769px) and (max-width: 1100px) and (orientation: portrait) {
+  .storyRoot {
+    --card-h: min(880px, calc(100dvh - 148px));
+    --panel-w: 270px;
+    --panel-gap: 12px;
+  }
+
+  .desktopReplyDock {
+    left: calc(50% + var(--stage-shift-x));
+    top: calc(50% + var(--card-h) * 0.5 + 12px);
+    bottom: auto;
+    width: var(--active-w);
+    max-width: calc(100vw - 32px);
+    transform: translateX(-50%);
+  }
+}
+
 @media (min-width: 1920px) {
   .storyRoot {
     --card-h: min(1060px, calc(100dvh - 56px), calc(30vw * 16 / 9));

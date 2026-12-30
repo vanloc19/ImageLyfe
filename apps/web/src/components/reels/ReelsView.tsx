@@ -158,8 +158,7 @@ export default function ReelsView({
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth <= 768 : false,
   );
-  // Native WebKit grants sound per element, including inside the Home viewer.
-  const useReelPool = !isOverlayMode || (isMobile && requiresMediaGestureElement());
+  const useReelPool = !isOverlayMode;
   const sharedAudioRef = useRef<HTMLAudioElement>(null);
   const retainTrack = isMobile && requiresMediaGestureElement();
   const [mobileNavHidden, setMobileNavHidden] = useState(false);
@@ -745,20 +744,19 @@ export default function ReelsView({
   canPreviewRef.current = canPreview;
   const incoming = canPreview && isScrolling && !commentReelId && !moreReel && overlayPhase === "open"
     ? snapTarget : null;
-  // iOS has no promotable standby, so the next slide buffers through its own <video>.
   const preloadIndex = isMobile && supportsVideoPreload()
     ? incoming ?? (previewIndex === activeIndex ? activeIndex + 1 : previewIndex)
     : -1;
   useEffect(() => {
-    if (isOverlayMode) return;
+    if (!useReelPool) return;
     const next = reels[preloadIndex];
     const media = next && getReelVideoMedia(next);
     const url = media?.url || next?.fileUrl;
     warmSharedVideoUrl(url ? getCompatibleVideoUrl(url) : null, !next?.fallbackAudio?.url);
-  }, [isOverlayMode, preloadIndex, reels, activeIndex]);
+  }, [useReelPool, preloadIndex, reels, activeIndex]);
   useEffect(() => {
-    if (!isOverlayMode) return () => warmSharedVideoUrl(null);
-  }, [isOverlayMode]);
+    if (useReelPool) return () => warmSharedVideoUrl(null);
+  }, [useReelPool]);
 
   // Appending a page must not reset a held gesture or its pending settle timer.
   useEffect(() => {

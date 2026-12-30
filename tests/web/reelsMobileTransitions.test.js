@@ -79,7 +79,7 @@ test('Reels warms distant posters without increasing video or Data Saver traffic
   assert.deepEqual(videos, []);
 });
 
-test('iPhone uses bounded Range requests for distant Reels and Story audio, not video Blobs', async t => {
+test('iPhone, like Android, leaves the next Reel to the standby and uses bounded Range requests for distant Reels and Story audio, not video Blobs', async t => {
   const { registerHooks } = await import('node:module');
   const hooks = registerHooks({ resolve(name, context, next) {
     if (name.startsWith('@/utils/')) name = new URL(`../../apps/web/src/${name.slice(2)}.ts`, import.meta.url).href;
@@ -104,7 +104,6 @@ test('iPhone uses bounded Range requests for distant Reels and Story audio, not 
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(cancelled, true, 'cancel the full response when the server ignores Range');
   assert.deepEqual(calls, [
-    [items[1].fileUrl, 'bytes=0-655359'],
     [items[2].fileUrl, 'bytes=0-393215'], [items[3].fileUrl, 'bytes=0-393215'],
     ['https://example.test/a.m4a', 'bytes=0-262143'],
   ]);
