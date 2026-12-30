@@ -36,7 +36,7 @@ import {
   writeSWR,
 } from "@/utils/fastCache";
 import { prefetchReelsWindow } from "@/utils/mediaPrefetch";
-import { canPreloadNextVideo, requiresMediaGestureElement, SILENT_WAV_DATA_URI, subscribeMediaGestureUnlock, warmSharedVideoUrl } from "@/utils/iosVideoPool";
+import { canPreloadNextVideo, requiresMediaGestureElement, SILENT_WAV_DATA_URI, subscribeMediaGestureUnlock, supportsVideoPreload, warmSharedVideoUrl } from "@/utils/iosVideoPool";
 import { isActiveCallMediaLocked } from "@/utils/callMediaLock";
 import { isVideoModalLocked } from "@/components/common/videoPlayerCoordinator";
 import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
@@ -745,7 +745,8 @@ export default function ReelsView({
   canPreviewRef.current = canPreview;
   const incoming = canPreview && isScrolling && !commentReelId && !moreReel && overlayPhase === "open"
     ? snapTarget : null;
-  const preloadIndex = canPreview
+  // iOS has no promotable standby, so the next slide buffers through its own <video>.
+  const preloadIndex = isMobile && supportsVideoPreload()
     ? incoming ?? (previewIndex === activeIndex ? activeIndex + 1 : previewIndex)
     : -1;
   useEffect(() => {
