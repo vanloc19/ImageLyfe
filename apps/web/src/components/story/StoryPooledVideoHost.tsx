@@ -109,10 +109,19 @@ export function StoryPooledVideoHost({
     video.removeAttribute("poster");
     applyVideoCrossOrigin(video, src, routeAudio);
 
-    const markReadyIfDecoded = () => {
-      if (disposed) return;
-      if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+    // A standby may already be decoded, but not yet painted in this face.
+    let frameRequested = false;
+    const schedulePresentedFrame = () => {
+      if (disposed || frameRequested || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+      frameRequested = true;
+      const presented = () => {
+        if (disposed || video.dataset.poolOwner !== ownerId || video.dataset.poolSrc !== src) return;
         setFrameReady(true);
+      };
+      if (typeof video.requestVideoFrameCallback === "function") {
+        video.requestVideoFrameCallback(presented);
+      } else {
+        requestAnimationFrame(() => requestAnimationFrame(presented));
       }
     };
 
@@ -121,20 +130,7 @@ export function StoryPooledVideoHost({
       if (video.videoWidth > 0 && video.videoHeight > 0) {
         onLoadedMetadataRef.current(video);
       }
-      markReadyIfDecoded();
-    };
-    const handleLoadedData = () => {
-      markReadyIfDecoded();
-    };
-    const handlePlaying = () => {
-      if (disposed) return;
-      if (video.videoWidth > 0) setFrameReady(true);
-    };
-    const handleTimeUpdate = () => {
-      if (disposed) return;
-      if (video.currentTime > 0 && video.videoWidth > 0) {
-        setFrameReady(true);
-      }
+      schedulePresentedFrame();
     };
     const handleEnded = () => {
       if (disposed) return;
@@ -142,9 +138,9 @@ export function StoryPooledVideoHost({
     };
 
     video.addEventListener("loadedmetadata", handleMeta);
-    video.addEventListener("loadeddata", handleLoadedData);
-    video.addEventListener("playing", handlePlaying);
-    video.addEventListener("timeupdate", handleTimeUpdate);
+    video.addEventListener("loadeddata", schedulePresentedFrame);
+    video.addEventListener("playing", schedulePresentedFrame);
+    video.addEventListener("timeupdate", schedulePresentedFrame);
     video.addEventListener("ended", handleEnded);
 
     const srcChanged =
@@ -169,7 +165,7 @@ export function StoryPooledVideoHost({
       if (video.videoWidth > 0 && video.videoHeight > 0) {
         onLoadedMetadataRef.current(video);
       }
-      markReadyIfDecoded();
+      schedulePresentedFrame();
     }
 
     // Start playback immediately before paint instead of waiting for a second render+effect cycle.
@@ -183,7 +179,7 @@ export function StoryPooledVideoHost({
           if (!video.muted) {
             markStoryVideoUnlocked();
           }
-          if (video.videoWidth > 0) setFrameReady(true);
+          schedulePresentedFrame();
         }).catch(() => {
           // StoryModal effect handles explicit NotAllowedError muted fallback
         });
@@ -195,16 +191,11 @@ export function StoryPooledVideoHost({
     return () => {
       disposed = true;
       video.removeEventListener("loadedmetadata", handleMeta);
-      video.removeEventListener("loadeddata", handleLoadedData);
-      video.removeEventListener("playing", handlePlaying);
-      video.removeEventListener("timeupdate", handleTimeUpdate);
+      video.removeEventListener("loadeddata", schedulePresentedFrame);
+      video.removeEventListener("playing", schedulePresentedFrame);
+      video.removeEventListener("timeupdate", schedulePresentedFrame);
       video.removeEventListener("ended", handleEnded);
-      try {
-        video.pause();
-        video.muted = true;
-      } catch {
-        // Ignore pause errors
-      }
+      if (videoNodeRef.current !== video || video.dataset.poolOwner !== ownerId) return;
       videoNodeRef.current = null;
       releaseStoryVideo(ownerId);
       setVideoRefRef.current((prev) => (prev === video ? null : prev));

@@ -159,13 +159,131 @@ test('manual resume ignores interrupted playback and a denial arriving after own
   }
 });
 
-// Id: web.reels.overlay-owner.unit | ExpectedSource: user request 31-12-2026, iPhone follows the Android path.
-test('the overlay uses the same prepared-player path on every phone', () => {
+// ExpectedSource: specs/31-12-2026/media-transition-regression/spec.md
+test('a stopped touch snap aligns the visible Reel in either direction, never during drag', () => {
+  const source = component('reels/ReelsView');
+  const start = source.indexOf('const root = scrollerRef.current;', source.indexOf('// Appending a page'));
+  const end = source.indexOf('}, [hasReelsList]);', start);
+  const listeners = new Map();
+  let timer, active;
+  const root = {
+    clientHeight: 700, scrollTop: 1400, childElementCount: 5,
+    addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener() {},
+  };
+  execute(source.slice(start, end), {
+    scrollerRef: { current: root }, hasReelsList: true, activeIndexRef: { current: 2 },
+    restoringScrollIndexRef: { current: null }, canPreviewRef: { current: false },
+    setActiveIndex(i) { active = i; }, setIsScrolling() {}, setSnapTarget() {}, setAudioTarget() {},
+    cancelAnimationFrame() {}, window: { clearTimeout() {}, setTimeout(fn) { timer = fn; return 1; } },
+  });
+  for (const [top, expected] of [[850, 1], [1290, 2]]) {
+    listeners.get('touchstart')({ touches: [{ clientY: 320 }] });
+    listeners.get('touchmove')({ touches: [{ clientY: 420 }] });
+    root.scrollTop = top;
+    listeners.get('scroll')();
+    timer();
+    assert.equal(root.scrollTop, top);
+    listeners.get('touchend')({ touches: [], changedTouches: [{ clientY: 420 }] });
+    timer();
+    assert.equal(root.scrollTop, expected * 700);
+    assert.equal(active, expected);
+  }
+});
+
+test('Story track preload does not replace the audio element on WebKit', async () => {
+  const { selectStoryAudio } = await import('../../apps/web/src/components/story/StoryTypes.ts');
+  const source = component('story/StoryModal');
+  const selection = source.match(/const audio = selectStoryAudio\([\s\S]*?\);/)[0];
+  const active = {}, standby = { dataset: { preloadSrc: 'next' } };
+  for (const webkit of [true, false]) {
+    const audio = execute(`${selection} return audio;`, {
+      selectStoryAudio, active, getStandbyAudio: () => standby, url: 'next',
+      canPreloadNextVideo: () => true, requiresMediaGestureElement: () => webkit,
+    });
+    assert.equal(audio, webkit ? active : standby);
+  }
+});
+
+test('a late unlock rejection cannot mute the next Reel', async () => {
+  const source = component('common/VideoPlayer');
+  const start = source.indexOf('const unlockAudio = () =>');
+  const end = source.indexOf('return subscribeMediaGestureUnlock(unlockAudio)', start);
+  const video = { muted: true, dataset: { poolOwner: 'outgoing' }, play: () => Promise.reject({ name: 'NotAllowedError' }) };
+  let current = video;
+  const unlock = execute(`${source.slice(start, end)} return unlockAudio;`, {
+    getActiveVideo: () => current, autoPlay: true, userPausedRef: {}, getGlobalMutedState: () => false,
+    silentPreviewRef: {}, policyMutedRef: { current: true }, isActiveCallMediaLocked: () => false,
+    forcePausedRef: {}, isModalPlayer: false, isVideoModalLocked: () => false, getGlobalVolumeState: () => 1,
+    setPolicyMutedUi() {}, setIsMutedState() {}, lastPolicyUnlockAtRef: {}, routeAudio: false,
+  });
+  unlock();
+  current = null;
+  video.dataset.poolOwner = 'incoming';
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(video.muted, false);
+});
+
+test('Story waits for presentation and late cleanup cannot pause the next owner', () => {
+  const source = component('story/StoryPooledVideoHost');
+  const start = source.indexOf('const host = hostRef.current;');
+  const end = source.indexOf('}, [storyId, src, routeEmbeddedAudio]', start);
+  let ready, present, release;
+  const video = {
+    dataset: { poolSrc: 'next', poolOwner: 'story:1' }, style: {}, paused: false,
+    videoWidth: 360, videoHeight: 640, readyState: 4, currentSrc: 'next',
+    requestVideoFrameCallback(fn) { present = fn; }, pause() { this.paused = true; },
+    setAttribute() {}, removeAttribute() {}, getAttribute: () => 'next', addEventListener() {}, removeEventListener() {},
+  };
+  const cleanup = execute(source.slice(start, end), {
+    src: 'next', storyId: '1', hostRef: { current: {} }, routeEmbeddedAudio: false,
+    setFrameReady(value) { ready = value; }, videoNodeRef: {}, setVideoRefRef: { current() {} },
+    claimStoryVideo(id, host, cb) { release = cb; return video; }, releaseStoryVideo() {},
+    fitClassRef: { current: 'object-cover' }, mutedRef: { current: false }, autoPlayRef: { current: true },
+    applyVideoCrossOrigin() {}, onLoadedMetadataRef: { current() {} },
+  });
+  assert.equal(ready, false);
+  present();
+  assert.equal(ready, true);
+  release();
+  video.dataset.poolOwner = 'story:2';
+  video.paused = video.muted = false;
+  cleanup();
+  assert.equal(video.paused || video.muted, false);
+});
+
+test('a decoded standby does not dismiss the Reel poster before presentation', () => {
+  const source = component('common/VideoPlayer');
+  const start = source.indexOf('const srcChanged =', source.indexOf('// Claim the persistent shared'));
+  const end = source.indexOf('setSharedActive(true)', start);
+  const video = { dataset: { poolSrc: 'next' }, readyState: 4, currentTime: 0, currentSrc: 'next', getAttribute: () => 'next' };
+  let ready = false, scheduled = false;
+  execute(source.slice(start, end), {
+    video, expectedSrc: 'next', hasDecodedDims: () => true, setCurrentTime() {}, setHasFirstFrame() {},
+    setSharedFrameReady(value) { ready = value; }, schedulePresentedFrame() { scheduled = true; },
+  });
+  assert.equal(ready, false);
+  assert.equal(scheduled, true);
+});
+
+test('reversing a preview reactivates the outgoing player instead of losing its lease', () => {
+  const source = component('reels/ReelsView');
+  const active = source.match(/<ReelSlideCard[\s\S]*?isActive=\{([^}]+)\}/)[1];
+  const preview = source.match(/<ReelSlideCard[\s\S]*?silentPreview=\{([^}]+)\}/)[1];
+  const owns = component('reels/ReelSlideCard').match(/const ownsPlayback = (.*);/)[1];
+  const players = incoming => [0, 1, 2].filter(idx => execute(
+    `const isActive = ${active}, silentPreview = ${preview}; return ${owns};`,
+    { idx, activeIndex: 1, incoming, useSharedPool: true, useReelPool: true },
+  ));
+  assert.deepEqual([null, 0, null, 2, null].map(players), [[1], [0], [1], [2], [1]]);
+});
+
+test('WebKit overlay retains the sound owner; other overlays keep prepared players', () => {
   const source = component('reels/ReelsView');
   const prop = source.match(/useSharedPool=\{([^}]+)\}/)[1];
   const declaration = source.match(/const useReelPool = [^;]+;/)?.[0] || '';
-  const usesPool = isOverlayMode => execute(declaration + `\nreturn ${prop};`, { isOverlayMode });
-  assert.equal(usesPool(true), false, 'overlay keeps its prepared players');
+  const usesPool = (isOverlayMode, retainTrack = false) => execute(declaration + `\nreturn ${prop};`, { isOverlayMode, retainTrack });
+  assert.equal(usesPool(true, true), true, 'retain the gesture-owned video in the Home overlay');
+  assert.equal(usesPool(true), false, 'other overlays keep their prepared players');
   assert.equal(usesPool(false), true);
 });
 

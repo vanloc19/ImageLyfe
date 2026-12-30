@@ -78,7 +78,7 @@ const routedVideos = new WeakMap<HTMLVideoElement, { source: MediaElementAudioSo
 
 export function canRouteVideoAudio(src: string): boolean {
   // A foreground player can start while its dialog suspends background preloads.
-  if (!src || typeof window === "undefined" || !supportsVideoPreload() || !window.AudioContext) return false;
+  if (!src || typeof window === "undefined" || requiresMediaGestureElement() || !supportsVideoPreload() || !window.AudioContext) return false;
   try {
     const url = new URL(src, window.location.href);
     if (url.protocol === "blob:") return url.origin === window.location.origin;
@@ -351,6 +351,11 @@ function promoteStandby(pool: SingleSlotPoolState, expectedSrc?: string): void {
   const standby = pool.standby;
   // Reuse an in-flight request too; the player separately gates frame visibility.
   if (!standby || !canPreloadNextVideo() || standby.dataset.poolSrc !== expectedSrc || standby.error) return;
+  // WebKit grants sound to the original element. Warm the URL, not a replacement player.
+  if (pool.video && requiresMediaGestureElement()) {
+    clearStandby(pool);
+    return;
+  }
   if (pool.owner) pauseAllPoolVideos(pool);
   pool.standby = undefined;
   discardPoolVideo(pool);

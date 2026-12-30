@@ -158,9 +158,9 @@ export default function ReelsView({
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth <= 768 : false,
   );
-  const useReelPool = !isOverlayMode;
   const sharedAudioRef = useRef<HTMLAudioElement>(null);
   const retainTrack = isMobile && requiresMediaGestureElement();
+  const useReelPool = !isOverlayMode || retainTrack;
   const [mobileNavHidden, setMobileNavHidden] = useState(false);
 
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
@@ -769,6 +769,11 @@ export default function ReelsView({
       const idx = Math.max(0, Math.min(root.childElementCount - 1, nearest));
       const restoring = restoringScrollIndexRef.current;
       if (restoring !== null && restoring !== idx) return;
+      // Repair an interrupted touch snap only after scrolling has stopped.
+      const alignedTop = idx * root.clientHeight;
+      if (swipe && restoring === null && Math.abs(root.scrollTop - alignedTop) > 1) {
+        root.scrollTop = alignedTop;
+      }
       restoringScrollIndexRef.current = null;
       setActiveIndex(idx);
     };
@@ -1342,7 +1347,7 @@ export default function ReelsView({
               {canMountPlayers && shouldMountCard ? (
                 <ReelSlideCard
                   reel={reel}
-                  isActive={idx === activeIndex}
+                  isActive={idx === activeIndex && incoming === null}
                   silentPreview={idx === incoming}
                   previewAudioAllowed={idx === incoming && idx === audioTarget}
                   preloadNext={idx === preloadIndex}

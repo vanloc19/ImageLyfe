@@ -728,8 +728,9 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             // Ignore seek errors
           }
         }
-        setSharedFrameReady(true);
-        setHasFirstFrame(true);
+        setSharedFrameReady(false);
+        setHasFirstFrame(false);
+        schedulePresentedFrame();
         if (!isNaN(video.duration) && video.duration > 0) {
           setCachedMediaDuration(expectedSrc, video.duration);
           setDuration(video.duration);
@@ -894,10 +895,12 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         if (playPromise !== undefined) {
           playPromise
             .then(() => {
+              if (video !== getActiveVideo()) return;
               markSharedVideoUnlocked();
               primeSharedVideoOnGesture();
             })
             .catch((err: unknown) => {
+              if (video !== getActiveVideo()) return;
               const errName =
                 err && typeof err === "object" && "name" in err
                   ? String((err as { name?: unknown }).name)
