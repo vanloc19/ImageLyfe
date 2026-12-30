@@ -11,9 +11,9 @@ import {
   serializeJsonLd,
 } from "@/libs/Seo";
 import {
-  fetchPublicExplorePreview,
-  fetchPublicReelsPreview,
+  fetchPublicSitemapPosts,
   fetchPublicSitemapUsers,
+  sitemapPostToPreview,
 } from "@/libs/PostSeo";
 
 export const metadata: Metadata = createHomeMetadata();
@@ -40,11 +40,11 @@ export default async function HomePage({
       ? [[], [], []]
       : await Promise.all([
           fetchPublicSitemapUsers(12, 300),
-          fetchPublicExplorePreview(8),
-          fetchPublicReelsPreview(8),
+          fetchPublicSitemapPosts(6, 300, { type: "image" }),
+          fetchPublicSitemapPosts(6, 300, { type: "video" }),
         ]);
 
-  const featuredContent = [...featuredPosts.slice(0, 6), ...featuredReels.slice(0, 6)];
+  const featuredContent = [...(featuredPosts ?? []), ...(featuredReels ?? [])].map(sitemapPostToPreview);
 
   const homeJsonLd = {
     "@context": "https://schema.org",
@@ -118,9 +118,8 @@ export default async function HomePage({
       />
       {!initialHasSession && !initialPendingOAuth && (
         <GuestLandingShowcase
-          featuredUsers={featuredUsers}
-          featuredPosts={featuredPosts}
-          featuredReels={featuredReels}
+          featuredUsers={featuredUsers ?? []}
+          items={featuredContent}
         />
       )}
     </>

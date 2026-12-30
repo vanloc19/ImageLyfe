@@ -3,6 +3,13 @@ export const SITEMAP_HEADERS = {
   "Cache-Control": "public, max-age=300, s-maxage=600, stale-while-revalidate=600",
 } as const;
 
+export function sitemapUnavailable() {
+  return new Response("Tạm thời không tải được sitemap.", {
+    status: 503,
+    headers: { "Cache-Control": "no-store", "Retry-After": "300" },
+  });
+}
+
 export const SITEMAP_STATIC_EDITORIAL_LASTMOD = new Date("2026-12-16T00:00:00.000Z");
 
 export const RESERVED_SITEMAP_USERNAMES = new Set([

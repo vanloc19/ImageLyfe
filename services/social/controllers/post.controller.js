@@ -1300,8 +1300,7 @@ export const getPublicPostSeo = async (req, res) => {
 };
 
 // Public read-only sitemap feed of index-worthy public posts for /sitemap.xml and /video-sitemap.xml.
-// Quality gate: enough caption context, real media + poster, unique normalized caption, some activity.
-// Thin/duplicate items stay visible in the app but never enter the sitemap.
+// Real media needs no engagement history. Apply caption and duplication gates to demo content only.
 const toSitemapItem = (seo, extra = {}) => {
   // Virtual posts use deterministic generated timestamps, not real DB modification times.
   // Honest lastmod: omit dates entirely for virtual content instead of inventing freshness.
@@ -1371,7 +1370,7 @@ export const getPublicSitemapPosts = async (req, res) => {
       const candidates = [];
       const candidateIds = new Set();
       const addCandidate = (post, source) => {
-        if (!post || post.author?.isPrivate) return;
+        if (!post?.author?.username || post.author.isPrivate) return;
         const id = String(post._id || "");
         if (!id || candidateIds.has(id)) return;
         candidateIds.add(id);
@@ -1389,21 +1388,23 @@ export const getPublicSitemapPosts = async (req, res) => {
         }
       }
 
-      const worthy = (list) =>
-        list.filter(({ seo, source }) => {
-          if (includeAll) {
-            if (seo.type === "video") {
-              return Boolean((seo.videoUrl || seo.fileUrl) && seo.thumbnailUrl);
-            }
-            return Boolean(seo.fileUrl || (Array.isArray(seo.images) && seo.images.length > 0));
-          }
-          if (source === "real") {
-            return Boolean(seo.fileUrl || seo.thumbnailUrl);
-          }
-          const key = normalizeQualityCaptionKey(seo.caption);
-          const duplicateCaption = (captionFreq.get(key) || 0) > 1;
-          return isPostIndexWorthy(seo, { duplicateCaption });
-        });
+      const demoMedia = new Set();
+      const eligible = candidates.filter(({ seo, source }) => {
+        if (includeAll) {
+          if (seo.type === "video") return Boolean(seo.videoUrl && seo.thumbnailUrl);
+          return Boolean(seo.fileUrl || seo.images.length);
+        }
+        if (source === "real") {
+          return seo.type === "video" ? Boolean(seo.videoUrl) : Boolean(seo.fileUrl || seo.thumbnailUrl);
+        }
+        const key = normalizeQualityCaptionKey(seo.caption);
+        const duplicateCaption = (captionFreq.get(key) || 0) > 1;
+        if (!isPostIndexWorthy(seo, { duplicateCaption })) return false;
+        const mediaKey = seo.type === "video" ? seo.videoUrl : JSON.stringify(seo.images);
+        if (demoMedia.has(mediaKey)) return false;
+        demoMedia.add(mediaKey);
+        return true;
+      });
 
       const seenIds = new Set();
       const publicPosts = [];
@@ -1413,8 +1414,8 @@ export const getPublicSitemapPosts = async (req, res) => {
         publicPosts.push(toSitemapItem(seo));
       };
 
-      const photoCandidates = worthy(candidates.filter((c) => c.seo.type !== "video"));
-      const videoCandidates = worthy(candidates.filter((c) => c.seo.type === "video"));
+      const photoCandidates = eligible.filter((c) => c.seo.type !== "video");
+      const videoCandidates = eligible.filter((c) => c.seo.type === "video");
       if (ratio > 0 && videoCandidates.length > 0) {
         const totalTarget = Math.min(limit, photoCandidates.length + videoCandidates.length);
         const videoQuota = Math.min(videoCandidates.length, Math.round(totalTarget * ratio));
@@ -1439,7 +1440,7 @@ export const getPublicSitemapPosts = async (req, res) => {
           push(c.seo);
         }
       } else {
-        for (const c of worthy(candidates)) {
+        for (const c of eligible) {
           if (publicPosts.length >= limit) break;
           push(c.seo);
         }

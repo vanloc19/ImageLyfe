@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import ReelsView from "@/components/reels/ReelsView";
 import { ReelWatchView } from "@/components/seo/ReelWatchView";
 import {
@@ -104,10 +104,10 @@ export async function generateMetadata({
 }: ReelPageProps): Promise<Metadata> {
   const { id } = await params;
   const siteUrl = getSiteUrl();
-  const canonicalPath = `/reels/${encodeURIComponent(id)}`;
-  const fullUrl = `${siteUrl}${canonicalPath}`;
   const result = await fetchPublicPostSeoResult(id);
   const reel = result.data;
+  const canonicalPath = `/${reel?.type === "image" ? "post" : "reels"}/${encodeURIComponent(reel?._id || id)}`;
+  const fullUrl = `${siteUrl}${canonicalPath}`;
 
   if (!reel) {
     const isNotFound = result.status === "notfound";
@@ -153,11 +153,11 @@ export async function generateMetadata({
   const username = reel.author.username;
   const shortCaption = reel.caption ? truncateText(reel.caption, 72) : "";
   const pageTitle = shortCaption
-    ? `Reel của ${authorDisplay} (@${username}): "${shortCaption}"`
+    ? `${shortCaption} — Reel của ${authorDisplay} (@${username})`
     : `Video ngắn Reels của ${authorDisplay} (@${username})`;
   const description = reel.caption
     ? truncateText(
-        `${reel.likesCount.toLocaleString("vi-VN")} lượt thích, ${reel.commentsCount.toLocaleString("vi-VN")} bình luận — Video Reels của ${authorDisplay} (@${username}) trên ${SITE_NAME}: "${reel.caption}"`,
+        `${reel.caption} — Video Reels của ${authorDisplay} (@${username}) trên ${SITE_NAME}.`,
         155
       )
     : `Xem video ngắn Reels của ${authorDisplay} (@${username}) trên ${SITE_NAME} — ${reel.likesCount.toLocaleString("vi-VN")} lượt thích, ${reel.commentsCount.toLocaleString("vi-VN")} bình luận.`;
@@ -220,6 +220,7 @@ export default async function ReelDetailPage({ params }: ReelPageProps) {
   const reelResult = await fetchPublicPostSeoResult(id);
   if (reelResult.status === "notfound") notFound();
   const reel = reelResult.data;
+  if (reel && reel.type !== "video") permanentRedirect(`/post/${encodeURIComponent(reel._id)}`);
   const hasSession = await hasServerAuthSession();
   const reelPath = `/reels/${encodeURIComponent(id)}`;
   const reelUrl = `${siteUrl}${reelPath}`;

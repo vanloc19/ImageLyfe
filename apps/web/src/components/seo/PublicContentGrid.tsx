@@ -40,15 +40,16 @@ export function PublicContentGrid({
   pagination,
   compact = false,
 }: PublicContentGridProps) {
+  const Heading = pagination ? "h1" : "h2";
   return (
     <section
       className={`${styles.section} ${compact ? styles.compact : ""}`}
       aria-labelledby="public-content-grid-title"
     >
       <div className={styles.header}>
-        <h2 id="public-content-grid-title" className={styles.title}>
+        <Heading id="public-content-grid-title" className={styles.title}>
           {title}
-        </h2>
+        </Heading>
         {intro ? <p className={styles.intro}>{intro}</p> : null}
       </div>
 

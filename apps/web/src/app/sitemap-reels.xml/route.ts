@@ -2,6 +2,7 @@ import { getSiteUrl } from "@/libs/Seo";
 import { fetchPublicSitemapPosts } from "@/libs/PostSeo";
 import {
   SITEMAP_HEADERS,
+  sitemapUnavailable,
   isValidHttpUrl,
   parseValidDate,
   renderUrlsetXml,
@@ -14,8 +15,8 @@ export async function GET() {
   const siteUrl = getSiteUrl();
   const publicReels = await fetchPublicSitemapPosts(5000, 300, {
     type: "video",
-    includeAll: true,
   });
+  if (!publicReels) return sitemapUnavailable();
 
   const seenUrls = new Set<string>();
   const entries: SitemapUrlEntry[] = [];

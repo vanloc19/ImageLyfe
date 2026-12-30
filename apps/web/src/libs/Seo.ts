@@ -322,6 +322,26 @@ interface PageMetadataOptions {
   ogType?: "website" | "article";
 }
 
+export function directoryPage(value: unknown): number {
+  const page = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : 1;
+  return Number.isSafeInteger(page) && page > 0 ? page : 1;
+}
+
+export function directoryPath(path: string, page: number): string {
+  return page > 1 ? `${path}?page=${page}` : path;
+}
+
+export function directoryMetadata(options: PageMetadataOptions) {
+  return async ({ searchParams }: { searchParams?: Promise<{ page?: string | string[] }> }) => {
+    const page = directoryPage((await searchParams)?.page);
+    return createPageMetadata({
+      ...options,
+      path: directoryPath(options.path, page),
+      title: page > 1 ? `${options.title} — Trang ${page}` : options.title,
+    });
+  };
+}
+
 export function createPageMetadata({
   title,
   description,

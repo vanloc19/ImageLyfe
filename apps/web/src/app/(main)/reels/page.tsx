@@ -1,19 +1,21 @@
-import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import Link from "next/link";
 import {
   SITE_NAME,
   buildBreadcrumbNode,
-  createPageMetadata,
+  directoryMetadata,
+  directoryPage,
+  directoryPath,
   getSiteUrl,
   serializeJsonLd,
 } from "@/libs/Seo";
-import { fetchPublicReelsDirectory } from "@/libs/PostSeo";
+import { fetchPublicPostsDirectory } from "@/libs/PostSeo";
 import { hasServerAuthSession } from "@/libs/ServerSession";
 import ReelsView from "@/components/reels/ReelsView";
 import { PublicContentGrid } from "@/components/seo/PublicContentGrid";
 import guestStyles from "@/components/seo/PublicContentGrid.module.scss";
 
-export const metadata: Metadata = createPageMetadata({
+export const generateMetadata = directoryMetadata({
   title: "Reels — Xem video ngắn xu hướng trực tuyến",
   description:
     "Thưởng thức video ngắn Reels sáng tạo, giải trí và bắt trend mới nhất mỗi ngày cùng cộng đồng mạng xã hội ImageLyfe miễn phí ngay trên web.",
@@ -36,14 +38,19 @@ export default async function ReelsPage({
   searchParams?: Promise<{ page?: string }>;
 }) {
   const siteUrl = getSiteUrl();
-  const resolvedParams = searchParams ? await searchParams : undefined;
-  const parsedPage = Number.parseInt(String(resolvedParams?.page || "1"), 10);
-  const currentPage = Number.isNaN(parsedPage) || parsedPage < 1 ? 1 : parsedPage;
+  const currentPage = directoryPage((await searchParams)?.page);
+  const collectionUrl = siteUrl + directoryPath("/reels", currentPage);
 
   const [hasSession, reelsPage] = await Promise.all([
     hasServerAuthSession(),
-    fetchPublicReelsDirectory(PAGE_SIZE, currentPage),
+    fetchPublicPostsDirectory(PAGE_SIZE, currentPage, "video"),
   ]);
+
+  if (!reelsPage) {
+    if (hasSession) return <ReelsView />;
+    throw new Error("Tạm thời không tải được Reels.");
+  }
+  if (!hasSession && currentPage > 1 && !reelsPage.items.length) notFound();
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -54,8 +61,8 @@ export default async function ReelsPage({
       ]),
       {
         "@type": "CollectionPage",
-        "@id": `${siteUrl}/reels`,
-        url: `${siteUrl}/reels`,
+        "@id": collectionUrl,
+        url: collectionUrl,
         name: `Reels — Video ngắn xu hướng • ${SITE_NAME}`,
         description: `Danh sách video ngắn Reels mới nhất và nổi bật trên ${SITE_NAME}.`,
         inLanguage: "vi-VN",

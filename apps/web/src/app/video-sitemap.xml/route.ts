@@ -1,4 +1,5 @@
 import { getSiteUrl } from "@/libs/Seo";
+import { sitemapUnavailable } from "@/libs/SitemapXml";
 import { fetchPublicSitemapPosts } from "@/libs/PostSeo";
 
 export const revalidate = 300;
@@ -21,8 +22,8 @@ export async function GET() {
   const siteUrl = getSiteUrl();
   const videos = await fetchPublicSitemapPosts(5000, 300, {
     type: "video",
-    includeAll: true,
   });
+  if (!videos) return sitemapUnavailable();
 
   // Google requires content_loc (direct video file) when player_loc is absent.
   // We intentionally do NOT emit player_loc: it used to point at the HTML watch page URL,

@@ -29,8 +29,7 @@ interface ProfilePageProps {
 export async function generateMetadata({
   params,
 }: ProfilePageProps): Promise<Metadata> {
-  const { id } = await params;
-  const decodedId = decodeURIComponent(id);
+  const { id: decodedId } = await params;
   const siteUrl = getSiteUrl();
   const result = await fetchPublicProfileSeoResult(decodedId);
   const profile = result.data;
@@ -64,14 +63,21 @@ export async function generateMetadata({
   const canonicalPath = `/${encodeURIComponent(username)}`;
   const fullUrl = `${siteUrl}${canonicalPath}`;
   const pageTitle = `${displayName} (@${username}) • Ảnh và video`;
-  const bioSnippet = profile.bio ? ` — ${truncateText(profile.bio, 80)}` : "";
+  if (profile.isPrivate) {
+    return {
+      title: "Trang cá nhân riêng tư",
+      description: "Nội dung trang cá nhân này không công khai.",
+      robots: { index: false, follow: true, googleBot: { index: false, follow: true } },
+    };
+  }
+  const summary = profile.bio.trim() || profile.recentPosts.find((p) => p.caption)?.caption;
   const description = truncateText(
-    `${profile.followersCount.toLocaleString("vi-VN")} người theo dõi, ${profile.followingCount.toLocaleString("vi-VN")} đang theo dõi, ${profile.postsCount.toLocaleString("vi-VN")} bài viết — Xem ảnh và video của ${displayName} (@${username}) trên ${SITE_NAME}${bioSnippet}`,
+    `${displayName} (@${username}) trên ${SITE_NAME} — ${summary || `Xem ${profile.postsCount} bài viết, ảnh và video công khai.`}`,
     155
   );
 
   const primaryImage = profile.profilePicture || `${siteUrl}/og-image.png`;
-  const shouldIndex = !profile.isPrivate;
+  const shouldIndex = !username.includes("@") && Boolean(summary || profile.postsCount);
 
   return {
     title: pageTitle,
@@ -278,8 +284,7 @@ async function ProfileSeoMarkup({ decodedId }: { decodedId: string }) {
 }
 
 export default async function ProfilePage({ params }: ProfilePageProps) {
-  const { id } = await params;
-  const decodedId = decodeURIComponent(id);
+  const { id: decodedId } = await params;
   const profileResult = await fetchPublicProfileSeoResult(decodedId);
   if (profileResult.status === "notfound") notFound();
 

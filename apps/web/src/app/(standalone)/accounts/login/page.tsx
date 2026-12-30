@@ -36,7 +36,7 @@ export default async function LoginPage({
     redirect(`/?oauthCode=${encodeURIComponent(rawOAuthCode)}`);
   }
 
-  const featuredUsers = await fetchPublicSitemapUsers(8, 300);
+  const featuredUsers = (await fetchPublicSitemapUsers(8, 300)) ?? [];
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: SITE_NAME, path: "/" },
     { name: "Đăng nhập", path: "/accounts/login" },
