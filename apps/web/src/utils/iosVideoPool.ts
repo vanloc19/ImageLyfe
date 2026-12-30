@@ -295,6 +295,15 @@ export function pauseStandby(paused: boolean): void {
   }
 }
 
+// One Home rule for every phone: the first single-video post within four posts below.
+export function findNextSingleVideoPost<
+  T extends { type?: string; fileUrl?: string; media?: unknown[] },
+>(posts: T[], index: number): T | undefined {
+  return posts.slice(index + 1, index + 5).find(
+    (post) => post.type === "video" && post.fileUrl && (post.media?.length ?? 0) <= 1,
+  );
+}
+
 export function canPreloadNextVideo(): boolean {
   return !standbyPaused && supportsVideoPreload() && !requiresMediaGestureElement();
 }

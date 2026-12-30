@@ -455,6 +455,15 @@ test('iPhone keeps byte preload eligible but leaves sound native and avoids stan
   assert.equal(supportsVideoPreload(), false);
 });
 
+test('Home picks the same next single video for standby and iPhone local preload', async () => {
+  const { findNextSingleVideoPost } = await import('../../apps/web/src/utils/iosVideoPool.ts?home-next');
+  const video = (id, extra) => ({ id, type: 'video', fileUrl: `/${id}.mp4`, ...extra });
+  const image = { id: 'image', type: 'image', fileUrl: '/a.jpg' };
+  const posts = [video('current'), image, video('carousel', { media: [{}, {}] }), video('next')];
+  assert.equal(findNextSingleVideoPost(posts, 0)?.id, 'next');
+  assert.equal(findNextSingleVideoPost([video('current'), image, image, image, image, video('far')], 0), undefined);
+});
+
 test('a released single-page swipe without snap events needs an aligned start and consistent direction', async () => {
   const { getReleasedReelTarget } = await import('../../apps/web/src/components/reels/ReelHelpers.ts');
   const target = (start, top, dy) => getReleasedReelTarget(start, top, dy, 500, 5, 1);

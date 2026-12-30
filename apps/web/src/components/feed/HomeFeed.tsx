@@ -25,7 +25,12 @@ import { fetchStoryHome } from "@/store/story";
 import { getAccessToken } from "@/utils/authSession";
 import { getSessionFeedSeed } from "@/utils/fastCache";
 import { prefetchProfileBundle } from "@/utils/profilePrefetch";
-import { canPreloadNextVideo } from "@/utils/iosVideoPool";
+import {
+  canPreloadNextVideo,
+  findNextSingleVideoPost,
+  requiresMediaGestureElement,
+  supportsVideoPreload,
+} from "@/utils/iosVideoPool";
 import PostTaggedOverlay from "@/components/post/PostTaggedOverlay";
 
 type AuthorType = Post["author"];
@@ -964,6 +969,17 @@ export default function HomeUi({
     );
   }
 
+  const activeVisibleIdx =
+    visiblePosts.length > 0
+      ? posts.findIndex((p) => visiblePosts.includes(p._id))
+      : 0;
+  const baseIdx = activeVisibleIdx >= 0 ? activeVisibleIdx : 0;
+  // iOS cannot promote a standby without losing sound, so the next post's own preview loads instead.
+  const nextLocalVideoId =
+    requiresMediaGestureElement() && supportsVideoPreload()
+      ? findNextSingleVideoPost(posts, baseIdx)?._id
+      : undefined;
+
   return (
     <div
       className={`${styles.homeContainerResponsiveBg} max-w-xl mx-auto font-sans`}
@@ -981,15 +997,12 @@ export default function HomeUi({
         const authorHasViewed = matchedStory
           ? matchedStory.allViewed
           : Boolean(post.hasViewedStories);
-        const activeVisibleIdx =
-          visiblePosts.length > 0
-            ? posts.findIndex((p) => visiblePosts.includes(p._id))
-            : 0;
-        const baseIdx = activeVisibleIdx >= 0 ? activeVisibleIdx : 0;
         // Preserve local previews on devices that do not use the feed standby.
         const isMultiMedia = Array.isArray(post.media) && post.media.length > 1;
         const shouldPreloadVideo =
-          postIndex === baseIdx || (isMultiMedia && postIndex === baseIdx + 1);
+          postIndex === baseIdx ||
+          (isMultiMedia && postIndex === baseIdx + 1) ||
+          post._id === nextLocalVideoId;
 
         return (
           <div key={post._id} className="mb-0 md:mb-8">
