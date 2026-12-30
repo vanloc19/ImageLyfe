@@ -36,7 +36,7 @@ import {
 import { getAccessToken, subscribeAuthSession } from "@/utils/authSession";
 import { prefetchHomePostsWindow } from "@/utils/mediaPrefetch";
 import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
-import { canPreloadNextVideo, warmSharedVideoUrl } from "@/utils/iosVideoPool";
+import { canPreloadNextVideo, findNextSingleVideoPost, warmSharedVideoUrl } from "@/utils/iosVideoPool";
 import { primeMediaDurationsFromItems } from "@/utils/mediaDurationCache";
 import { consumeSavedHomeScroll } from "@/hooks/useMobileTabSwipe";
 
@@ -570,9 +570,7 @@ export default function Home() {
     }
     // Virtualized rows only see their own post; choose one candidate from the full feed.
     const index = Math.max(0, posts.findIndex((post) => post._id === visiblePostId));
-    const next = posts.slice(index + 1, index + 5).find((post) =>
-      post.type === "video" && post.fileUrl && (post.media?.length ?? 0) <= 1,
-    );
+    const next = findNextSingleVideoPost(posts, index);
     warmSharedVideoUrl(next ? getCompatibleVideoUrl(next.fileUrl) : null, true);
   }, [isMobileView, loading, mobileCommentLocked, posts, videoReelsLocked, visiblePostId]);
   useBodyScrollLock(mobileCommentLocked || videoReelsLocked);
