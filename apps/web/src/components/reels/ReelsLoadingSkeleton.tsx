@@ -1,10 +1,22 @@
 "use client";
 
+import type { ReactNode } from "react";
 import styles from "./ReelsView.module.scss";
 
-export function ReelsLoadingSkeleton() {
+export function ReelsLoadingSkeleton({
+  immersive,
+  children,
+}: {
+  immersive?: "true";
+  children?: ReactNode;
+}) {
   return (
-    <div className={styles.reelsPage} aria-label="Đang tải thước phim">
+    <div
+      className={styles.reelsPage}
+      aria-label="Đang tải thước phim"
+      data-reels-immersive={immersive}
+    >
+      {children}
       <div className={styles.reelSlide}>
         <div className={styles.reelStage}>
           <div className={styles.desktopMetaCol}>

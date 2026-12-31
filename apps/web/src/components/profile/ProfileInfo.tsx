@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Settings } from "lucide-react";
+import SettingsGearIcon from "./SettingsGearIcon";
 import styles from "./ProfileInfo.module.scss";
 import { User } from "@/types/User";
 import IsProfile from "./ProfileOwnerOnly";
@@ -237,7 +237,7 @@ export default function Infor({ user }: { user: User }) {
               aria-label="Cài đặt"
               title="Cài đặt"
             >
-              <Settings size={22} strokeWidth={1.8} />
+              <SettingsGearIcon size={20} />
             </Link>
           </IsProfile>
         </div>

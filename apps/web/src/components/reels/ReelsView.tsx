@@ -21,7 +21,6 @@ import {
 import { followUserApi } from "@/services/UserService";
 import { useUser } from "@/hooks/useUser";
 import { useHandleUserClick } from "@/hooks/useHandleUserClick";
-import { isIOSStandalonePwa } from "@/components/common/IOSDetector";
 import PostSetting, { MenuItem } from "@/components/post/PostSettingModal";
 import Comment from "@/components/post/CommentList";
 import CommentInput from "@/components/post/CommentInput";
@@ -146,6 +145,10 @@ export default function ReelsView({
       onBack();
     }, 240);
   }, [onBack]);
+  const handlePageBack = useCallback(() => {
+    if (window.history.length > 1) router.back();
+    else router.push("/");
+  }, [router]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -161,7 +164,7 @@ export default function ReelsView({
   const sharedAudioRef = useRef<HTMLAudioElement>(null);
   const retainTrack = isMobile && requiresMediaGestureElement();
   const useReelPool = !isOverlayMode || retainTrack;
-  const [mobileNavHidden, setMobileNavHidden] = useState(false);
+  const [headerHidden, setHeaderHidden] = useState(false);
 
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [repostedIds, setRepostedIds] = useState<Set<string>>(new Set());
@@ -1208,69 +1211,48 @@ export default function ReelsView({
   const mobileCommentOpen = isMobile && Boolean(activeCommentReel);
   useBodyScrollLock(mobileCommentOpen);
 
-  // Auto-hide mobile bottom SiderBar strictly on slide direction change (activeIndex) so JS NEVER fights touch scroll-snap
-  // Disabled in iOS Add-to-Home-Screen (PWA standalone) where the bottom tab bar stays permanently pinned.
+  // "< Reels" header fades out on the next Reel and returns when swiping back.
+  // Driven by activeIndex so JS never fights touch scroll-snap.
   useEffect(() => {
-    if (isOverlayMode) {
-      setMobileNavHidden(false);
-      return;
-    }
-    if (!isMobile || !hasReelsList || isIOSStandalonePwa()) {
-      setMobileNavHidden(false);
-      prevNavIndexRef.current = 0;
-      window.dispatchEvent(
-        new CustomEvent("ig:mobile-nav-visibility", {
-          detail: { hidden: false },
-        }),
-      );
-      return;
-    }
-
     const prevIdx = prevNavIndexRef.current;
-    if (activeIndex === 0) {
-      setMobileNavHidden(false);
-      window.dispatchEvent(
-        new CustomEvent("ig:mobile-nav-visibility", {
-          detail: { hidden: false },
-        }),
-      );
-    } else if (activeIndex > prevIdx) {
-      setMobileNavHidden(true);
-      window.dispatchEvent(
-        new CustomEvent("ig:mobile-nav-visibility", {
-          detail: { hidden: true },
-        }),
-      );
-    } else if (activeIndex < prevIdx) {
-      setMobileNavHidden(false);
-      window.dispatchEvent(
-        new CustomEvent("ig:mobile-nav-visibility", {
-          detail: { hidden: false },
-        }),
-      );
-    }
     prevNavIndexRef.current = activeIndex;
-  }, [isMobile, hasReelsList, activeIndex, isOverlayMode]);
+    if (activeIndex === 0 || activeIndex < prevIdx) setHeaderHidden(false);
+    else if (activeIndex > prevIdx) setHeaderHidden(true);
+  }, [activeIndex]);
 
-  // Always restore mobile SiderBar on unmount from Reels
-  useEffect(() => {
-    if (isOverlayMode) return;
-    return () => {
-      window.dispatchEvent(
-        new CustomEvent("ig:mobile-nav-visibility", {
-          detail: { hidden: false },
-        }),
-      );
-    };
-  }, [isOverlayMode]);
+  // Home overlay: closes the overlay. Reels page: replaces the mobile bottom bar
+  // (hidden in NavigationSidebar.module.scss via data-reels-immersive).
+  const immersive = isOverlayMode ? undefined : "true";
+  const reelsHeader = (
+    <div
+      className={`${styles.overlayHeader} ${
+        isOverlayMode ? "" : styles.pageHeader
+      } ${headerHidden ? styles.headerHidden : ""}`}
+    >
+      <button
+        type="button"
+        className={styles.overlayBackBtn}
+        onClick={isOverlayMode ? handleAnimatedBack : handlePageBack}
+        aria-label={isOverlayMode ? "Quay lại bảng tin" : "Quay lại"}
+      >
+        <ChevronLeft size={28} strokeWidth={2} />
+      </button>
+      <span className={styles.overlayTitle}>Reels</span>
+    </div>
+  );
 
   if (loading) {
-    return <ReelsLoadingSkeleton />;
+    return (
+      <ReelsLoadingSkeleton immersive={immersive}>
+        {reelsHeader}
+      </ReelsLoadingSkeleton>
+    );
   }
 
   if (reels.length === 0) {
     return (
-      <div className={styles.reelsPage}>
+      <div className={styles.reelsPage} data-reels-immersive={immersive}>
+        {reelsHeader}
         <div className={styles.centerState}>
           <Clapperboard size={48} strokeWidth={1.5} />
           <h2 className="text-ig-title font-bold text-[#f5f5f5]">
@@ -1300,6 +1282,7 @@ export default function ReelsView({
   return (
     <div
       data-reels-overlay={isOverlayMode ? "true" : undefined}
+      data-reels-immersive={immersive}
       style={overlayClipStyle}
       className={`${styles.reelsPage} ${
         isOverlayMode ? styles.reelsOverlayMode : ""
@@ -1311,21 +1294,9 @@ export default function ReelsView({
         isOverlayMode && overlayPhase === "closing"
           ? styles.reelsOverlayClosing
           : ""
-      } ${mobileNavHidden ? styles.mobileNavHidden : ""}`}
+      }`}
     >
-      {isOverlayMode && (
-        <div className={styles.overlayHeader}>
-          <button
-            type="button"
-            className={styles.overlayBackBtn}
-            onClick={handleAnimatedBack}
-            aria-label="Quay lại bảng tin"
-          >
-            <ChevronLeft size={28} strokeWidth={2} />
-          </button>
-          <span className={styles.overlayTitle}>Reels</span>
-        </div>
-      )}
+      {reelsHeader}
 
       {retainTrack && <audio ref={sharedAudioRef} loop preload="auto" aria-hidden="true" />}
       <div ref={scrollerRef} className={styles.reelsScroller}>

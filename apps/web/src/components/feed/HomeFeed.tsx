@@ -541,6 +541,7 @@ const PostItem = memo(
                     objectFit={!isMobileView || hasMixedCarouselAspect ? "contain" : "cover"}
                     rounded
                     dotsPlacement="below"
+                    showCounter={Boolean(isMobileView)}
                     autoPlayVideo={isVisible && !backgroundPaused}
                     forcePaused={Boolean(backgroundPaused)}
                     showProgressBar={!isMobileView}
