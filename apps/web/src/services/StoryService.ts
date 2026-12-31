@@ -1,6 +1,7 @@
 import type { StoryMusicTrack } from "@/types/Story";
 import { apiFetch, getApiBaseUrl, getUploadApiBaseUrl } from "@/utils/authSession";
 import { invalidateSWR } from "@/utils/fastCache";
+import { withDeadline } from "@/utils/withDeadline";
 
 const getBaseUrl = () => `${getApiBaseUrl()}/story`;
 
@@ -31,21 +32,31 @@ export const createStoryApi = async (formData: FormData) => {
   return data;
 };
 
-export const getStoriesByUser = async (userIdOrUsername: string) => {
-  const response = await apiFetch(
-    `${getBaseUrl()}/getStoryId/${encodeURIComponent(userIdOrUsername)}`,
-    {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-    }
+// The viewer waits on this behind a loading screen, and callers share one in-flight
+// promise per author, so a hung request would block every retry until reload.
+const STORY_LOAD_DEADLINE_MS = 12_000;
+
+export const getStoriesByUser = (userIdOrUsername: string) =>
+  withDeadline(
+    async (signal) => {
+      const response = await apiFetch(
+        `${getBaseUrl()}/getStoryId/${encodeURIComponent(userIdOrUsername)}`,
+        {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+          signal,
+        }
+      );
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.message || "Không thể lấy stories của user");
+      }
+      const data = await response.json();
+      return data.stories;
+    },
+    STORY_LOAD_DEADLINE_MS,
+    "Tải tin quá lâu"
   );
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.message || "Không thể lấy stories của user");
-  }
-  const data = await response.json();
-  return data.stories;
-};
 
 export const getStoryByStoryId = async (storyId: string) => {
   const response = await apiFetch(

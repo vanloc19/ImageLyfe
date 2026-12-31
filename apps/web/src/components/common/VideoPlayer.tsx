@@ -1586,10 +1586,13 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             onExpand ? styles.bottomRightActions : styles.volumeControl
           }
           onClick={(e) => e.stopPropagation()}
-          onMouseEnter={allowVolumeSlider ? openVolumeSlider : undefined}
-          onMouseLeave={
-            allowVolumeSlider ? scheduleCloseVolumeSlider : undefined
-          }
+          // Touch taps emulate mouse hover, so gate the slider on a real mouse.
+          onPointerEnter={(e) => {
+            if (allowVolumeSlider && e.pointerType === "mouse") openVolumeSlider();
+          }}
+          onPointerLeave={(e) => {
+            if (allowVolumeSlider && e.pointerType === "mouse") scheduleCloseVolumeSlider();
+          }}
         >
           {onExpand && (
             <button
