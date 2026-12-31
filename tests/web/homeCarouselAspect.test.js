@@ -47,3 +47,8 @@ test("MediaCarousel does not move past a hard edge while the drag is held", () =
 test("active carousel video reuses the gesture-authorized shared player on restricted mobile", () => {
   assert.match(carousel, /useSharedPool=\{isMobile && requiresMediaGestureElement\(\)\}/);
 });
+
+test("home carousel shows a current/total counter on mobile only", () => {
+  assert.match(homeFeed, /showCounter=\{Boolean\(isMobileView\)\}/);
+  assert.match(carousel, /hasMultiple && showCounter[\s\S]{0,160}\{safeIndex \+ 1\}\/\{items\.length\}/);
+});

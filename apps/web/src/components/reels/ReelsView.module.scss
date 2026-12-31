@@ -619,6 +619,11 @@
   }
 }
 
+/* "< Reels" header of the Reels page is mobile web only (the overlay keeps its own). */
+.pageHeader {
+  display: none;
+}
+
 /* Mobile TikTok-style Full-Bleed Layout */
 @media (max-width: 768px) {
   /* Only the controls clear the tab bar. Media must fill every snap slot. */
@@ -637,9 +642,15 @@
     overscroll-behavior: none;
   }
 
-  .reelsPage.mobileNavHidden,
+  /* Mobile web: the Reels page has no bottom bar, so controls drop to the edge. */
+  .reelsPage[data-reels-immersive],
   .reelsPage.reelsOverlayMode {
     --reel-bottom: var(--pwa-bottom-inset, 0px);
+  }
+
+  /* iOS Add-to-Home-Screen keeps the bottom bar. */
+  :global(html.ios.pwa-standalone) .reelsPage[data-reels-immersive] {
+    --reel-bottom: calc(56px + var(--pwa-bottom-inset, 0px));
   }
 
   .reelsPage.reelsOverlayMode {
@@ -699,6 +710,23 @@
       rgba(0, 0, 0, 0) 100%
     );
     pointer-events: none;
+    transition:
+      opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .reelsPage .overlayHeader.headerHidden {
+    opacity: 0;
+    visibility: hidden;
+    transform: translate3d(0, -8px, 0);
+    transition:
+      opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s linear 360ms;
+  }
+
+  :global(html.ios.pwa-standalone) .pageHeader {
+    display: none;
   }
 
   .overlayBackBtn {
@@ -887,10 +915,14 @@
     z-index: 12;
   }
 
-  .reelsPage.mobileNavHidden {
+  .reelsPage[data-reels-immersive] {
     .toast {
       bottom: calc(24px + var(--pwa-bottom-inset, 0px));
     }
+  }
+
+  :global(html.ios.pwa-standalone) .reelsPage[data-reels-immersive] .toast {
+    bottom: 76px;
   }
 
   .actionBtn {

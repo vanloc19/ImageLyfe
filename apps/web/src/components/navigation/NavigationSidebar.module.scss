@@ -70,6 +70,16 @@
       pointer-events: auto;
     }
 
+    /* Mobile web Reels replaces this bar with its "< Reels" header;
+       iOS Add-to-Home-Screen keeps it because it behaves like an app. */
+    :global(html:has([data-reels-immersive])) & {
+      display: none;
+    }
+
+    :global(html.ios.pwa-standalone:has([data-reels-immersive])) & {
+      display: flex;
+    }
+
     /* Mobile comment sheet open: bottom nav stays in place under the
        backdrop (translating it away/back made it flash on close) */
     :global(html.ig-mobile-comment-open) & {

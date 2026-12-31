@@ -34,6 +34,7 @@ interface MediaCarouselProps {
   objectFit?: "cover" | "contain";
   rounded?: boolean;
   dotsPlacement?: "overlay" | "below";
+  showCounter?: boolean;
   autoPlayVideo?: boolean;
   autoAdvance?: boolean;
   forcePaused?: boolean;
@@ -119,6 +120,7 @@ export default function MediaCarousel({
   objectFit = "cover",
   rounded = false,
   dotsPlacement = "overlay",
+  showCounter = false,
   autoPlayVideo = false,
   autoAdvance = false,
   forcePaused = false,
@@ -737,6 +739,12 @@ export default function MediaCarousel({
                   : "Bài viết tiếp theo"
               }
             />
+          </span>
+        )}
+
+        {hasMultiple && showCounter && (
+          <span className={styles.counter} aria-hidden="true">
+            {safeIndex + 1}/{items.length}
           </span>
         )}
 
