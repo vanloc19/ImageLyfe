@@ -2,3 +2,11 @@
   width: 100% !important;
   height: 100% !important;
 }
+
+// With a story the ring grows past the avatar slot, so the photo stays as large
+// as avatars without one (the ring takes 4px per side).
+.messengerRingOutset {
+  width: calc(100% + 6px) !important;
+  height: calc(100% + 6px) !important;
+  flex-shrink: 0;
+}

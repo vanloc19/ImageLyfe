@@ -53,7 +53,7 @@ const SkeletonPost = memo(() => (
   >
     {/* Header skeleton */}
     <div className="flex items-center gap-3 p-3 justify-between">
-      <div className="w-10 h-10 ig-skeleton rounded-full flex-shrink-0" />
+      <div className="w-[44px] h-[44px] sm:w-[40px] sm:h-[40px] ig-skeleton rounded-full flex-shrink-0" />
       <div className="flex flex-1 flex-col gap-2">
         <div className="flex items-center gap-2">
           <div className="w-24 h-3.5 ig-skeleton rounded" />
@@ -428,7 +428,8 @@ const PostItem = memo(
                 ? onAvatarClick(post.author)
                 : onUserClick(post.author.username)
             }
-            className="cursor-pointer"
+            // Fixed slot (photo + story ring) so headers line up with or without a story.
+            className="cursor-pointer w-[44px] h-[44px] sm:w-[40px] sm:h-[40px] flex items-center justify-center flex-shrink-0"
           >
             {hasStories ? (
               <StoryAvatar
@@ -439,13 +440,13 @@ const PostItem = memo(
                 onClick={() => onAvatarClick(post.author)}
               />
             ) : (
-              <div className="relative w-[34px] h-[34px] sm:w-8 sm:h-8 rounded-full overflow-hidden bg-[var(--ig-secondary-background)]">
+              <div className="relative w-[36px] h-[36px] sm:w-[32px] sm:h-[32px] rounded-full overflow-hidden bg-[var(--ig-secondary-background)]">
                 <Image
                   src={post.author.profilePicture}
                   alt={post.author.username}
-                  width={34}
-                  height={34}
-                  className="rounded-full object-cover object-[50%_20%] w-[34px] h-[34px] sm:w-8 sm:h-8"
+                  width={36}
+                  height={36}
+                  className="rounded-full object-cover object-[50%_20%] w-[36px] h-[36px] sm:w-[32px] sm:h-[32px]"
                 />
               </div>
             )}

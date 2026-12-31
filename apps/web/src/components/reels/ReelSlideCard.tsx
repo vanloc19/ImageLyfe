@@ -209,8 +209,8 @@ export const ReelSlideCard = memo(function ReelSlideCard({
             <Image
               src={avatarSrc}
               alt={username}
-              width={32}
-              height={32}
+              width={36}
+              height={36}
               unoptimized={
                 avatarSrc.startsWith("data:") || avatarSrc.startsWith("blob:")
               }

@@ -669,8 +669,8 @@ export default function PostModal({
                 <Image
                   src={currentPost.author.profilePicture}
                   alt={currentPost.author.username || "Avatar"}
-                  width={32}
-                  height={32}
+                  width={36}
+                  height={36}
                   className={styles.avatar}
                 />
               ) : (

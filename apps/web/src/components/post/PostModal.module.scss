@@ -317,6 +317,10 @@
       height: 38px;
     }
 
+    .storyAvatarSlot {
+      --story-avatar-box: 46px;
+    }
+
     .postHeader {
       padding: 16px 20px;
     }
@@ -329,6 +333,10 @@
     .avatarContainer {
       width: 44px;
       height: 44px;
+    }
+
+    .storyAvatarSlot {
+      --story-avatar-box: 52px;
     }
 
     .postHeader {
@@ -414,6 +422,11 @@
   cursor: pointer;
   display: grid;
   place-items: center;
+
+  @media (max-width: 639px) {
+    width: 36px;
+    height: 36px;
+  }
 }
 
 .avatar {
