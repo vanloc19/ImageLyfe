@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { MdOutlineReply } from "react-icons/md";
 import { HiOutlineFaceSmile } from "react-icons/hi2";
@@ -111,6 +111,36 @@ export default function MessageList({
       window.removeEventListener("keydown", onKey);
     };
   }, [openMenuId]);
+  // Mobile: sent bubbles share one screen-wide gradient, so each needs its viewport offset.
+  // (background-attachment: fixed does not work on iOS Safari.)
+  const paintBubblesRef = useRef(() => {});
+  useEffect(() => {
+    let frame = 0;
+    const paint = () => {
+      frame = 0;
+      if (window.innerWidth > 768) return;
+      const bubbles = document.querySelectorAll<HTMLElement>(`.${styles.outgoingBubble}`);
+      const tops = Array.from(bubbles, (el) => el.getBoundingClientRect().top);
+      bubbles.forEach((el, i) => {
+        el.style.backgroundPositionY = `${-tops[i]}px`;
+      });
+    };
+    const schedule = () => {
+      frame ||= requestAnimationFrame(paint);
+    };
+    paintBubblesRef.current = schedule;
+    document.addEventListener("scroll", schedule, { capture: true, passive: true });
+    window.addEventListener("resize", schedule);
+    window.visualViewport?.addEventListener("resize", schedule);
+    schedule();
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("scroll", schedule, { capture: true });
+      window.removeEventListener("resize", schedule);
+      window.visualViewport?.removeEventListener("resize", schedule);
+    };
+  }, []);
+  useLayoutEffect(() => paintBubblesRef.current());
   const handleReplyClick = (replyToId: string) => {
     const el = document.getElementById(`message-${replyToId}`);
     if (el) {
@@ -695,7 +725,7 @@ export default function MessageList({
                               title={tooltipTime}
                               className={`message-bubble ${
                                 isCurrentUser
-                                  ? "bg-[#4a5df9]"
+                                  ? `bg-[#4a5df9] max-md:bg-[#7819eb] ${styles.outgoingBubble}`
                                   : "bg-[var(--ig-incoming-message-bubble)]"
                               } px-3 py-2 inline-block max-w-full w-fit`}
                               style={{

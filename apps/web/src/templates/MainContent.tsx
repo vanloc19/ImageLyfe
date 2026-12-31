@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import { usePathname } from "next/navigation";
 import { useMobileTabSwipe } from "@/hooks/useMobileTabSwipe";
+import TabLivePreview from "@/components/common/TabLivePreview";
 import styles from "./MainContent.module.scss";
 
 export default function MainContent({
@@ -47,6 +48,8 @@ export default function MainContent({
         data-tab-swipe-preview="true"
         className={styles.swipePreview}
       >
+        <div data-tab-swipe-snapshot className={styles.swipePreviewSnapshot} />
+        <TabLivePreview className={styles.swipePreviewSnapshot} />
         <div className={styles.swipePreviewHeader}>
           <span data-tab-swipe-label className={styles.swipePreviewLabel} />
         </div>

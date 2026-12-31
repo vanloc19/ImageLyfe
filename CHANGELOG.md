@@ -4,6 +4,12 @@ All notable changes to ImageLyfe, built from the repository git history.
 
 ## Unreleased
 
+### Mobile web parity
+- Tapping an Explore post on mobile opens a full-screen vertical viewer.
+- Swiping between tabs shows a preview of the destination tab, warmed from cached data.
+- Fix landscape videos jumping from small to full size in Story, Highlight and Reels.
+- Hide the hairline of the next Reel that could show at the bottom edge.
+
 ### Story viewer
 - Stories that take too long to load now end in a retry prompt instead of an endless spinner; hovering a post or profile avatar with a mouse loads them ahead of the click.
 

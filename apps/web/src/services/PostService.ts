@@ -215,7 +215,12 @@ export const getReels = async (page = 1, limit = 14, seed?: number) => {
   return res.json();
 };
 
-export const getExplorePosts = async (page = 1, limit = 24, seed?: number) => {
+export const getExplorePosts = async (
+  page = 1,
+  limit = 24,
+  seed?: number,
+  options?: { keepCache?: boolean },
+) => {
   const seedQuery = seed ? `&seed=${encodeURIComponent(String(seed))}` : "";
   const res = await apiFetch(
     `${getBaseUrl()}/explore?page=${page}&limit=${limit}${seedQuery}`,
@@ -233,10 +238,10 @@ export const getExplorePosts = async (page = 1, limit = 24, seed?: number) => {
   }
 
   const data = await res.json();
+  // A background warm-up must not wipe the other tabs' warm caches.
+  if (options?.keepCache) return data;
   invalidateSWR("home:");
   invalidateSWR("reels:");
-  invalidateSWR("profilePosts:");
-  invalidateSWR("profile:");
   return data;
 };
 

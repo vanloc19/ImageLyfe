@@ -3,6 +3,7 @@
 import React, { memo, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import VideoPlayer from "@/components/common/VideoPlayer";
+import MediaCarousel, { getPostMediaItems } from "@/components/common/MediaCarousel";
 import AmbientGlow from "@/components/common/AmbientGlow";
 import { hasClientAuthSession } from "@/utils/authSession";
 import { prefetchProfileBundle } from "@/utils/profilePrefetch";
@@ -24,6 +25,7 @@ import {
 import { getVideoPosterUrl } from "@/utils/mediaUrl";
 import { formatReelCount, getReelVideoMedia } from "./ReelHelpers";
 import type { ReelPost } from "./ReelTypes";
+import { useLandscapeMedia } from "@/hooks/useLandscapeMedia";
 import styles from "./ReelsView.module.scss";
 
 export interface ReelSlideCardProps {
@@ -39,6 +41,8 @@ export interface ReelSlideCardProps {
   useSharedPool?: boolean;
   sharedAudioRef?: React.RefObject<HTMLAudioElement | null>;
   initialTime?: number;
+  /** Show every media item of a mixed post (Explore viewer). */
+  showAllMedia?: boolean;
   isOwnPost: boolean;
   isSaved: boolean;
   isReposted: boolean;
@@ -67,6 +71,7 @@ export const ReelSlideCard = memo(function ReelSlideCard({
   useSharedPool = true,
   sharedAudioRef,
   initialTime = 0,
+  showAllMedia = false,
   isOwnPost,
   isSaved,
   isReposted,
@@ -89,6 +94,10 @@ export const ReelSlideCard = memo(function ReelSlideCard({
   const fallbackAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const videoMedia = getReelVideoMedia(reel);
+  const mediaItems = getPostMediaItems(reel);
+  const useCarousel =
+    (showAllMedia && mediaItems.length > 1) || !(videoMedia || reel.type === "video");
+  const [mediaRatios, setMediaRatios] = useState<Record<number, number>>({});
   const videoUrl = videoMedia?.url || reel.fileUrl;
   const posterUrl = getVideoPosterUrl(videoUrl, videoMedia?.posterUrl || reel.posterUrl);
   const caption = (reel.caption || "").trim();
@@ -280,6 +289,9 @@ export const ReelSlideCard = memo(function ReelSlideCard({
     </>
   );
 
+  const videoInnerRef = useRef<HTMLDivElement>(null);
+  useLandscapeMedia(videoInnerRef, useCarousel ? "" : videoUrl, useCarousel ? undefined : posterUrl);
+
   // Revoke local playback on ownership loss, not when a preview becomes active.
   useLayoutEffect(() => {
     if (useSharedPool) return;
@@ -314,51 +326,75 @@ export const ReelSlideCard = memo(function ReelSlideCard({
           />
         )}
         <div className={styles.videoFrame} onDoubleClick={handleDoubleClick}>
-          <div className={styles.videoInner}>
-            <VideoPlayer
-              src={videoUrl}
-              posterUrl={posterUrl}
-              initialTime={initialTime}
-              autoPlay={ownsPlayback}
-              routeEmbeddedAudio={isMobile && !fallbackTrack}
-              suspended={false}
-              silentPreview={silentPreview && !previewAudioAllowed}
-              forcePaused={pausedByOverlay || (isScrolling && !silentPreview)}
-              preload={isActive || (preloadNext && !useSharedPool) ? "auto" : "none"}
-              preloadPreview={preloadVideo}
-              loop
-              muted={!useSharedPool && !ownsPlayback ? true : undefined}
-              playsInline
-              useSharedPool={useSharedPool}
-              isModalPlayer={!useSharedPool}
-              objectFit="cover"
-              showProgressBar={false}
-              containerStyle={
-                isMobile
-                  ? {
-                      width: "100%",
-                      height: "100%",
-                      minHeight: "100%",
-                      borderRadius: 0,
-                    }
-                  : undefined
-              }
-              style={
-                isMobile
-                  ? {
-                      width: "100%",
-                      height: "100%",
-                      minHeight: "100%",
-                      objectFit: "cover",
-                      borderRadius: 0,
-                    }
-                  : undefined
-              }
-              onVideoElement={isMobile && useSharedPool ? undefined : setVideoEl}
-              onPlay={fallbackTrack ? () => setIsVideoPlaying(true) : undefined}
-              onPause={fallbackTrack ? () => setIsVideoPlaying(false) : undefined}
-              onMuteChange={fallbackTrack ? setIsVideoMuted : undefined}
-            />
+          <div ref={videoInnerRef} className={styles.videoInner}>
+            {!useCarousel ? (
+              <VideoPlayer
+                src={videoUrl}
+                posterUrl={posterUrl}
+                initialTime={initialTime}
+                autoPlay={ownsPlayback}
+                routeEmbeddedAudio={isMobile && !fallbackTrack}
+                suspended={false}
+                silentPreview={silentPreview && !previewAudioAllowed}
+                forcePaused={pausedByOverlay || (isScrolling && !silentPreview)}
+                preload={isActive || (preloadNext && !useSharedPool) ? "auto" : "none"}
+                preloadPreview={preloadVideo}
+                loop
+                muted={!useSharedPool && !ownsPlayback ? true : undefined}
+                playsInline
+                useSharedPool={useSharedPool}
+                isModalPlayer={!useSharedPool}
+                objectFit="cover"
+                showProgressBar={false}
+                containerStyle={
+                  isMobile
+                    ? {
+                        width: "100%",
+                        height: "100%",
+                        minHeight: "100%",
+                        borderRadius: 0,
+                      }
+                    : undefined
+                }
+                style={
+                  isMobile
+                    ? {
+                        width: "100%",
+                        height: "100%",
+                        minHeight: "100%",
+                        objectFit: "cover",
+                        borderRadius: 0,
+                      }
+                    : undefined
+                }
+                onVideoElement={isMobile && useSharedPool ? undefined : setVideoEl}
+                onPlay={fallbackTrack ? () => setIsVideoPlaying(true) : undefined}
+                onPause={fallbackTrack ? () => setIsVideoPlaying(false) : undefined}
+                onMuteChange={fallbackTrack ? setIsVideoMuted : undefined}
+              />
+            ) : (
+              <div className={styles.viewerCarousel}>
+                <MediaCarousel
+                  postId={reel._id}
+                  items={mediaItems}
+                  alt={caption || username}
+                  mediaRatios={mediaRatios}
+                  isMobile={isMobile}
+                  objectFit="contain"
+                  showCounter
+                  autoPlayVideo={isActive && !isScrolling}
+                  forcePaused={pausedByOverlay || !isActive || isScrolling}
+                  showProgressBar={false}
+                  onMediaDimensions={(index, { width, height }) => {
+                    if (width <= 0 || height <= 0) return;
+                    const ratio = width / height;
+                    setMediaRatios((prev) =>
+                      prev[index] === ratio ? prev : { ...prev, [index]: ratio },
+                    );
+                  }}
+                />
+              </div>
+            )}
             {fallbackTrack && !sharedAudioRef && (
               <audio
                 ref={fallbackAudioRef}
