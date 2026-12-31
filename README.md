@@ -222,7 +222,7 @@ npm install
 
 ### 2. Environment Configuration
 
-Create `.env` (and optional `.env.local`) files in `apps/gateway/` and `apps/web/` — never commit secrets. Key names are documented in [docs/development.md](docs/development.md#environment-files).
+Create `.env` (and optional `.env.local`) files in `env/backend/` and `env/frontend/` — never commit secrets. Key names are documented in [docs/development.md](docs/development.md#environment-files).
 
 ### 3. Start Services
 

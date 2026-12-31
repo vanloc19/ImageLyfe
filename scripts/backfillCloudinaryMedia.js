@@ -1,10 +1,10 @@
 // Backfill Cloudinary-hosted media to ImageKit (images) + Cloudflare R2 (video/audio).
-// Run from repo root (loads apps/gateway/.env and .env.local):
+// Run from repo root (loads env/backend/.env and .env.local):
 //   npm run backfill:media -- --dry-run [--only posts|stories|messages|users|highlights|music|virtual] [--limit N]
 //   npm run backfill:media -- [--overwrite]
 //   npm run backfill:media -- --verify      (exit 2 if Cloudinary URLs remain)
 //   npm run backfill:media -- --rollback    (restore DB values from MediaMigrationBackup)
-// Direct execution (loads apps/gateway/.env and .env.local):
+// Direct execution (loads env/backend/.env and .env.local):
 //   node scripts/backfillCloudinaryMedia.js --dry-run [--only posts|stories|messages|users|highlights|music|virtual] [--limit N]
 //   node scripts/backfillCloudinaryMedia.js [--overwrite]
 //   node scripts/backfillCloudinaryMedia.js --verify      (exit 2 if Cloudinary URLs remain)
@@ -23,8 +23,8 @@ import { Post, Story, ArchivedStorie, Message, GroupMessage, User, Highlight, St
 import { uploadImage, uploadVideo, uploadAudio, deleteMedia, getPools } from '@imagelyfe/media';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const gatewayDir = path.join(repoRoot, 'apps/gateway');
-dotenv.config({ path: path.join(gatewayDir, '.env') });
+const envDir = path.join(repoRoot, 'env/backend');
+dotenv.config({ path: path.join(repoRoot, 'env/backend/.env') });
 
 const execFileP = promisify(execFile);
 const args = process.argv.slice(2);
@@ -481,7 +481,7 @@ async function rollback() {
 async function main() {
   if (!process.env.MONGODB_URI) {
     for (const f of ['.env.local', '.env']) {
-      const p = path.join(gatewayDir, f);
+      const p = path.join(envDir, f);
       if (!fs.existsSync(p)) continue;
       for (const line of fs.readFileSync(p, 'utf8').split('\n')) {
         const m = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim());

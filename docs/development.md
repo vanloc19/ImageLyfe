@@ -19,9 +19,9 @@ npm install
 
 ## Environment files
 
-Never commit `.env*` files. The gateway loads `apps/gateway/.env` and then overrides with `apps/gateway/.env.local` unless `RENDER=true`.
+Never commit `.env*` files. The gateway loads `env/backend/.env` and then overrides with `env/backend/.env.local` unless `RENDER=true`.
 
-### `apps/gateway/.env` / `apps/gateway/.env.local`
+### `env/backend/.env` / `env/backend/.env.local`
 
 | Key | Purpose |
 | --- | --- |
@@ -42,7 +42,7 @@ Never commit `.env*` files. The gateway loads `apps/gateway/.env` and then overr
 
 Direct uploads require a MongoDB replica set or sharded cluster with transactions and the declared unique indexes. Use independent provider accounts for the three budgets; buckets on one account share its allowance. Check existing usage before enabling writes. The gateway signs JSON grants, not file bodies. Configure R2 CORS on both bucket types for the actual web origins, `PUT`, `GET`, `HEAD`, `Content-Type`, `If-None-Match`, `Range` and exposed `ETag`. Configure an abort-incomplete-multipart lifecycle longer than the 24h resume window (e.g. two days). Use a public custom domain for production video delivery; never expose the private bucket. Confirm ImageKit V2 and signed private delivery on each pool. Monthly operation counters are estimates: signed retries and CDN reads require provider-side monitoring.
 
-### `apps/web/.env` / `apps/web/.env.local`
+### `env/frontend/.env` / `env/frontend/.env.local`
 
 | Key | Purpose |
 | --- | --- |

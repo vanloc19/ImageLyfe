@@ -6,8 +6,7 @@
 import dotenv from "dotenv";
 import { VIRTUAL_HOME_FEED, VIRTUAL_REELS_FEED } from "@imagelyfe/common";
 
-dotenv.config({ path: "apps/gateway/.env" });
-dotenv.config({ path: ".env" });
+dotenv.config({ path: "env/backend/.env" });
 
 const checkDb = process.argv.includes("--check-db");
 
