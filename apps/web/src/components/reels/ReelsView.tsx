@@ -10,7 +10,7 @@ import React, {
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Clapperboard, X } from "lucide-react";
+import { ChevronLeft, Clapperboard, Plus, X } from "lucide-react";
 import type { Post } from "@/types/Home";
 import {
   deletePostById,
@@ -92,12 +92,21 @@ export default function ReelsView({
   initialTime = 0,
   originRect = null,
   onBack,
+  externalPosts,
+  onExternalNearEnd,
+  onExternalLike,
+  onExternalDelete,
 }: {
   initialReelId?: string;
   initialReel?: ReelPost;
   initialTime?: number;
   originRect?: ReelsOverlayRect | null;
   onBack?: () => void;
+  /** Fixed list (e.g. Explore) shown instead of the Reels feed. */
+  externalPosts?: ReelPost[];
+  onExternalNearEnd?: () => void;
+  onExternalLike?: (postId: string, isLike: boolean) => void;
+  onExternalDelete?: (postId: string) => void;
 } = {}) {
   const isOverlayMode = Boolean(onBack);
   const [overlayPhase, setOverlayPhase] = useState<
@@ -109,9 +118,17 @@ export default function ReelsView({
   const handleAuthorClick = useHandleUserClick();
 
   const [reels, setReels] = useState<ReelPost[]>(() =>
-    initialReel ? [initialReel] : [],
+    externalPosts ?? (initialReel ? [initialReel] : []),
   );
-  const [loading, setLoading] = useState(() => !initialReel);
+  const [loading, setLoading] = useState(() => !initialReel && !externalPosts);
+  // Append only never-seen posts so local likes and removals survive parent updates.
+  const seenExternalRef = useRef(new Set(externalPosts?.map((p) => p._id)));
+  useEffect(() => {
+    const fresh = externalPosts?.filter((p) => !seenExternalRef.current.has(p._id));
+    if (!fresh?.length) return;
+    fresh.forEach((p) => seenExternalRef.current.add(p._id));
+    setReels((prev) => [...prev, ...fresh]);
+  }, [externalPosts]);
 
   // Discarded renders of the lazy overlay can start media requests even off-DOM.
   const [canMountPlayers, setCanMountPlayers] = useState(!isOverlayMode);
@@ -629,15 +646,17 @@ export default function ReelsView({
   // Replaying the mount effect is not another visit: keep the warmed seed and list.
   const initialLoadRef = useRef<typeof loadReelsPage | null>(null);
   useEffect(() => {
+    if (externalPosts) return;
     if (initialLoadRef.current === loadReelsPage) return;
     initialLoadRef.current = loadReelsPage;
     loadReelsPage(1, false);
-  }, [loadReelsPage]);
+  }, [loadReelsPage, externalPosts]);
+
 
   // Realtime sync: new video posts, likes, and comments
   useEffect(() => {
     const prependIfVideo = (incoming: Post) => {
-      if (!incoming?._id) return;
+      if (externalPosts || !incoming?._id) return;
       const isVideo =
         incoming.type === "video" ||
         (Array.isArray(incoming.media) &&
@@ -710,7 +729,7 @@ export default function ReelsView({
       socketService.offPostLiked(handlePostLiked);
       socketService.offCommentCreated(handleCommentCreated);
     };
-  }, [user?._id]);
+  }, [user?._id, externalPosts]);
 
   const hasReelsList = !loading && reels.length > 0;
   const [slideHeight, setSlideHeight] = useState(800);
@@ -736,7 +755,7 @@ export default function ReelsView({
     overscan: 0,
     scrollMode: "container",
     scrollContainerRef: scrollerRef,
-    onNearEnd: () => loadReelsPage(page + 1, true),
+    onNearEnd: () => externalPosts ? onExternalNearEnd?.() : loadReelsPage(page + 1, true),
     nearEndThreshold: 7 * slideHeight,
     hasMore,
     loading: loadingMore,
@@ -1024,6 +1043,7 @@ export default function ReelsView({
     );
     try {
       const res = await likePost(reel._id);
+      onExternalLike?.(reel._id, nextLiked);
       if (typeof res?.totalLikes === "number") {
         setReels((prev) =>
           prev.map((r) =>
@@ -1047,7 +1067,7 @@ export default function ReelsView({
         ),
       );
     }
-  }, [requireAuth]);
+  }, [requireAuth, onExternalLike]);
 
   const handleFollow = useCallback(async (reel: ReelPost) => {
     if (!requireAuth()) return;
@@ -1189,6 +1209,7 @@ export default function ReelsView({
       case "delete":
         try {
           await deletePostById(target._id);
+          onExternalDelete?.(target._id);
           setReels((prev) => prev.filter((r) => r._id !== target._id));
           showToast("Đã xóa thước phim");
         } catch {
@@ -1233,11 +1254,24 @@ export default function ReelsView({
         type="button"
         className={styles.overlayBackBtn}
         onClick={isOverlayMode ? handleAnimatedBack : handlePageBack}
-        aria-label={isOverlayMode ? "Quay lại bảng tin" : "Quay lại"}
+        aria-label={isOverlayMode && !externalPosts ? "Quay lại bảng tin" : "Quay lại"}
       >
         <ChevronLeft size={28} strokeWidth={2} />
       </button>
-      <span className={styles.overlayTitle}>Reels</span>
+      {!externalPosts && <span className={styles.overlayTitle}>Reels</span>}
+      {externalPosts && (
+        <button
+          type="button"
+          className={styles.viewerCreateBtn}
+          onClick={() => {
+            handleAnimatedBack();
+            window.dispatchEvent(new CustomEvent("ig:open-create-post"));
+          }}
+          aria-label="Tạo bài viết mới"
+        >
+          <Plus size={28} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 
@@ -1286,7 +1320,7 @@ export default function ReelsView({
       style={overlayClipStyle}
       className={`${styles.reelsPage} ${
         isOverlayMode ? styles.reelsOverlayMode : ""
-      } ${
+      } ${externalPosts ? styles.externalViewer : ""} ${
         isOverlayMode && overlayPhase === "entering"
           ? styles.reelsOverlayEntering
           : ""
@@ -1329,6 +1363,7 @@ export default function ReelsView({
                   useSharedPool={useReelPool}
                   sharedAudioRef={retainTrack ? sharedAudioRef : undefined}
                   initialTime={isOverlayMode && idx === 0 ? initialTime : 0}
+                  showAllMedia={Boolean(externalPosts)}
                   isOwnPost={isOwnPost}
                   isSaved={savedIds.has(reel._id)}
                   isReposted={repostedIds.has(reel._id)}

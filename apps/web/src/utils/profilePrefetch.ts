@@ -20,6 +20,7 @@ import {
   type PrefetchableReel,
 } from "@/utils/mediaPrefetch";
 import { getOptimizedImageUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
+import { warmExplore } from "@/utils/exploreWarm";
 
 export const PROFILE_TTL_MS = 300_000;
 export const PROFILE_POSTS_TTL_MS = 300_000;
@@ -200,6 +201,7 @@ export function scheduleAppBootWarmup(currentUser?: Partial<User> | null): void 
   const runWarmup = () => {
     if (identifier) {
       prefetchProfileBundle(identifier);
+      if (window.innerWidth <= 768) void warmExplore().catch(() => {});
     }
 
     // Warm Reels page 1 into SWR cache + preload first 4 Reels opening chunks so tapping Reels is instant

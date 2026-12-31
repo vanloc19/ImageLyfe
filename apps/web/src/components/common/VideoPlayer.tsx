@@ -1125,7 +1125,10 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       (e: React.MouseEvent) => {
         e.stopPropagation();
         primeSharedVideoOnGesture();
-        const nextMuted = !isMutedState;
+        // touchend/click capture may already have unmuted on this same tap; never toggle it back
+        const justUnlocked = Date.now() - lastPolicyUnlockAtRef.current < 450;
+        lastPolicyUnlockAtRef.current = 0;
+        const nextMuted = justUnlocked ? false : !isMutedState;
         policyMutedRef.current = false;
         setPolicyMutedUi(false);
         if (!nextMuted && volumeState === 0) {
@@ -1516,7 +1519,8 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         )}
 
         {/* Custom poster <img> overlay so mobile Safari/Chrome ALWAYS honor object-fit: cover before first frame decodes */}
-        {expectsPoster && !posterDismissed && !hasError && (
+        {/* Remount the poster in the same render the frame hides, so a swiped-away slide never paints black */}
+        {expectsPoster && (!posterDismissed || !isVideoFrameVisible) && !hasError && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             ref={posterImgRef}

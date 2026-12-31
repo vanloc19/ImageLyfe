@@ -26,6 +26,21 @@
     }
   }
 
+  .swipePreviewSnapshot {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+
+    &:empty {
+      display: none;
+    }
+
+    // Spinner header/body are only for tabs not visited yet.
+    &:not(:empty) ~ * {
+      display: none;
+    }
+  }
+
   .swipePreviewHeader {
     height: calc(52px + env(safe-area-inset-top, 0px));
     padding-top: env(safe-area-inset-top, 0px);

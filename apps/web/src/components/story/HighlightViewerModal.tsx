@@ -656,7 +656,8 @@ export default function HighlightViewerModal({
                                 ref={isCurrentSlide ? bindVideo : undefined}
                                 crossOrigin={routeAudio || shouldUseVideoCrossOrigin(sl.media) ? "anonymous" : undefined}
                                 src={videoSrc}
-                                poster={getVideoPosterUrl(sl.media, sl.posterUrl)}
+                                // Not `poster`: iOS ignores object-fit on it and draws it small first.
+                                style={{ background: `url("${getVideoPosterUrl(sl.media, sl.posterUrl)}") center / cover no-repeat` }}
                                 autoPlay={!routeAudio && isCurrentSlide && !effectivePaused}
                                 playsInline
                                 preload="auto"

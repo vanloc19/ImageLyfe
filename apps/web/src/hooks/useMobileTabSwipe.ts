@@ -5,6 +5,7 @@ import { getSessionUsername } from "@/utils/authSession";
 import { usePathname, useRouter } from "next/navigation";
 import { pauseAllStoryVideos } from "@/utils/iosVideoPool";
 import { useUser } from "./useUser";
+import { captureTabSnapshot, mountTabSnapshot } from "./tabSnapshot";
 
 export const MOBILE_TAB_LABELS = [
   "Trang chủ",
@@ -215,6 +216,8 @@ export function useMobileTabSwipe(
       previewEl.style.willChange = "";
       previewEl.hidden = true;
       delete previewEl.dataset.swipeDir;
+      delete previewEl.dataset.tab;
+      previewEl.querySelector("[data-tab-swipe-snapshot]")?.replaceChildren();
     };
 
     const showPreview = (targetIdx: number, edge: "right" | "left", offsetPx: number) => {
@@ -229,6 +232,11 @@ export function useMobileTabSwipe(
       const previewX = edge === "right" ? vw + offsetPx : -vw + offsetPx;
       previewEl.dataset.swipeDir = edge === "right" ? "next" : "prev";
       previewEl.hidden = false;
+      const host = previewEl.querySelector<HTMLElement>("[data-tab-swipe-snapshot]");
+      if (host && previewEl.dataset.tab !== String(targetIdx)) {
+        previewEl.dataset.tab = String(targetIdx);
+        mountTabSnapshot(targetIdx, host);
+      }
       previewEl.style.transition = "none";
       previewEl.style.willChange = "transform";
       previewEl.style.transform = `translate3d(${previewX}px, 0, 0)`;
@@ -263,7 +271,13 @@ export function useMobileTabSwipe(
       if (performance.now() < suppressClickUntilRef.current) {
         e.preventDefault();
         e.stopPropagation();
+        return;
       }
+      // Keep a copy of the tab being left through the bottom bar or a link.
+      if (window.innerWidth > 768 || !(e.target as Element | null)?.closest?.("a[href]")) return;
+      if (isOverlayBlockingTabSwipe()) return;
+      const current = resolveMobileTabIndex(window.location.pathname, getTabs(), window.location.search);
+      if (current !== -1) captureTabSnapshot(current, el);
     };
 
     const onTouchStart = (e: TouchEvent) => {
@@ -370,6 +384,7 @@ export function useMobileTabSwipe(
           return;
         }
         state.lockedAxis = "x";
+        captureTabSnapshot(state.tabIdx, el);
         suppressClickUntilRef.current = performance.now() + 420;
       }
 

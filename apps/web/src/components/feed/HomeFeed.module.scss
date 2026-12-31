@@ -56,8 +56,8 @@
 /* Mobile feed text/icon scale: closer to the Instagram app's readable sizes */
 @media (max-width: 768px) {
   .headerUsername {
-    font-size: 14px;
-    line-height: 18px;
+    font-size: 15px;
+    line-height: 19px;
     letter-spacing: -0.01em;
 
     svg {
@@ -78,8 +78,8 @@
   }
 
   .captionRow {
-    font-size: 14px;
-    line-height: 19px;
+    font-size: 15px;
+    line-height: 20px;
     letter-spacing: -0.005em;
 
     svg {
@@ -89,7 +89,7 @@
   }
 
   .commentsLink {
-    font-size: 14px;
+    font-size: 15px;
     line-height: 18px;
   }
 }

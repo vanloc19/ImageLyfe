@@ -26,6 +26,8 @@ import {
 import { useUser } from "@/hooks/useUser";
 import { resetSessionFeedSeed } from "@/utils/fastCache";
 import PostModal from "@/components/post/PostModal";
+import ExploreFeed from "./ExploreFeed";
+import { takeWarmExplore } from "@/utils/exploreWarm";
 import type { Post } from "@/types/Home";
 import styles from "./ExploreView.module.scss";
 
@@ -170,6 +172,7 @@ export default function ExploreUi() {
   const [initialLoading, setInitialLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [feedStartIndex, setFeedStartIndex] = useState<number | null>(null);
   const [layoutSize, setLayoutSize] = useState({
     innerWidth: 0,
     viewportW: 1280,
@@ -309,11 +312,11 @@ export default function ExploreUi() {
         setLoadingMore(true);
       }
 
-      const data = await getExplorePosts(
-        pageNum,
-        PAGE_LIMIT,
-        exploreSeedRef.current,
-      );
+      const warm = replace && pageNum === 1 ? takeWarmExplore() : null;
+      if (warm) exploreSeedRef.current = warm.seed;
+      const data =
+        warm?.data ??
+        (await getExplorePosts(pageNum, PAGE_LIMIT, exploreSeedRef.current));
       const list: Post[] = Array.isArray(data?.posts) ? data.posts : [];
 
       setPosts((prev) => {
@@ -403,7 +406,39 @@ export default function ExploreUi() {
   );
 
   const handleSelectTile = useCallback((idx: number) => {
+    if (window.innerWidth <= 768) {
+      window.history.pushState({ exploreFeed: true }, "");
+      setFeedStartIndex(idx);
+      return;
+    }
     setSelectedIndex(idx);
+  }, []);
+
+  // Browser/gesture back closes the mobile feed instead of leaving Explore
+  useEffect(() => {
+    if (feedStartIndex === null) return;
+    const onPopState = () => setFeedStartIndex(null);
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [feedStartIndex]);
+
+  const feedPosts = useMemo(
+    () => (feedStartIndex === null ? [] : posts.slice(feedStartIndex)),
+    [posts, feedStartIndex],
+  );
+
+  const handleFeedLike = useCallback((postId: string, isLike: boolean) => {
+    setPosts((prev) =>
+      prev.map((p) =>
+        p._id === postId
+          ? { ...p, isLike, totalLikes: Math.max((p.totalLikes || 0) + (isLike ? 1 : -1), 0) }
+          : p,
+      ),
+    );
+  }, []);
+
+  const handleFeedDeleted = useCallback((postId: string) => {
+    setPosts((prev) => prev.filter((p) => p._id !== postId));
   }, []);
 
   const activePost =
@@ -631,6 +666,15 @@ export default function ExploreUi() {
               idx !== null && idx < posts.length - 1 ? idx + 1 : idx,
             )
           }
+        />
+      )}
+      {feedStartIndex !== null && feedPosts.length > 0 && (
+        <ExploreFeed
+          posts={feedPosts}
+          onClose={() => window.history.back()}
+          onNearEnd={loadNextPage}
+          onLike={handleFeedLike}
+          onDeleted={handleFeedDeleted}
         />
       )}
     </section>

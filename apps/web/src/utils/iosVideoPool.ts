@@ -160,8 +160,10 @@ function ensureParkingHost(pool: SingleSlotPoolState): HTMLDivElement | null {
   host.style.position = "fixed";
   host.style.left = "0";
   host.style.top = "0";
-  host.style.width = "1px";
-  host.style.height = "1px";
+  // Full size, not 1px: iOS keeps painting a parked video at its old size for a moment
+  // after it is moved into a slide, which looks like a small frame zooming up.
+  host.style.width = "100%";
+  host.style.height = "100%";
   host.style.opacity = "0";
   host.style.pointerEvents = "none";
   host.style.overflow = "hidden";
