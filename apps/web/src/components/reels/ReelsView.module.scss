@@ -101,6 +101,11 @@
   background: var(--ig-secondary-background);
   cursor: pointer;
   flex-shrink: 0;
+
+  @media (max-width: 768px) {
+    width: 36px;
+    height: 36px;
+  }
 }
 
 .avatarImg {

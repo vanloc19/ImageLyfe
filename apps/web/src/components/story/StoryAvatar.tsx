@@ -65,8 +65,9 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
 
   const sizeConfig = {
     small: {
-      box: "w-8 h-8",
-      px: 32,
+      // Box = photo (36px mobile, 32px desktop) + 4px ring on each side.
+      box: "w-[var(--story-avatar-box,44px)] h-[var(--story-avatar-box,44px)] sm:w-[var(--story-avatar-box,40px)] sm:h-[var(--story-avatar-box,40px)]",
+      px: 36,
       ringSize: "small" as const,
       ringClass: "",
     },
@@ -86,7 +87,9 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
       box: "w-full h-full",
       px: 56,
       ringSize: "small" as const,
-      ringClass: styles.messengerRing,
+      ringClass: hasStories
+        ? `${styles.messengerRing} ${styles.messengerRingOutset}`
+        : styles.messengerRing,
     },
   };
 
