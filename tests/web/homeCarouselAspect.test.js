@@ -38,3 +38,12 @@ test("HomeFeed probes all carousel slides and locks mixed-orientation posts to t
   assert.match(homeFeed, /\[&>div>div:first-child\]:\[max-height:var\(--carousel-max-h\)\]/);
   assert.match(homeFeed, /onMediaDimensions=\{\(idx,\s*\{\s*width,\s*height\s*\}\)\s*=>/);
 });
+
+test("MediaCarousel does not move past a hard edge while the drag is held", () => {
+  assert.doesNotMatch(carousel, /dx \* 0\.28/);
+  assert.match(carousel, /!\(hasNextBoundary && onNextBoundary\)\)[\s\S]{0,60}nextOffset = 0;/);
+});
+
+test("active carousel video reuses the gesture-authorized shared player on restricted mobile", () => {
+  assert.match(carousel, /useSharedPool=\{isMobile && requiresMediaGestureElement\(\)\}/);
+});

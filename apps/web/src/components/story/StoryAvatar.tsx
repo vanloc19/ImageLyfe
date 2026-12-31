@@ -58,7 +58,7 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
     .slice(0, 1)
     .toUpperCase() || "?";
 
-  const { openStory, isAuthorViewed } = useStory();
+  const { openStory, isAuthorViewed, prefetchStoryAuthors } = useStory();
   const isCurrentlyViewed = author?._id
     ? isAuthorViewed(author._id, hasViewed)
     : false;
@@ -108,7 +108,12 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
     <div
       className={`flex flex-col items-center cursor-pointer touch-manipulation select-none ${className}`}
       onClick={handleClick}
-      onPointerEnter={onPrefetch}
+      onPointerEnter={(e) => {
+        if (onPrefetch) onPrefetch();
+        else if (e.pointerType === "mouse" && hasStories && author?._id) {
+          prefetchStoryAuthors([author], 1);
+        }
+      }}
       onTouchStart={onPrefetch}
       style={variant === "messenger" ? { width: "100%", height: "100%" } : undefined}
     >

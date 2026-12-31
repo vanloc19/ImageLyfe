@@ -4,6 +4,9 @@ All notable changes to ImageLyfe, built from the repository git history.
 
 ## Unreleased
 
+### Story viewer
+- Stories that take too long to load now end in a retry prompt instead of an endless spinner; hovering a post or profile avatar with a mouse loads them ahead of the click.
+
 ### Shared uploads and mobile composer
 - Upload directly to ImageKit and R2 through one persistent browser queue, with interrupted-transfer recovery, private chat delivery and duplicate-publication protection.
 - Show background post progress on the profile, keep Messenger media pending inline, and share success/error feedback across upload and account operations.
@@ -11,6 +14,9 @@ All notable changes to ImageLyfe, built from the repository git history.
 - Watch gateway workspace dependencies in development so controller and model changes reload automatically.
 
 ### Mobile playback
+- Toggle sound immediately when tapping the speaker button on touch screens; the volume slider now opens only on mouse hover.
+- Stop carousels at the first and last item instead of dragging past the edge.
+- Keep sound on iPhone when swiping to a video inside a Home carousel by reusing the gesture-authorized player.
 - Keep the gesture-authorized player on iPhone across Reel, Home overlay and Story transitions while preloading the next clip.
 - Restore Reel playback after reversing a swipe, align interrupted touch snaps and keep Reel and Story posters until the first frame is presented.
 - Keep Story video fit stable when returning to a slide (its poster no longer overrides the video size), and improve the tablet portrait layout.

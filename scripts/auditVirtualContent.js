@@ -25,7 +25,7 @@ import {
 } from '@imagelyfe/common';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-dotenv.config({ path: path.join(repoRoot, 'apps/gateway/.env'), quiet: true });
+dotenv.config({ path: path.join(repoRoot, 'env/backend/.env'), quiet: true });
 
 const args = process.argv.slice(2);
 const APPLY = args.includes('--apply');

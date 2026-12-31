@@ -1,6 +1,14 @@
 import crypto from "crypto";
+import fs from "fs";
 import path from "path";
 import type { NextConfig } from "next";
+
+// Env files live in <repo>/env/frontend. Variables already set (shell, Vercel) win,
+// and .env.local is loaded first so it wins over .env.
+for (const file of [".env.local", ".env"]) {
+  const envPath = path.join(__dirname, "../../env/frontend", file);
+  if (fs.existsSync(envPath)) process.loadEnvFile(envPath);
+}
 
 // Server-only upstream origin for the same-origin `/api/*` proxy (never exposed to the browser bundle).
 // In production the gateway is hidden behind https://imagelyfe.vercel.app/api/*; unset falls back to Render.

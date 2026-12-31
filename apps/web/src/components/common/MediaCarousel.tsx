@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import type { Post, PostMediaItem } from "@/types/Home";
 import VideoPlayer from "./VideoPlayer";
+import { requiresMediaGestureElement } from "@/utils/iosVideoPool";
 import {
   isVideoModalLocked,
   subscribeModalLock,
@@ -388,7 +389,7 @@ export default function MediaCarousel({
     e.stopPropagation();
   };
 
-  // Mouse & touch pointer drag-to-slide with elastic edge resistance
+  // Mouse & touch pointer drag-to-slide with hard edge stops
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!canDrag) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -428,7 +429,7 @@ export default function MediaCarousel({
 
     if (st.lockedAxis !== "x") return;
 
-    // Gentle rubber-band resistance only at hard boundaries (no prev/next post fallback)
+    // Hard stop at real ends (no prev/next post fallback) so no blank track shows
     let nextOffset = dx;
     if (
       (safeIndex === 0 && dx > 0 && !(hasPrevBoundary && onPrevBoundary)) ||
@@ -436,7 +437,7 @@ export default function MediaCarousel({
         dx < 0 &&
         !(hasNextBoundary && onNextBoundary))
     ) {
-      nextOffset = dx * 0.28;
+      nextOffset = 0;
     }
     setDragOffsetPx(nextOffset);
   };
@@ -604,6 +605,8 @@ export default function MediaCarousel({
                   }
                   autoPlay={autoPlayVideo && idx === safeIndex}
                   routeEmbeddedAudio={isMobile}
+                  // Only the autoplaying slide takes the pool (VideoPlayer gates it on autoPlay).
+                  useSharedPool={isMobile && requiresMediaGestureElement()}
                   forcePaused={forcePaused}
                   preload={slidePreload}
                   loop={shouldLoop}

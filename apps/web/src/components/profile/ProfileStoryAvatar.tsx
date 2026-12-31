@@ -30,8 +30,12 @@ const StoryAvatarProfile: React.FC<StoryAvatarProfileProps> = ({
   profileOpen,
   onClick,
 }) => {
-  const { openStory, isLoading: isStoryContextLoading, isAuthorViewed } =
-    useStory();
+  const {
+    openStory,
+    isLoading: isStoryContextLoading,
+    isAuthorViewed,
+    prefetchStoryAuthors,
+  } = useStory();
   const isCurrentlyViewed = author?._id
     ? isAuthorViewed(author._id, hasViewed)
     : false;
@@ -49,6 +53,11 @@ const StoryAvatarProfile: React.FC<StoryAvatarProfileProps> = ({
     <div
       className={`flex flex-col items-center cursor-pointer w-full h-full ${className}`}
       onClick={handleClick}
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse" && hasStories && !profileOpen && author?._id) {
+          prefetchStoryAuthors([author], 1);
+        }
+      }}
     >
       <div className="relative flex items-center justify-center w-full h-full">
         <StoryRingProfile
