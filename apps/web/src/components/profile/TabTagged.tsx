@@ -10,6 +10,8 @@ import { getTaggedPosts } from "@/services/PostService";
 import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 import type { Post } from "@/types/Home";
 import type { User } from "@/types/User";
+import { useDelayedLoading } from "@/hooks/useDelayedLoading";
+import { getSessionUserId } from "@/utils/authSession";
 
 type TaggedGridPost = Post & {
   posterUrl?: string;
@@ -33,6 +35,9 @@ function getCommentCount(post: TaggedGridPost): number {
   return 0;
 }
 
+// Last result per viewer and profile, so reopening the tab needs no skeleton.
+const taggedCache = new Map<string, TaggedGridPost[]>();
+
 export default function TabTagged({ user }: { user?: User }) {
   const {
     selectedPost,
@@ -40,11 +45,13 @@ export default function TabTagged({ user }: { user?: User }) {
     handlePostClick,
     setIsModalOpen,
   } = usePost();
-  const [posts, setPosts] = useState<TaggedGridPost[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadingPostId, setLoadingPostId] = useState<string | null>(null);
-
   const identifier = user?._id || user?.username || "";
+  const cacheKey = `${getSessionUserId() || ""}:${identifier}`;
+  const cached = taggedCache.get(cacheKey);
+  const [posts, setPosts] = useState<TaggedGridPost[]>(cached ?? []);
+  const [loading, setLoading] = useState(!cached);
+  const showSkeleton = useDelayedLoading(loading, 300);
+  const [loadingPostId, setLoadingPostId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!identifier) {
@@ -54,15 +61,15 @@ export default function TabTagged({ user }: { user?: User }) {
     }
 
     let cancelled = false;
-    setLoading(true);
     void getTaggedPosts(identifier)
       .then((res) => {
         if (!cancelled && Array.isArray(res?.posts)) {
+          taggedCache.set(cacheKey, res.posts);
           setPosts(res.posts);
         }
       })
       .catch(() => {
-        if (!cancelled) setPosts([]);
+        // Keep whatever is already on screen.
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -71,7 +78,7 @@ export default function TabTagged({ user }: { user?: User }) {
     return () => {
       cancelled = true;
     };
-  }, [identifier]);
+  }, [identifier, cacheKey]);
 
   const handleClick = async (postId: string) => {
     setLoadingPostId(postId);
@@ -85,11 +92,13 @@ export default function TabTagged({ user }: { user?: User }) {
   return (
     <div className="min-h-[300px]">
       {loading ? (
-        <div className={styles.postGrid}>
-          {Array.from({ length: 3 }).map((_, idx) => (
-            <div key={idx} className={`${styles.postTile} ig-skeleton`} />
-          ))}
-        </div>
+        showSkeleton && (
+          <div className={styles.postGrid}>
+            {Array.from({ length: 4 }).map((_, idx) => (
+              <div key={idx} className={`${styles.postTile} ${styles.skeletonTile} ig-skeleton`} />
+            ))}
+          </div>
+        )
       ) : posts.length === 0 ? (
         <div className="flex flex-col justify-center items-center text-center p-10">
           <div className="text-[var(--ig-secondary-text)] mb-4">

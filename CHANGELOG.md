@@ -4,6 +4,11 @@ All notable changes to ImageLyfe, built from the repository git history.
 
 ## Unreleased
 
+### Profile tabs
+- The Saved tab only appears on your own profile.
+- Profile tab skeletons show only when loading is slow, with four tiles on desktop.
+- Fix the Saved tab requesting the saved list in an endless loop.
+
 ### Reels, feed and music
 - Mobile Reels: the back arrow stays visible; the title and "+" fade faster, and only from the fourth Reel on.
 - Show wide videos whole in Reels with edge glows instead of cropping them.
