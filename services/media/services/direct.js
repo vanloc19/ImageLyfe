@@ -4,8 +4,8 @@ import {limits,getPools,poolKey,refreshImagekitUsage} from './mediaUpload.js';
 import {rejectUpload,partSize,startMultipart,grant,verifyObject,privateLink,removeObject} from './providers.js';
 
 const day=86400000;
-const formats={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm','audio/webm':'webm','audio/mp4':'m4a','audio/ogg':'ogg','audio/wav':'wav','audio/mpeg':'mp3','audio/aac':'aac'};
-const purposes={post:['image','video'],story:['image','video','audio'],highlight:['image','video'],avatar:['image'],music:['audio'],message:['image','video','audio'],group:['image','video','audio']};
+const formats={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm','audio/webm':'webm','audio/mp4':'m4a','audio/ogg':'ogg','audio/wav':'wav','audio/mpeg':'mp3','audio/aac':'aac','application/octet-stream':'bin'};
+const purposes={post:['image','video'],story:['image','video','audio'],highlight:['image','video'],avatar:['image'],music:['audio'],message:['image','video','audio','application'],group:['image','video','audio','application']};
 export const legacyUploads=()=>process.env.LEGACY_UPLOADS==='1';
 export const canUploadMusic=id=>Boolean(id)&&String(process.env.MEDIA_ADMIN_IDS||'').split(',').map(x=>x.trim()).includes(String(id));
 export function uploadPlan({purpose,mime,size,pool}){
@@ -109,7 +109,7 @@ export async function claimAsset(owner,purpose,request,id){
   if(typeof id!=='string'||typeof request!=='string') rejectUpload('Thiếu mã tệp.');
   const a=await UploadAsset.findOne({_id:id,owner:String(owner),purpose,request,state:{$in:['verified','attached']},expires:{$gt:new Date()}}).lean();
   if(!a) rejectUpload('Tệp không thuộc phiên này hoặc chưa hoàn tất.',403);
-  return {type:a.type,secure_url:a.private?`/api/media/private/${id}`:a.url,provider:a.provider,publicId:a.storageKey,storageKey:a.storageKey};
+  return {type:a.type==='application'?'file':a.type,secure_url:a.private?`/api/media/private/${id}`:a.url,provider:a.provider,publicId:a.storageKey,storageKey:a.storageKey};
 }
 export async function resolveAssets(owner,purpose,{assets,clientRequestId}){
   const max={post:10,highlight:12,story:2,music:1,avatar:1}[purpose];
@@ -139,12 +139,18 @@ export async function readPrivate(owner,id){
   const a=await UploadAsset.findOne({_id:id,private:true,state:{$in:['verified','attached']}}).lean();
   if(!a) rejectUpload('Không tìm thấy tệp.',404);
   const filter={mediaStorageKey:a.storageKey,isRecalled:{$ne:true},deletedFor:{$ne:owner}};
+  let name;
   if(a.purpose==='group'){
-    const m=await GroupMessage.findOne(filter).select('conversationId').lean();
+    const m=await GroupMessage.findOne(filter).select('conversationId fileName').lean();
     if(!m||!await GroupConversation.exists({_id:m.conversationId,members:owner})) rejectUpload('Không có quyền xem.',403);
-  }else if(!await Message.exists({...filter,$or:[{senderId:owner},{receiverId:owner}]})) rejectUpload('Không có quyền xem.',403);
+    name=m.fileName;
+  }else{
+    const m=await Message.findOne({...filter,$or:[{senderId:owner},{receiverId:owner}]}).select('fileName').lean();
+    if(!m) rejectUpload('Không có quyền xem.',403);
+    name=m.fileName;
+  }
   await count(a,{classB:1});
-  return {url:await privateLink(a)};
+  return {url:await privateLink(a,name)};
 }
 async function referenced(a){
   const k=a.storageKey;

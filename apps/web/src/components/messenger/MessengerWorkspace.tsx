@@ -596,8 +596,8 @@ export default function MessengerComponent({
     const resolvedReplyId = includeReply && typeof replyTo === 'string' ? replyTo : null;
     const nowIso = new Date().toISOString();
     const rawKind = attachment?.type.split('/')[0];
-    const mediaType: 'image' | 'video' | 'audio' | undefined =
-      rawKind === 'image' || rawKind === 'video' || rawKind === 'audio' ? rawKind : undefined;
+    const mediaType: 'image' | 'video' | 'audio' | 'file' | undefined =
+      rawKind === 'image' || rawKind === 'video' || rawKind === 'audio' ? rawKind : attachment ? 'file' : undefined;
     const localUrl = attachment ? URL.createObjectURL(attachment) : undefined;
     const dims =
       attachment && localUrl ? await getMediaDimensions(attachment, localUrl) : null;
@@ -620,6 +620,7 @@ export default function MessengerComponent({
         replyTo: resolvedReplyId,
         mediaUrl: localUrl,
         mediaType,
+        fileName: attachment?.name,
         mediaWidth: dims?.width,
         mediaHeight: dims?.height,
         pendingUpload: Boolean(attachment),

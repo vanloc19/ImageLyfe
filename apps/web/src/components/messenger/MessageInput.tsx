@@ -6,8 +6,8 @@ import {
   PhotoIcon as ImageIcon,
   MicrophoneIcon as Mic,
   StickerIcon as Sticker,
-  PlusCircleIcon,
 } from './ComposerIcons';
+import EmojiPanel from "@/components/common/EmojiPanel";
 import styles from "./MessengerWorkspace.module.scss";
 import InputStory from "@/components/story/StoryInput";
 import type { Message } from "@/types/User";
@@ -48,7 +48,7 @@ function Attachment({ file, remove }: { file: File; remove: () => void }) {
     return () => URL.revokeObjectURL(next);
   }, [file]);
   return <div className={styles.attachment}>
-    {url && (file.type.startsWith('image/') ? <Image src={url} alt={file.name} width={72} height={72} unoptimized /> : file.type.startsWith('video/') ? <video src={url} muted playsInline /> : <audio src={url} controls aria-label={file.name} />)}
+    {url && (file.type.startsWith('image/') ? <Image src={url} alt={file.name} width={72} height={72} unoptimized /> : file.type.startsWith('video/') ? <video src={url} muted playsInline /> : file.type.startsWith('audio/') ? <audio src={url} controls aria-label={file.name} /> : <span className={styles.attachmentName} title={file.name}>{file.name}</span>)}
     <button type="button" onClick={remove} aria-label={`Xóa ${file.name}`}><X size={16}/></button>
   </div>;
 }
@@ -57,10 +57,11 @@ function ChatComposer({ message, setMessage, handleSendMessage, onSubmit, attach
   const [files, setFiles] = useState<File[]>(attachmentDraft?.files || []);
   const [busy, setBusy] = useState(Boolean(attachmentDraft?.busy));
   const [error, setError] = useState('');
-  const [picker, setPicker] = useState<'emoji' | 'sticker' | null>(null);
+  const [picker, setPicker] = useState<'emoji' | null>(null);
   const [recording, setRecording] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const upload = useRef<HTMLInputElement>(null);
+  const docUpload = useRef<HTMLInputElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const media = useRef<MediaStream | null>(null);
   const alive = useRef(true);
@@ -104,8 +105,8 @@ function ChatComposer({ message, setMessage, handleSendMessage, onSubmit, attach
   const addFiles = (added: File[]) => {
     if (sending.current || attachmentDraft?.busy || recording) return;
     if (files.length + added.length > 10) { setError('Chọn tối đa 10 tệp mỗi lần gửi.'); return; }
-    if (added.some(f => !/^(image|video|audio)\//.test(f.type) || f.size > 10 * 1024 * 1024 || !f.size)) {
-      setError('Chỉ hỗ trợ ảnh, video hoặc âm thanh không rỗng, tối đa 10MB mỗi tệp.'); return;
+    if (added.some(f => f.size > 10 * 1024 * 1024 || !f.size)) {
+      setError('Mỗi tệp phải có dữ liệu và tối đa 10MB.'); return;
     }
     setError(''); updateFiles([...files, ...added]);
   };
@@ -157,15 +158,9 @@ function ChatComposer({ message, setMessage, handleSendMessage, onSubmit, attach
     } catch { if (!alive.current || generation !== capture.current.count) return; media.current?.getTracks().forEach(t => t.stop()); setRecording(false); setError('Không truy cập được micro. Hãy kiểm tra quyền của trình duyệt.'); }
   };
   const choose = (emoji: string) => {
-    if (picker === 'emoji') { setMessage(message + emoji); input.current?.focus(); }
-    else {
-      const canvas = document.createElement('canvas'); canvas.width = canvas.height = 160;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) { setError('Không tạo được sticker.'); return; }
-      ctx.font = '120px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(emoji, 80, 88);
-      canvas.toBlob(blob => { if (blob && alive.current) addFiles([new File([blob], 'sticker.png', { type: 'image/png' })]); }, 'image/png');
-    }
-    setPicker(null);
+    // Bảng emoji giữ mở để chọn nhiều; trên cảm ứng không focus để bàn phím khỏi che bảng.
+    setMessage(message + emoji);
+    if (window.matchMedia('(pointer: fine)').matches) input.current?.focus();
   };
   const original = messages.find(item => item._id === replyTo);
   const senderId = original?.senderId;
@@ -183,12 +178,11 @@ function ChatComposer({ message, setMessage, handleSendMessage, onSubmit, attach
         <button type="button" className={styles.addAttachment} onClick={() => upload.current?.click()} disabled={busy || recording} aria-label="Thêm ảnh hoặc video"><ImageIcon/><Plus size={14}/></button>
         {files.map((file, index) => <Attachment key={`${index}:${file.name}:${file.lastModified}`} file={file} remove={() => { if (!busy) updateFiles(files.filter((_, i) => i !== index)); }}/>) }
       </div>}
-      {picker && <div role="dialog" aria-label={picker === 'emoji' ? 'Chọn emoji' : 'Chọn sticker'} className={styles.composerPicker} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setPicker(null); input.current?.focus(); } }}>
-        {['😀','😂','🥰','😎','🥳','😭','👍','❤️'].map(emoji => <button key={emoji} type="button" onClick={() => choose(emoji)} aria-label={`${picker} ${emoji}`}>{emoji}</button>)}
-        <button type="button" onClick={() => setPicker(null)} aria-label="Đóng bộ chọn"><X/></button>
+      {picker && <div role="dialog" aria-label="Chọn emoji" className={styles.composerPicker}>
+        <EmojiPanel onSelect={choose} onClose={() => setPicker(null)} />
       </div>}
       <div className={styles.composerLine}>
-        <button type="button" aria-label="Emoji" aria-expanded={picker === 'emoji'} disabled={busy || recording} onClick={() => setPicker(picker === 'emoji' ? null : 'emoji')}><Smile/></button>
+        <button type="button" aria-label="Emoji" data-emoji-trigger aria-expanded={picker === 'emoji'} disabled={busy || recording} onClick={() => setPicker(picker === 'emoji' ? null : 'emoji')}><Smile/></button>
         <textarea ref={input} rows={1} aria-label={inputLabel || 'Tin nhắn'} placeholder="Nhắn tin..." value={message} disabled={busy || recording} maxLength={10000}
           onChange={e => setMessage(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); void send(); } }} />
@@ -199,11 +193,11 @@ function ChatComposer({ message, setMessage, handleSendMessage, onSubmit, attach
         </> : hasContent ? <button type="button" className={styles.sendButton} aria-label="Gửi tin nhắn" disabled={busy} onClick={() => void send()}><SendHorizontal/></button> : <>
           <button type="button" aria-label="Ghi âm" disabled={busy} onClick={() => void startRecording()}><Mic/></button>
           <button type="button" aria-label="Đính kèm ảnh hoặc video" disabled={busy} onClick={() => upload.current?.click()}><ImageIcon/></button>
-          <button type="button" aria-label="Sticker" aria-expanded={picker === 'sticker'} disabled={busy} onClick={() => setPicker(picker === 'sticker' ? null : 'sticker')}><Sticker/></button>
-          <button type="button" className={styles.mobilePlusBtn} aria-label="Thêm tùy chọn đính kèm" disabled={busy} onClick={() => upload.current?.click()}><PlusCircleIcon/></button>
+          <button type="button" aria-label="Đính kèm tệp" disabled={busy} onClick={() => docUpload.current?.click()}><Sticker/></button>
         </>}
       </div>
       <input ref={upload} hidden type="file" multiple accept="image/*,video/*" onChange={e => { addFiles(Array.from(e.target.files || [])); e.target.value = ''; }}/>
+      <input ref={docUpload} hidden type="file" multiple onChange={e => { addFiles(Array.from(e.target.files || [])); e.target.value = ''; }}/>
     </div>
   </div>;
 }

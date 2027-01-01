@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import ProfileClient from "@/components/profile/ProfileClient";
+import { decodeHandle } from "@/libs/profileTitle";
 import {
   fetchPublicProfileDirectory,
   fetchPublicProfileSeo,
@@ -37,10 +38,11 @@ export async function generateMetadata({
   if (!profile) {
     const canonicalPath = `/${encodeURIComponent(decodedId)}`;
     const isNotFound = result.status === "notfound";
+    const handle = decodeHandle(decodedId);
     return {
-      title: `Trang cá nhân @${decodedId}`,
+      title: isNotFound ? "Không tìm thấy trang" : `Trang cá nhân @${handle}`,
       description: isNotFound
-        ? `Trang cá nhân @${decodedId} không tồn tại trên ${SITE_NAME}.`
+        ? `Trang cá nhân @${handle} không tồn tại trên ${SITE_NAME}.`
         : `Trang cá nhân, ảnh và video trên ${SITE_NAME}.`,
       alternates: { canonical: canonicalPath },
       // Only 404 -> noindex; transient backend failure keeps the page indexable.

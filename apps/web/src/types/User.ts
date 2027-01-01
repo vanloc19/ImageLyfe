@@ -80,6 +80,7 @@ export interface Message {
   mediaUrl?: string;
   posterUrl?: string | null;
   mediaType?: "image" | "video" | "audio" | "file";
+  fileName?: string;
   isOwnMessage?: boolean;
   tempId?: string; // Add this line for optimistic update and deduplication
   clientKey?: string;

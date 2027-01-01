@@ -12,15 +12,11 @@ import { useDispatch, useSelector } from "react-redux";
 import { useRouter } from "next/navigation";
 import { AppDispatch, RootState } from "@/store";
 import { addComment } from "@/store/comment";
+import EmojiPanel from "@/components/common/EmojiPanel";
 import styles from "./PostModal.module.scss";
 import { Smile, X } from "lucide-react";
 import { Post } from "@/types/Home";
 import { hasClientAuthSession } from "@/utils/authSession";
-
-const QUICK_EMOJIS = [
-  "❤️", "🙌", "🔥", "👏", "😢", "😍", "😮", "😂",
-  "😊", "🫶", "✨", "🥳", "😎", "🥺", "💯", "🫂",
-];
 
 interface ReplyData {
   commentId: string;
@@ -198,9 +194,16 @@ export default function CommentInput({
     if (!ensureAuth()) return;
     if (externalHandleChange) return;
     setCommentText((prev) => `${prev}${emoji}`);
-    setShowEmoji(false);
-    inputRef.current?.focus();
+    if (window.matchMedia("(pointer: fine)").matches) inputRef.current?.focus();
   };
+
+  if (post.commentsDisabled) {
+    return (
+      <p className="px-3 py-3 text-center text-ig-body text-[var(--ig-secondary-text)]">
+        Bình luận về bài viết này đã bị hạn chế.
+      </p>
+    );
+  }
 
   return (
     <div className={styles.composerWrap}>
@@ -222,18 +225,12 @@ export default function CommentInput({
       {showEmoji && (
         <div
           className={styles.emojiPopover}
-          role="listbox"
+          // Not a dialog: dialogMedia would pause the video behind it.
+          role="group"
+          data-no-tab-swipe="true"
           aria-label="Biểu tượng cảm xúc"
         >
-          {QUICK_EMOJIS.map((emoji) => (
-            <button
-              key={emoji}
-              type="button"
-              onClick={() => insertEmoji(emoji)}
-            >
-              {emoji}
-            </button>
-          ))}
+          <EmojiPanel onSelect={insertEmoji} onClose={() => setShowEmoji(false)} />
         </div>
       )}
 
@@ -245,6 +242,7 @@ export default function CommentInput({
         {variant !== "reels" && (
           <button
             type="button"
+            data-emoji-trigger
             className={styles.emojiBtn}
             aria-label="Chọn biểu tượng cảm xúc"
             onClick={() => {
@@ -293,6 +291,7 @@ export default function CommentInput({
         {variant === "reels" && (
           <button
             type="button"
+            data-emoji-trigger
             className={styles.emojiBtn}
             aria-label="Chọn biểu tượng cảm xúc"
             onClick={() => {

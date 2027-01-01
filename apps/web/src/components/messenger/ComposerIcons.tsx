@@ -64,23 +64,6 @@ export function StickerIcon() {
   );
 }
 
-export function PlusCircleIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="9.25" />
-      <path d="M12 8.25v7.5M8.25 12h7.5" />
-    </svg>
-  );
-}
-
 // ImageLyfegroup-create users+ outline icon matching dff269b7 reference
 export function CreateGroupIcon({ size = 18 }: { size?: number }) {
   return (

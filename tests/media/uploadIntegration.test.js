@@ -102,7 +102,9 @@ test('HTTP: music requires an admin and replaying music or a Highlight edit does
 test('post deletion releases each direct object and poster once, after detaching the post',async t=>{
   const {deletePostById}=await import('@imagelyfe/social');
   t.mock.method(globalThis,'fetch',async()=>{throw new Error('Unexpected provider request');});
-  const {User}=await import('@imagelyfe/db');
+  const {User,Share,Story,ArchivedStorie}=await import('@imagelyfe/db');
+  const cleaned=[];
+  for(const model of [Share,Story,ArchivedStorie]) t.mock.method(model,'deleteMany',async filter=>{cleaned.push(filter);});
   const owner='1'.repeat(24),postId='2'.repeat(24);
   let removed=false;
   const keys=[];
@@ -116,6 +118,7 @@ test('post deletion releases each direct object and poster once, after detaching
   await deletePostById({user:{id:owner},params:{postId}},res);
   assert.equal(res.code,200);
   assert.deepEqual(keys,[[true,'r2:2:file'],[true,'ik:1:poster'],[true,'ik:2:image']]);
+  assert.deepEqual(cleaned,[{postId},{sharedPostId:postId},{sharedPostId:postId}]);
 });
 test('deleting a Highlight releases its direct objects and posters after a version-checked removal',async t=>{
   const {deleteHighlight}=await import('@imagelyfe/social');
@@ -164,7 +167,7 @@ test('verified video and poster stay ordered and scoped to owner, purpose and re
 test('private reads check recipient visibility or current group membership before signing',async t=>{
   let purpose='message';
   t.mock.method(UploadAsset,'findOne',()=>query({purpose,storageKey:'s'}));
-  t.mock.method(Message,'exists',async q=>{assert.equal(q.deletedFor.$ne,'viewer');assert.equal(q.isRecalled.$ne,true);assert.equal(q.$or[1].receiverId,'viewer');return null;});
+  t.mock.method(Message,'findOne',q=>{assert.equal(q.deletedFor.$ne,'viewer');assert.equal(q.isRecalled.$ne,true);assert.equal(q.$or[1].receiverId,'viewer');return query(null);});
   t.mock.method(GroupMessage,'findOne',()=>query({conversationId:'g'}));
   t.mock.method(GroupConversation,'exists',async q=>{assert.equal(q.members,'viewer');return null;});
   await assert.rejects(readPrivate('viewer','file'),{uploadStatus:403});purpose='group';

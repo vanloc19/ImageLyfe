@@ -4,6 +4,7 @@ export { default as ArchivedStorie } from './models/archivedStory.model.js';
 export { default as ChatPreference } from './models/chatPreference.model.js';
 export { default as ChatReport } from './models/chatReport.model.js';
 export { default as Comment } from './models/comment.model.js';
+export { default as Share } from './models/share.model.js';
 export { default as GroupConversation } from './models/groupConversation.model.js';
 export { default as GroupMessage } from './models/groupMessage.model.js';
 export { default as Highlight } from './models/highlight.model.js';

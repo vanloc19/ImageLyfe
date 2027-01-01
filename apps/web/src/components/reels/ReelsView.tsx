@@ -22,6 +22,7 @@ import { followUserApi } from "@/services/UserService";
 import { useUser } from "@/hooks/useUser";
 import { useHandleUserClick } from "@/hooks/useHandleUserClick";
 import PostSetting, { MenuItem } from "@/components/post/PostSettingModal";
+import PostActions from "@/components/post/PostActions";
 import Comment from "@/components/post/CommentList";
 import CommentInput from "@/components/post/CommentInput";
 import { POST_CREATED_EVENT } from "@/contexts/PostContext";
@@ -196,6 +197,7 @@ export default function ReelsView({
   );
   const [replyTo, setReplyTo] = useState<ReplyData | null>(null);
   const [moreReel, setMoreReel] = useState<ReelPost | null>(null);
+  const [reelSheet, setReelSheet] = useState<{ reel: ReelPost; view: "report" | "share" } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   // Prime an unused retained track even when the first Reel has original audio.
@@ -583,14 +585,15 @@ export default function ReelsView({
     return () => window.removeEventListener("resize", computeCommentAnchor);
   }, [commentReelId, computeCommentAnchor]);
 
-  // Auto-close comment popover whenever the user scrolls/switches to another reel
+  // Switching reels: the desktop popover follows the active reel, the mobile sheet closes.
   useEffect(() => {
     if (prevActiveIndexRef.current !== activeIndex) {
       prevActiveIndexRef.current = activeIndex;
-      setCommentReelId(null);
+      const nextId = isMobileRef.current ? null : reels[activeIndex]?._id ?? null;
+      setCommentReelId((prev) => (prev ? nextId : null));
       setReplyTo(null);
     }
-  }, [activeIndex]);
+  }, [activeIndex, reels]);
 
   // Recover iOS Safari layout scroll offset ONLY when mobile comment sheet actually closes (never during normal swipe!)
   useEffect(() => {
@@ -1109,23 +1112,9 @@ export default function ReelsView({
     });
   }, [requireAuth, showToast]);
 
-  const handleShare = useCallback(async (reel: ReelPost) => {
-    const shareUrl = `${window.location.origin}/post/${reel._id}`;
-    try {
-      if (navigator.share && isMobileRef.current) {
-        await navigator.share({
-          title: `Thước phim của ${reel.author?.username || "Imagelyfe"}`,
-          text: reel.caption || "",
-          url: shareUrl,
-        });
-        return;
-      }
-      await navigator.clipboard.writeText(shareUrl);
-      showToast("Đã sao chép liên kết thước phim");
-    } catch {
-      showToast("Đã sao chép liên kết thước phim");
-    }
-  }, [showToast]);
+  const handleShare = useCallback((reel: ReelPost) => {
+    setReelSheet({ reel, view: "share" });
+  }, []);
 
   const handleSave = useCallback((reel: ReelPost) => {
     if (!requireAuth()) return;
@@ -1187,7 +1176,7 @@ export default function ReelsView({
 
     switch (action) {
       case "share":
-        await handleShare(target);
+        handleShare(target);
         break;
       case "repost":
         handleRepost(target);
@@ -1218,7 +1207,7 @@ export default function ReelsView({
         break;
       case "report":
         if (!requireAuth()) return;
-        showToast("Đã gửi báo cáo. Cảm ơn phản hồi của bạn.");
+        setReelSheet({ reel: target, view: "report" });
         break;
       default:
         break;
@@ -1445,8 +1434,8 @@ export default function ReelsView({
                   ? { left: `${commentAnchorLeft}px`, right: "auto" }
                   : undefined
               }
-              role="dialog"
-              aria-modal="false"
+              // Not a dialog: dialogMedia would pause the reel beside it.
+              role="region"
               aria-label="Bình luận thước phim"
               onClick={(e) => e.stopPropagation()}
             >
@@ -1468,6 +1457,7 @@ export default function ReelsView({
 
               <div className={styles.commentsBody}>
                 <Comment
+                  key={activeCommentReel._id}
                   post={activeCommentReel}
                   onReplySelect={(data) => setReplyTo(data)}
                   variant="reels"
@@ -1508,6 +1498,7 @@ export default function ReelsView({
                   )}
                   <div className={styles.commentsInputInner}>
                     <CommentInput
+                      key={activeCommentReel._id}
                       post={activeCommentReel}
                       replyTo={replyTo}
                       onReplyCancel={() => setReplyTo(null)}
@@ -1527,6 +1518,15 @@ export default function ReelsView({
           menuItems={buildMoreMenuItems(moreReel)}
           onAction={handleMoreAction}
           onClose={() => setMoreReel(null)}
+        />
+      )}
+
+      {reelSheet && (
+        <PostActions
+          initialView={reelSheet.view}
+          post={reelSheet.reel as unknown as Post}
+          onClose={() => setReelSheet(null)}
+          onDelete={() => {}}
         />
       )}
 

@@ -23,7 +23,17 @@ export interface PostMediaItem {
   type: "image" | "video";
 }
 
+export interface SharedBy {
+  _id: string;
+  username: string;
+  fullName?: string;
+  profilePicture?: string;
+  caption: string;
+  createdAt: string;
+}
+
 export interface Post {
+  sharedBy?: SharedBy;
   likes: number;
   _id: string;
   caption: string;
@@ -33,6 +43,7 @@ export interface Post {
   filePublicId: string;
   type: "image" | "video";
   media?: PostMediaItem[];
+  music?: { nameMusic: string; author: string; image: string; url: string; duration?: number } | null;
   author: Author;
   taggedUsers?: TaggedUser[];
   createdAt: string; // ISO date string
@@ -40,6 +51,8 @@ export interface Post {
   __v: number;
   comments: Comment[];
   // likes: string[];
+  hideLikes?: boolean;
+  commentsDisabled?: boolean;
   isLiked: boolean;
   isBookmarked: boolean;
   totalLikes: number;

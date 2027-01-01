@@ -44,6 +44,8 @@ export type UploadPostProps = {
   caption: string;
   setCaption: (value: string) => void;
   taggedUsers?: TagCandidateUser[];
+  music?: StoryMusicTrack | null;
+  setMusic?: (track: StoryMusicTrack | null) => void;
   setTaggedUsers?: React.Dispatch<React.SetStateAction<TagCandidateUser[]>>;
   handleSubmit: () => void;
   isUploading: boolean;
@@ -391,6 +393,8 @@ export default function UploadPostUi(props: UploadPostProps) {
               caption={props.caption}
               setCaption={props.setCaption}
               taggedUsers={props.taggedUsers}
+              music={props.music}
+              setMusic={props.setMusic}
               setTaggedUsers={props.setTaggedUsers}
               handleSubmit={props.handleSubmit}
               isUploading={props.isUploading}

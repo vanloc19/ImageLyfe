@@ -18,6 +18,7 @@ import PostModal from "@/components/post/PostModal";
 import { createPortal } from "react-dom";
 import Comment from "@/components/post/CommentList";
 import { usePostSettingModal } from "@/hooks/usePostSettingModal";
+import { usePostEvents } from "@/components/post/postEvents";
 import SlidePanel from "@/components/common/SlidePanel"; // Import SlidePanel
 import Notification from "@/components/notification/NotificationPanel"; // Import Notification component
 import ImagelyfeLogo from "@/components/common/BrandLogo";
@@ -517,6 +518,11 @@ export default function Home() {
   };
 
   const postSettingModal = usePostSettingModal(handlePostDeleted);
+  usePostEvents(
+    (postId, changes) =>
+      setPosts((prev) => prev.map((p) => (p._id === postId ? { ...p, ...changes } : p))),
+    (authorId) => setPosts((prev) => prev.filter((p) => p.author?._id !== authorId)),
+  );
 
   const handleOpenVideoReels = useCallback(
     (

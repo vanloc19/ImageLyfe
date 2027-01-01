@@ -6,6 +6,7 @@ import { useState, useRef, useEffect, useMemo, useCallback, memo } from "react";
 import styles from "./HomeFeed.module.scss";
 import InteractionButton from "./InteractionButton";
 import CommentInput from "@/components/post/CommentInput";
+import ProfileOwnerOnly from "@/components/profile/ProfileOwnerOnly";
 import ShortenCaption from "@/components/common/ShortenCaption";
 import Comment from "@/components/post/CommentList";
 import { useTime } from "@/hooks/useTime";
@@ -14,6 +15,7 @@ import { BiDotsHorizontalRounded } from "react-icons/bi";
 import { useStory } from "@/contexts/StoryContext";
 import StoryAvatar from "@/components/story/StoryAvatar";
 import MediaCarousel, { getPostMediaItems } from "@/components/common/MediaCarousel";
+import PostMusic from "@/components/post/PostMusic";
 import AmbientGlow from "@/components/common/AmbientGlow";
 import type { PostMediaItem } from "@/types/Home";
 import { socketService } from "@/libs/SocketClient";
@@ -418,6 +420,7 @@ const PostItem = memo(
           postRefs.current[post._id] = el;
         }}
         data-post-id={post._id}
+        data-post-card
         className={`${styles.postItemResponsiveBg} relative border-0 sm:border sm:border-[var(--ig-separator)] sm:rounded-md`}
       >
         <div className="relative z-[1] flex items-center gap-2.5 sm:gap-3 px-3 py-2 sm:p-3 justify-between">
@@ -490,6 +493,7 @@ const PostItem = memo(
             <span className={`text-ig-meta leading-ig-meta text-[var(--ig-secondary-text)] flex items-center ${styles.headerTime}`}>
               {fromNow(post.createdAt)}
             </span>
+            {post.music && <PostMusic music={post.music} paused={backgroundPaused} />}
           </div>
 
           <button
@@ -688,7 +692,13 @@ const PostItem = memo(
         <div
           className={`relative z-[1] px-3 pb-2 font-semibold text-[var(--ig-primary-text)] ${styles.commentInput}`}
         >
-          {format(post.totalLikes)} lượt thích
+          {post.hideLikes ? (
+            <ProfileOwnerOnly profileId={post.author.username} fallback={<>Lượt thích</>}>
+              {format(post.totalLikes)} lượt thích
+            </ProfileOwnerOnly>
+          ) : (
+            <>{format(post.totalLikes)} lượt thích</>
+          )}
         </div>
 
         <div className={`relative z-[1] px-3 pb-2 text-[var(--ig-primary-text)] ${styles.captionRow}`}>

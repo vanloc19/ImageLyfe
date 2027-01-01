@@ -11,7 +11,7 @@ export async function publishChat(job:UploadJob,assets:Uploaded[],signal:AbortSi
   const {data,id,ownerId}=job;
   signal.throwIfAborted();
   if(ownerId!==getSessionUserId())throw new UploadError('Đã đổi tài khoản.',401);
-  const body={...data,assetId:assets[0].assetId,clientMessageId:id};
+  const body={...data,assetId:assets[0].assetId,clientMessageId:id,fileName:job.files[0].name};
   if(job.purpose==='group'){
     const group=String(data.groupId);
     const result=await json<{message:GroupMessage}>(job,`messenger/groups/${encodeURIComponent(group)}/messages`,body,signal);

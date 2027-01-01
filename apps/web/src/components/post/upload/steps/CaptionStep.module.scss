@@ -234,6 +234,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  width: 100%;
   padding: 12px 0;
   color: var(--ig-primary-text);
   font-size: var(--ig-text-body-size);
@@ -472,14 +474,7 @@
 }
 
 .emojiTray {
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 4px;
-  padding: 8px;
   margin-bottom: 8px;
-  border-radius: var(--ig-radius-button);
-  background: var(--ig-hover-subtle);
-  border: 1px solid var(--ig-elevated-separator);
 }
 
 .emojiBtn {

@@ -1,6 +1,8 @@
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
+import EmojiPanel from "@/components/common/EmojiPanel";
 import styles from "./CaptionStep.module.scss";
+import PostMusicPicker from "@/components/post/upload/PostMusicPicker";
 import type { UploadPostProps } from "@/components/post/upload/UploadPostFlow";
 import { useUser } from "@/hooks/useUser";
 import { searchTagCandidatesApi, type TagCandidateUser } from "@/services/UserService";
@@ -14,11 +16,6 @@ import {
   Accessibility,
   X,
 } from "lucide-react";
-
-const QUICK_EMOJIS = [
-  "✨", "🔥", "❤️", "😍", "😊", "🙌", "🎉", "☀️",
-  "🌸", "☕", "🎶", "📸", "🎬", "💫", "🤍", "🫶",
-];
 
 function formatDuration(sec: number): string {
   const s = Math.max(0, Math.floor(Number.isFinite(sec) ? sec : 0));
@@ -42,6 +39,8 @@ export default function CaptionStep({
   setTaggedUsers,
   croppedMediaPreview,
   editedMediaPreview,
+  music = null,
+  setMusic,
 }: Pick<
   UploadPostProps,
   | "mediaType"
@@ -57,6 +56,8 @@ export default function CaptionStep({
   | "setCaption"
   | "taggedUsers"
   | "setTaggedUsers"
+  | "music"
+  | "setMusic"
   | "handleSubmit"
   | "isUploading"
   | "croppedMediaPreview"
@@ -386,6 +387,7 @@ export default function CaptionStep({
         <div className={styles.textareaFooter}>
           <button
             type="button"
+            data-emoji-trigger
             className={styles.emojiTriggerBtn}
             aria-label="Chèn biểu tượng cảm xúc"
             onClick={() => setShowEmojiTray((prev) => !prev)}
@@ -397,20 +399,14 @@ export default function CaptionStep({
 
         {showEmojiTray && (
           <div className={styles.emojiTray}>
-            {QUICK_EMOJIS.map((em) => (
-              <button
-                key={em}
-                type="button"
-                className={styles.emojiBtn}
-                onClick={() => {
-                  if (caption.length + em.length <= 2200) {
-                    setCaption(`${caption}${em}`);
-                  }
-                }}
-              >
-                {em}
-              </button>
-            ))}
+            <EmojiPanel
+              onClose={() => setShowEmojiTray(false)}
+              onSelect={(em) => {
+                if (caption.length + em.length <= 2200) {
+                  setCaption(`${caption}${em}`);
+                }
+              }}
+            />
           </div>
         )}
 
@@ -435,6 +431,7 @@ export default function CaptionStep({
               />
             </div>
           )}
+          {setMusic && <PostMusicPicker value={music} onChange={setMusic} />}
           <button
             type="button"
             className={`${styles.captionOption} cursor-pointer`}
