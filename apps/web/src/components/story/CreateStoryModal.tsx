@@ -11,9 +11,8 @@ import type { StorySlideConfig } from "@/components/post/upload/steps/StoryMusic
 import LoadingComponent, { SUCCESS_HOLD_MS } from "@/components/common/LoadingOverlay";
 import { enqueue, legacy, backgroundUpload } from '@/upload/engine';
 import { originalAspect, previewSrcToFile } from '@/upload/policy';
-import { createStoryApi, getStoryMusicList } from "@/services/StoryService";
+import { createStoryApi } from "@/services/StoryService";
 import { optimizeVideoForUpload } from "@/utils/videoOptimize";
-import type { StoryMusicTrack } from "@/types/Story";
 import { createPortal } from "react-dom";
 import { getSessionUsername } from "@/utils/authSession";
 import { cropImageFromPixels } from "@/utils/cropImageFromPixels";
@@ -265,8 +264,6 @@ export default function CreateStoryModal({
 
   // Per-slide Story Music & Draggable Caption configs
   const [slideConfigs, setSlideConfigs] = useState<StorySlideConfig[]>([]);
-  const [musicList, setMusicList] = useState<StoryMusicTrack[]>([]);
-  const [loadingMusic, setLoadingMusic] = useState(false);
 
   // Publishing status using shared ImageLyfeLoadingComponent
   const [isUploading, setIsUploading] = useState(false);
@@ -318,7 +315,7 @@ export default function CreateStoryModal({
     setIsClosing(false);
   }, [revokeAllCreatedUrls]);
 
-  // Animate modal entry and load Story Music catalog whenever opened
+  // Animate modal entry and reset state whenever opened
   useEffect(() => {
     if (!open) {
       resetAllState();
@@ -329,18 +326,7 @@ export default function CreateStoryModal({
     resetAllState();
     const rafId = window.requestAnimationFrame(() => setIsVisible(true));
 
-    let cancelled = false;
-    setLoadingMusic(true);
-    getStoryMusicList()
-      .then((list) => {
-        if (!cancelled) setMusicList(list);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingMusic(false);
-      });
-
     return () => {
-      cancelled = true;
       window.cancelAnimationFrame(rafId);
     };
   }, [open, resetAllState]);
@@ -833,8 +819,6 @@ export default function CreateStoryModal({
                   slideConfig: activeSlideConfig,
                   onUpdateSlideConfig: handleUpdateSlideConfig,
                   onApplyMusicToAllSlides: handleApplyMusicToAllSlides,
-                  musicList,
-                  loadingMusic,
                   aspect: originalAspect(croppedNaturalSizes[currentIndex] ?? sourceNaturalSizes[currentIndex]),
                   stageSize: activeStageSize,
                 }

@@ -189,10 +189,10 @@ test('mobile web Reels swaps the bottom bar for a fading header, iOS home-screen
   const view = fs.readFileSync(new URL('../../apps/web/src/components/reels/ReelsView.tsx', import.meta.url), 'utf8');
   const navScss = fs.readFileSync(new URL('../../apps/web/src/components/navigation/NavigationSidebar.module.scss', import.meta.url), 'utf8');
   assert.match(view, /data-reels-immersive=\{immersive\}/);
-  assert.match(view, /activeIndex === 0 \|\| activeIndex < prevIdx\) setHeaderHidden\(false\)/);
+  assert.match(view, /activeIndex < 3 \|\| activeIndex < prevIdx\) setHeaderHidden\(false\)/);
   assert.match(navScss, /:global\(html:has\(\[data-reels-immersive\]\)\) & \{\s*display: none;/);
   assert.match(navScss, /:global\(html\.ios\.pwa-standalone:has\(\[data-reels-immersive\]\)\) & \{\s*display: flex;/);
-  assert.match(reelsScss, /\.overlayHeader\.headerHidden \{\s*opacity: 0;/);
+  assert.match(reelsScss, /\.overlayHeader\.headerHidden \{\s*\.overlayTitle,\s*\.viewerCreateBtn \{\s*opacity: 0;/);
   assert.match(reelsScss, /:global\(html\.ios\.pwa-standalone\) \.pageHeader \{\s*display: none;/);
 });
 

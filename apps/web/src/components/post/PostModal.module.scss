@@ -989,6 +989,28 @@
   width: min(340px, calc(100vw - 24px));
 }
 
+// Home feed composer: flat row with the viewer's avatar, no divider.
+.commentForm.commentFormFeed,
+.commentFormDetail.commentFormFeed {
+  border-top: 0;
+  padding: 8px 12px;
+}
+
+.feedAvatar {
+  width: 30px;
+  height: 30px;
+  margin-bottom: 1px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--ig-secondary-button-hover);
+  flex-shrink: 0;
+}
+
+.emojiPopover.emojiPopoverEnd {
+  left: auto;
+  right: 12px;
+}
+
 .commentInputPill {
   flex: 1;
   min-width: 0;

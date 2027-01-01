@@ -11,6 +11,7 @@ import {
 import { useDispatch, useSelector } from "react-redux";
 import { useRouter } from "next/navigation";
 import { AppDispatch, RootState } from "@/store";
+import { useUser } from "@/hooks/useUser";
 import { addComment } from "@/store/comment";
 import EmojiPanel from "@/components/common/EmojiPanel";
 import styles from "./PostModal.module.scss";
@@ -35,7 +36,7 @@ interface CommentInputProps {
   replyTo?: ReplyData | null;
   onReplyCancel?: () => void;
   inputStyle?: React.CSSProperties;
-  variant?: "default" | "reels";
+  variant?: "default" | "reels" | "feed";
 }
 
 export default function CommentInput({
@@ -51,6 +52,10 @@ export default function CommentInput({
   variant = "default",
 }: CommentInputProps & { detail?: boolean }) {
   const dispatch = useDispatch<AppDispatch>();
+  const { user } = useUser();
+  const avatarUrl = user?.profilePicture;
+  // Reels and the Home feed keep one slot on the right: emoji until there is text, then post.
+  const swapsEmoji = variant !== "default";
   const router = useRouter();
   const [commentText, setCommentText] = useState(externalComment || "");
 
@@ -224,7 +229,9 @@ export default function CommentInput({
 
       {showEmoji && (
         <div
-          className={styles.emojiPopover}
+          className={`${styles.emojiPopover} ${
+            variant === "feed" ? styles.emojiPopoverEnd : ""
+          }`}
           // Not a dialog: dialogMedia would pause the video behind it.
           role="group"
           data-no-tab-swipe="true"
@@ -237,9 +244,11 @@ export default function CommentInput({
       <form
         ref={formRef}
         onSubmit={submitHandler}
-        className={detail ? styles.commentFormDetail : styles.commentForm}
+        className={`${detail ? styles.commentFormDetail : styles.commentForm} ${
+          variant === "feed" ? styles.commentFormFeed : ""
+        }`}
       >
-        {variant !== "reels" && (
+        {!swapsEmoji && (
           <button
             type="button"
             data-emoji-trigger
@@ -253,6 +262,14 @@ export default function CommentInput({
             <Smile size={22} strokeWidth={1.75} />
           </button>
         )}
+
+        {variant === "feed" &&
+          (avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={avatarUrl} alt="" className={styles.feedAvatar} />
+          ) : (
+            <span className={styles.feedAvatar} />
+          ))}
 
         <div className={styles.commentInputPill}>
           <textarea
@@ -277,7 +294,7 @@ export default function CommentInput({
           />
         </div>
 
-        {(variant !== "reels" || canSubmit) && (
+        {(!swapsEmoji || canSubmit) && (
           <button
             type="submit"
             className={`${styles.postButton} ${canSubmit ? styles.active : ""}`}
@@ -288,7 +305,7 @@ export default function CommentInput({
           </button>
         )}
 
-        {variant === "reels" && (
+        {swapsEmoji && !canSubmit && (
           <button
             type="button"
             data-emoji-trigger

@@ -41,6 +41,8 @@ import { canPreloadNextVideo, findNextSingleVideoPost, warmSharedVideoUrl } from
 import { primeMediaDurationsFromItems } from "@/utils/mediaDurationCache";
 import { consumeSavedHomeScroll } from "@/hooks/useMobileTabSwipe";
 
+import { setFeedResume } from "@/components/common/videoPlayerCoordinator";
+
 const ReelsView = dynamic(() => import("@/components/reels/ReelsView"), {
   ssr: false,
 });
@@ -549,8 +551,15 @@ export default function Home() {
     [],
   );
 
-  const handleCloseVideoReels = useCallback(() => {
+  const handleCloseVideoReels = useCallback((resumeAt?: number) => {
     const closingPostId = videoReelsOverlay?.postId;
+    if (videoReelsOverlay?.reel.fileUrl) {
+      setFeedResume({
+        postId: videoReelsOverlay.postId,
+        src: videoReelsOverlay.reel.fileUrl,
+        currentTime: resumeAt ?? videoReelsOverlay.initialTime,
+      });
+    }
     setVideoReelsOverlay(null);
     // Resume the underlying Home post video directly (never evicted from shared pool)
     if (closingPostId) {
@@ -563,7 +572,7 @@ export default function Home() {
         }
       });
     }
-  }, [videoReelsOverlay?.postId]);
+  }, [videoReelsOverlay]);
 
   const mobileCommentLocked = isMobileView && showMobileComment;
   const videoReelsLocked = isMobileView && Boolean(videoReelsOverlay);

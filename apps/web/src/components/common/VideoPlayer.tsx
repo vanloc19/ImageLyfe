@@ -40,6 +40,7 @@ import {
   acquireVideoModalLock,
   clearActivePlayingVideo,
   consumeLastModalVideoState,
+  takeFeedResume,
   getGlobalMutedState,
   getGlobalVolumeState,
   isVideoModalLocked,
@@ -707,6 +708,13 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         video.removeEventListener("error", handleError);
       };
 
+      const handoff = takeFeedResume(postId, src);
+      if (handoff !== null) {
+        initialTimeRef.current = handoff;
+        // The modal-lock release runs after this claim; drop the pre-overlay time so it can't rewind.
+        modalPausedTimeRef.current = null;
+      }
+
       const srcChanged =
         video.dataset.poolSrc !== expectedSrc ||
         Boolean(video.error) ||
@@ -720,23 +728,43 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         video.dataset.poolSrc = expectedSrc;
         video.src = expectedSrc;
         video.load();
+        // A re-render resets initialTimeRef before metadata arrives, so seek the handoff here.
+        if (handoff !== null) {
+          video.addEventListener(
+            "loadedmetadata",
+            () => {
+              if (!disposed && video.dataset.poolSrc === expectedSrc) video.currentTime = handoff;
+            },
+            { once: true },
+          );
+        }
       } else if (video.readyState >= 2 && hasDecodedDims(video)) {
-        if (video.ended || video.currentTime > 0.4) {
+        // Same element reused (e.g. feed -> reels overlay): resume at the handed-off time.
+        const resumeAt = initialTimeRef.current;
+        // Seeking to (nearly) the current position still stalls decode, so leave it running.
+        const continuing = resumeAt > 0 && !video.ended && Math.abs(video.currentTime - resumeAt) < 0.5;
+        if (!continuing && (resumeAt > 0 || video.ended || video.currentTime > 0.4)) {
           try {
-            video.currentTime = 0;
+            video.currentTime = resumeAt > 0 ? resumeAt : 0;
           } catch {
             // Ignore seek errors
           }
         }
-        setSharedFrameReady(false);
-        setHasFirstFrame(false);
-        schedulePresentedFrame();
+        // The moved element already holds the live frame; covering it with the poster would flash.
+        setSharedFrameReady(continuing);
+        setHasFirstFrame(continuing);
+        if (continuing) setPosterDismissed(true);
+        else schedulePresentedFrame();
         if (!isNaN(video.duration) && video.duration > 0) {
           setCachedMediaDuration(expectedSrc, video.duration);
           setDuration(video.duration);
         }
         setCurrentTime(video.currentTime || 0);
       } else {
+        // Metadata may already be loaded, so `loadedmetadata` will not fire again.
+        if (video.readyState >= 1 && initialTimeRef.current > 0) {
+          video.currentTime = initialTimeRef.current;
+        }
         setSharedFrameReady(false);
         setHasFirstFrame(false);
       }

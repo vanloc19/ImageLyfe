@@ -630,7 +630,6 @@ const PostItem = memo(
                                 ? video.currentTime
                                 : 0;
                             const rect = e.currentTarget.getBoundingClientRect();
-                            if (video && !video.paused) video.pause();
                             onOpenVideoReels(
                               post,
                               post.fileUrl,
@@ -741,7 +740,7 @@ const PostItem = memo(
         </button>
 
         <div className={styles.commentInput}>
-          <CommentInput post={post} />
+          <CommentInput post={post} variant="feed" />
         </div>
       </div>
     );

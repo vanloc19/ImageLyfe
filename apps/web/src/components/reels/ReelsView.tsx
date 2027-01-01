@@ -102,7 +102,8 @@ export default function ReelsView({
   initialReel?: ReelPost;
   initialTime?: number;
   originRect?: ReelsOverlayRect | null;
-  onBack?: () => void;
+  /** `resumeAt` is where the opening reel stopped, for the player underneath. */
+  onBack?: (resumeAt?: number) => void;
   /** Fixed list (e.g. Explore) shown instead of the Reels feed. */
   externalPosts?: ReelPost[];
   onExternalNearEnd?: () => void;
@@ -160,7 +161,10 @@ export default function ReelsView({
     setOverlayPhase("closing");
     closeTimerRef.current = window.setTimeout(() => {
       closeTimerRef.current = null;
-      onBack();
+      // Only the opening reel maps back to the Home post; a dormant local <video> stays at 0.
+      const slide = activeIndexRef.current === 0 ? slideRefs.current[0] : null;
+      const times = Array.from(slide?.querySelectorAll("video") ?? [], (v) => v.currentTime);
+      onBack(times.length ? Math.max(...times) : undefined);
     }, 240);
   }, [onBack]);
   const handlePageBack = useCallback(() => {
@@ -181,7 +185,8 @@ export default function ReelsView({
   );
   const sharedAudioRef = useRef<HTMLAudioElement>(null);
   const retainTrack = isMobile && requiresMediaGestureElement();
-  const useReelPool = !isOverlayMode || retainTrack;
+  // Home passes originRect: move its playing <video> into the overlay instead of loading a second one.
+  const useReelPool = !isOverlayMode || retainTrack || Boolean(originRect);
   const [headerHidden, setHeaderHidden] = useState(false);
 
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
@@ -1221,12 +1226,13 @@ export default function ReelsView({
   const mobileCommentOpen = isMobile && Boolean(activeCommentReel);
   useBodyScrollLock(mobileCommentOpen);
 
-  // "< Reels" header fades out on the next Reel and returns when swiping back.
+  // The "Reels" title stays for the first 3 reels, fades when swiping deeper and
+  // returns when swiping back. The back arrow never hides.
   // Driven by activeIndex so JS never fights touch scroll-snap.
   useEffect(() => {
     const prevIdx = prevNavIndexRef.current;
     prevNavIndexRef.current = activeIndex;
-    if (activeIndex === 0 || activeIndex < prevIdx) setHeaderHidden(false);
+    if (activeIndex < 3 || activeIndex < prevIdx) setHeaderHidden(false);
     else if (activeIndex > prevIdx) setHeaderHidden(true);
   }, [activeIndex]);
 

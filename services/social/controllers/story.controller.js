@@ -467,12 +467,33 @@ export const markStoryViewed = async (req, res) => {
   }
 };
 
-// Lấy danh sách story có nhạc (dành cho admin)
+// Tìm không phân biệt dấu: "nhac" khớp "Nhạc"
+const VIETNAMESE = ['aàáảãạăằắẳẵặâầấẩẫậ', 'dđ', 'eèéẻẽẹêềếểễệ', 'iìíỉĩị', 'oòóỏõọôồốổỗộơờớởỡợ', 'uùúủũụưừứửữự', 'yỳýỷỹỵ'];
+const musicSearchRegex = (query) => {
+  const plain = query.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase();
+  const pattern = [...plain].map((char) => {
+    const group = VIETNAMESE.find((letters) => letters[0] === char);
+    return group ? `[${group}]` : char.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }).join('');
+  return new RegExp(pattern, 'i');
+};
+
+// Kho nhạc, phân trang theo offset/limit và tìm theo q
 export const getMusicStory = async (req, res) => {
   try {
-    const musicList = await StoryMusic.find().sort({ createdAt: -1 }).lean();
+    const offset = Math.max(0, Number.parseInt(req.query.offset, 10) || 0);
+    const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 30));
+    const q = String(req.query.q || '').trim().slice(0, 80);
+    const regex = q && musicSearchRegex(q);
+    const filter = regex ? { $or: [{ nameMusic: regex }, { author: regex }] } : {};
+    const [musicList, total] = await Promise.all([
+      StoryMusic.find(filter).sort({ createdAt: -1, _id: -1 }).skip(offset).limit(limit).lean(),
+      StoryMusic.countDocuments(filter),
+    ]);
     res.status(200).json({
       success: true,
+      total,
+      hasMore: offset + musicList.length < total,
       music: musicList.map(m => ({
         ...m,
         start: m.start || 0,

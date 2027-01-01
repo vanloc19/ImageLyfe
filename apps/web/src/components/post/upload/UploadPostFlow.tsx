@@ -83,8 +83,6 @@ export type UploadPostProps = {
     slideConfig: StorySlideConfig;
     onUpdateSlideConfig: (patch: Partial<StorySlideConfig>) => void;
     onApplyMusicToAllSlides?: (config: StorySlideConfig) => void;
-    musicList: StoryMusicTrack[];
-    loadingMusic: boolean;
     aspect: number;
     stageSize?: { width: number; height: number } | null;
   };
@@ -415,8 +413,6 @@ export default function UploadPostUi(props: UploadPostProps) {
               slideConfig={props.storyMusic.slideConfig}
               onUpdateSlideConfig={props.storyMusic.onUpdateSlideConfig}
               onApplyMusicToAllSlides={props.storyMusic.onApplyMusicToAllSlides}
-              musicList={props.storyMusic.musicList}
-              loadingMusic={props.storyMusic.loadingMusic}
               aspect={props.storyMusic.aspect}
               stageSize={props.storyMusic.stageSize}
             />

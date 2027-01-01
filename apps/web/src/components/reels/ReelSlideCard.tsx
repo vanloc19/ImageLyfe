@@ -1,6 +1,7 @@
 "use client";
 
-import React, { memo, useLayoutEffect, useRef, useState } from "react";
+import React, { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import storyStyles from "@/components/story/StoryModal.module.scss";
 import Image from "next/image";
 import VideoPlayer from "@/components/common/VideoPlayer";
 import MediaCarousel, { getPostMediaItems } from "@/components/common/MediaCarousel";
@@ -100,6 +101,24 @@ export const ReelSlideCard = memo(function ReelSlideCard({
   const [mediaRatios, setMediaRatios] = useState<Record<number, number>>({});
   const videoUrl = videoMedia?.url || reel.fileUrl;
   const posterUrl = getVideoPosterUrl(videoUrl, videoMedia?.posterUrl || reel.posterUrl);
+  // Width/height of the video. The poster answers first; the video's own metadata wins.
+  const [videoRatio, setVideoRatio] = useState(0);
+  const nearViewport = isActive || preloadNext || preloadVideo;
+  useEffect(() => {
+    if (useCarousel || !nearViewport || !posterUrl) return;
+    const probe = new window.Image();
+    probe.onload = () => {
+      if (probe.naturalHeight > 0) {
+        setVideoRatio((prev) => prev || probe.naturalWidth / probe.naturalHeight);
+      }
+    };
+    probe.src = posterUrl;
+    return () => {
+      probe.onload = null;
+    };
+  }, [useCarousel, nearViewport, posterUrl]);
+  // Only near-9:16 video fills the card; anything wider is shown whole with edge glows.
+  const isWideVideo = !useCarousel && videoRatio > 0.65;
   const caption = (reel.caption || "").trim();
   const hasLongCaption = caption.length > 72 || caption.includes("\n");
   const avatarSrc = reel.author?.profilePicture || "";
@@ -326,7 +345,10 @@ export const ReelSlideCard = memo(function ReelSlideCard({
           />
         )}
         <div className={styles.videoFrame} onDoubleClick={handleDoubleClick}>
-          <div ref={videoInnerRef} className={styles.videoInner}>
+          <div
+            ref={videoInnerRef}
+            className={`${styles.videoInner} ${isWideVideo ? styles.videoInnerContain : ""}`}
+          >
             {!useCarousel ? (
               <VideoPlayer
                 src={videoUrl}
@@ -346,6 +368,10 @@ export const ReelSlideCard = memo(function ReelSlideCard({
                 isModalPlayer={!useSharedPool}
                 objectFit="cover"
                 showProgressBar={false}
+                onLoadedMetadata={(e) => {
+                  const { videoWidth, videoHeight } = e.currentTarget;
+                  if (videoWidth > 0 && videoHeight > 0) setVideoRatio(videoWidth / videoHeight);
+                }}
                 containerStyle={
                   isMobile
                     ? {
@@ -393,6 +419,18 @@ export const ReelSlideCard = memo(function ReelSlideCard({
                     );
                   }}
                 />
+              </div>
+            )}
+            {isWideVideo && posterUrl && (
+              <div
+                aria-hidden="true"
+                className={`${storyStyles.innerAmbientStage} ${styles.wideGlow}`}
+                style={{ aspectRatio: String(videoRatio) }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img data-glow src={posterUrl} alt="" draggable={false} className={storyStyles.innerAmbientTop} />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img data-glow src={posterUrl} alt="" draggable={false} className={storyStyles.innerAmbientBottom} />
               </div>
             )}
             {fallbackTrack && !sharedAudioRef && (
