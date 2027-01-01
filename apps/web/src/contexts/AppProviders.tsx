@@ -7,6 +7,7 @@ import GlobalProvider from "./GlobalContext";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import LoadingBar from "@/components/common/LoadingBar";
 import IOSDetector from "@/components/common/IOSDetector";
+import VideoDebugPanel from "@/components/common/VideoDebugPanel";
 import { StoryProvider } from "./StoryContext";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
@@ -122,6 +123,7 @@ export default function ClientProviders({
           <StoryProvider>
             <LoadingBar />
             <IOSDetector />
+            <VideoDebugPanel />
             <InboxSync />
             <UploadFeedback />
             <AuthenticatedCallProvider />
