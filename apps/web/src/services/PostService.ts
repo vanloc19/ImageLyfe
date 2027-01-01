@@ -324,8 +324,13 @@ export const getSavedPosts = async () => {
 
   const data = await res.json();
   if (Array.isArray(data?.savedPostIds)) {
-    savedPostIdsCache = new Set(data.savedPostIds.map((x: string) => String(x)));
-    notifySavedListeners();
+    const next = new Set<string>(data.savedPostIds.map((x: string) => String(x)));
+    const prev = savedPostIdsCache;
+    savedPostIdsCache = next;
+    // Subscribers refetch on notify, so only notify on a real change.
+    if (!prev || prev.size !== next.size || [...next].some((x) => !prev.has(x))) {
+      notifySavedListeners();
+    }
   }
   return data;
 };

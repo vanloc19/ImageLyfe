@@ -9,6 +9,8 @@ import PostModal from "@/components/post/PostModal";
 import { getSavedPosts, subscribeSavedPosts } from "@/services/PostService";
 import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 import type { Post } from "@/types/Home";
+import { useDelayedLoading } from "@/hooks/useDelayedLoading";
+import { getSessionUserId } from "@/utils/authSession";
 
 type SavedGridPost = Post & {
   posterUrl?: string;
@@ -30,6 +32,9 @@ function getCommentCount(post: SavedGridPost): number {
   return 0;
 }
 
+// Last result per account, so reopening the tab needs no skeleton.
+const savedCache = new Map<string, SavedGridPost[]>();
+
 export default function TabSaved() {
   const {
     selectedPost,
@@ -37,8 +42,11 @@ export default function TabSaved() {
     handlePostClick,
     setIsModalOpen,
   } = usePost();
-  const [posts, setPosts] = useState<SavedGridPost[]>([]);
-  const [loading, setLoading] = useState(true);
+  const viewerId = getSessionUserId() || "";
+  const cached = savedCache.get(viewerId);
+  const [posts, setPosts] = useState<SavedGridPost[]>(cached ?? []);
+  const [loading, setLoading] = useState(!cached);
+  const showSkeleton = useDelayedLoading(loading, 300);
   const [loadingPostId, setLoadingPostId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -47,10 +55,11 @@ export default function TabSaved() {
       try {
         const res = await getSavedPosts();
         if (!cancelled && Array.isArray(res?.posts)) {
+          savedCache.set(viewerId, res.posts);
           setPosts(res.posts);
         }
       } catch {
-        if (!cancelled) setPosts([]);
+        // Keep whatever is already on screen.
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -64,7 +73,7 @@ export default function TabSaved() {
       cancelled = true;
       unsubscribe();
     };
-  }, []);
+  }, [viewerId]);
 
   const handleClick = async (postId: string) => {
     setLoadingPostId(postId);
@@ -78,11 +87,13 @@ export default function TabSaved() {
   return (
     <div className="min-h-[300px]">
       {loading ? (
-        <div className={styles.postGrid}>
-          {Array.from({ length: 3 }).map((_, idx) => (
-            <div key={idx} className={`${styles.postTile} ig-skeleton`} />
-          ))}
-        </div>
+        showSkeleton && (
+          <div className={styles.postGrid}>
+            {Array.from({ length: 4 }).map((_, idx) => (
+              <div key={idx} className={`${styles.postTile} ${styles.skeletonTile} ig-skeleton`} />
+            ))}
+          </div>
+        )
       ) : posts.length === 0 ? (
         <div className="flex flex-col justify-center items-center text-center p-10">
           <div className="text-[var(--ig-secondary-text)] mb-4">

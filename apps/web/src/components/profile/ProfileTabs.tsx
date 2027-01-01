@@ -8,6 +8,8 @@ import { User } from "@/types/User";
 import TabPosts from "./TabPosts";
 import TabSaved from "./TabSaved";
 import TabTagged from "./TabTagged";
+import { useUser } from "@/hooks/useUser";
+import { getSessionUserId, getSessionUsername } from "@/utils/authSession";
 
 const tabs = [
   { id: "posts", label: "Bài viết", Icon: Grid3X3 },
@@ -26,6 +28,16 @@ export default function TabProfile({ user }: { user: User }) {
   const [activeTab, setActiveTab] = useState<string>(() => normalizeTab(urlTab));
   const tabContainerRef = useRef<HTMLDivElement | null>(null);
   const manualTabChangeRef = useRef(false);
+
+  // Saved posts are private: the tab only exists on the viewer's own profile.
+  const { user: viewer } = useUser();
+  const viewerId = viewer?.id || viewer?._id || getSessionUserId();
+  const viewerName = viewer?.username || getSessionUsername();
+  const isOwnProfile =
+    Boolean(viewerId && user?._id === viewerId) ||
+    Boolean(viewerName && user?.username === viewerName);
+  const visibleTabs = isOwnProfile ? tabs : tabs.filter((tab) => tab.id !== "saved");
+  const shownTab = activeTab === "saved" && !isOwnProfile ? "posts" : activeTab;
 
   useEffect(() => {
     if (urlTab) {
@@ -83,7 +95,7 @@ export default function TabProfile({ user }: { user: User }) {
           role="tablist"
           aria-label="Nội dung trang cá nhân"
         >
-          {tabs.map(({ id, label, Icon }, index) => (
+          {visibleTabs.map(({ id, label, Icon }, index) => (
             <button
               key={id}
               type="button"
@@ -91,26 +103,26 @@ export default function TabProfile({ user }: { user: User }) {
               id={`profile-tab-${id}`}
               aria-label={label}
               title={label}
-              aria-selected={activeTab === id}
+              aria-selected={shownTab === id}
               aria-controls="profile-panel"
-              tabIndex={activeTab === id ? 0 : -1}
-              className={`${styles.tab} ${activeTab === id ? styles.activeTab : ""}`}
+              tabIndex={shownTab === id ? 0 : -1}
+              className={`${styles.tab} ${shownTab === id ? styles.activeTab : ""}`}
               onClick={() => handleSelectTab(id)}
               onKeyDown={(event) => {
                 const next =
                   event.key === "ArrowRight"
-                    ? (index + 1) % tabs.length
+                    ? (index + 1) % visibleTabs.length
                     : event.key === "ArrowLeft"
-                    ? (index + tabs.length - 1) % tabs.length
+                    ? (index + visibleTabs.length - 1) % visibleTabs.length
                     : event.key === "Home"
                     ? 0
                     : event.key === "End"
-                    ? tabs.length - 1
+                    ? visibleTabs.length - 1
                     : -1;
                 if (next < 0) return;
                 event.preventDefault();
-                handleSelectTab(tabs[next].id);
-                document.getElementById(`profile-tab-${tabs[next].id}`)?.focus();
+                handleSelectTab(visibleTabs[next].id);
+                document.getElementById(`profile-tab-${visibleTabs[next].id}`)?.focus();
               }}
             >
               <Icon size={26} aria-hidden="true" />
@@ -121,11 +133,12 @@ export default function TabProfile({ user }: { user: User }) {
       <div
         role="tabpanel"
         id="profile-panel"
-        aria-labelledby={`profile-tab-${activeTab}`}
+        aria-labelledby={`profile-tab-${shownTab}`}
+        key={user?._id}
       >
-        {activeTab === "posts" && <TabPosts user={user} />}
-        {activeTab === "saved" && <TabSaved />}
-        {activeTab === "tagged" && <TabTagged user={user} />}
+        {shownTab === "posts" && <TabPosts user={user} />}
+        {shownTab === "saved" && <TabSaved />}
+        {shownTab === "tagged" && <TabTagged user={user} />}
       </div>
     </>
   );
