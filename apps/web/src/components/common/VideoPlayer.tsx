@@ -33,6 +33,7 @@ import {
   shouldUseVideoCrossOrigin,
   subscribeMediaGestureUnlock,
 } from "@/utils/iosVideoPool";
+import { isIOSStandalonePwa } from "@/components/common/IOSDetector";
 
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -953,6 +954,29 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
       return subscribeMediaGestureUnlock(unlockAudio);
     }, [mutedProp, autoPlay, isModalPlayer, getActiveVideo, routeAudio]);
+
+    // A Home Screen app is suspended and resumed, not reloaded: iOS can bring the element back
+    // paused, errored, or "playing" with no sound, and no media event restarts it.
+    useEffect(() => {
+      if (!autoPlay || !isIOSStandalonePwa()) return;
+      let wasHidden = false;
+      const onVisibility = () => {
+        if (document.visibilityState !== "visible") {
+          wasHidden = true;
+          return;
+        }
+        if (!wasHidden) return;
+        wasHidden = false;
+        const video = getActiveVideo();
+        if (!video || userPausedRef.current || video.dataset.userPaused) return;
+        if (video.error) video.load();
+        // A fresh pause/play reattaches the audio output; attemptPlay keeps every other guard.
+        else if (!video.paused) video.pause();
+        attemptPlay(video);
+      };
+      document.addEventListener("visibilitychange", onVisibility);
+      return () => document.removeEventListener("visibilitychange", onVisibility);
+    }, [autoPlay, attemptPlay, getActiveVideo]);
 
     // Pause ALL post/feed/Reels/modal videos immediately while any direct or group call is active (same-tab or cross-tab)
     useEffect(() => {
