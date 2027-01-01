@@ -10,6 +10,7 @@ All notable changes to ImageLyfe, built from the repository git history.
 - Fix the Saved tab requesting the saved list in an endless loop.
 
 ### Reels, feed and music
+- iPhone: retry a Reel that stops by itself right after opening from the feed, muted if iOS refuses sound.
 - Mobile Reels: the back arrow stays visible; the title and "+" fade faster, and only from the fourth Reel on.
 - Show wide videos whole in Reels with edge glows instead of cropping them.
 - Opening a Home video in Reels and going back continues playback from where it was.
