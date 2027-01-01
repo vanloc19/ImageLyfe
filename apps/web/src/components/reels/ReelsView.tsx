@@ -155,17 +155,30 @@ export default function ReelsView({
     };
   }, [isOverlayMode]);
 
+  // iOS can stop repainting a playing video inside a clipped, will-change layer,
+  // so both are dropped once the open animation has finished.
+  const [overlaySettled, setOverlaySettled] = useState(false);
+  useEffect(() => {
+    if (overlayPhase !== "open") return;
+    const timer = window.setTimeout(() => setOverlaySettled(true), 320);
+    return () => window.clearTimeout(timer);
+  }, [overlayPhase]);
+
   const handleAnimatedBack = useCallback(() => {
     if (!onBack) return;
     if (closeTimerRef.current) return;
-    setOverlayPhase("closing");
+    // Restore the full-screen clip for one frame so the close animation has a start value.
+    setOverlaySettled(false);
     closeTimerRef.current = window.setTimeout(() => {
-      closeTimerRef.current = null;
-      // Only the opening reel maps back to the Home post; a dormant local <video> stays at 0.
-      const slide = activeIndexRef.current === 0 ? slideRefs.current[0] : null;
-      const times = Array.from(slide?.querySelectorAll("video") ?? [], (v) => v.currentTime);
-      onBack(times.length ? Math.max(...times) : undefined);
-    }, 240);
+      setOverlayPhase("closing");
+      closeTimerRef.current = window.setTimeout(() => {
+        closeTimerRef.current = null;
+        // Only the opening reel maps back to the Home post; a dormant local <video> stays at 0.
+        const slide = activeIndexRef.current === 0 ? slideRefs.current[0] : null;
+        const times = Array.from(slide?.querySelectorAll("video") ?? [], (v) => v.currentTime);
+        onBack(times.length ? Math.max(...times) : undefined);
+      }, 240);
+    }, 34);
   }, [onBack]);
   const handlePageBack = useCallback(() => {
     if (window.history.length > 1) router.back();
@@ -1303,7 +1316,8 @@ export default function ReelsView({
           opacity: overlayPhase === "closing" ? 0.92 : 0.96,
         }
       : {
-          clipPath: "inset(0px 0px 0px 0px round 0px)",
+          clipPath: overlaySettled ? "none" : "inset(0px 0px 0px 0px round 0px)",
+          willChange: overlaySettled ? "auto" : undefined,
           opacity: 1,
         }
     : undefined;
