@@ -16,7 +16,9 @@ import {
   getSavedPosts,
   getTaggedPosts,
   updatePostTags,
+  updatePostSettings,
 } from "../controllers/post.controller.js";
+import { sharePost, unsharePost, shareToStory } from "../controllers/share.controller.js";
 import { verifyToken, optionalVerifyToken } from '@imagelyfe/common';
 import { upload, acceptLegacy } from '@imagelyfe/media';
 
@@ -43,7 +45,11 @@ router.delete("/delete/:postId", verifyToken, deletePostById);
 router.get("/saved", verifyToken, getSavedPosts);
 router.post("/save/:postId", verifyToken, toggleSavePost);
 router.get("/tagged/:identifier", optionalVerifyToken, getTaggedPosts);
+router.post("/:postId/share", verifyToken, sharePost);
+router.delete("/:postId/share", verifyToken, unsharePost);
+router.post("/:postId/story", verifyToken, shareToStory);
 router.put("/:postId/tags", verifyToken, updatePostTags);
+router.patch("/:postId/settings", verifyToken, updatePostSettings);
 
 // --- Reels & Explore feeds (must be registered before /:postId) ---
 router.get("/reels", optionalVerifyToken, getReels);

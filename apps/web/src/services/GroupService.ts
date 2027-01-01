@@ -7,7 +7,7 @@ export type GroupMessage = {
   type?: 'user' | 'system';
   isRecalled?: boolean;
   recalledAt?: string | null;
-  mediaUrl?: string; mediaType?: 'image' | 'video' | 'audio'; call?: CallRecord;
+  mediaUrl?: string; mediaType?: 'image' | 'video' | 'audio' | 'file'; fileName?: string; call?: CallRecord;
   clientKey?: string;
   pendingUpload?: boolean;
   mediaWidth?: number;

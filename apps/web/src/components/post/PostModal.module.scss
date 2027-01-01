@@ -967,6 +967,7 @@
   background: transparent;
   border: 0;
   padding: 0;
+  width: 32px;
   height: 32px;
   color: var(--ig-primary-text);
   cursor: pointer;
@@ -985,31 +986,7 @@
   left: 12px;
   bottom: calc(100% + 8px);
   z-index: 30;
-  width: 244px;
-  padding: 8px;
-  border-radius: var(--ig-radius-card);
-  background: var(--ig-menu-background);
-  border: 1px solid var(--ig-elevated-separator);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-
-  button {
-    width: 36px;
-    height: 36px;
-    border: 0;
-    border-radius: var(--ig-radius-button);
-    background: transparent;
-    font-size: var(--ig-text-title-size);
-    cursor: pointer;
-    display: grid;
-    place-items: center;
-
-    &:hover {
-      background: var(--ig-hover-overlay);
-    }
-  }
+  width: min(340px, calc(100vw - 24px));
 }
 
 .commentInputPill {
@@ -1038,7 +1015,8 @@
   font-family: inherit;
   font-size: var(--ig-text-body-size);
   line-height: var(--ig-text-body-line);
-  padding: 4px 0;
+  // Center the first line inside the 32px row shared with the emoji and post buttons.
+  padding: calc((32px - var(--ig-text-body-line)) / 2) 0;
   margin: 0;
   scrollbar-width: thin;
   scrollbar-color: var(--ig-scroll-thumb) transparent;

@@ -94,6 +94,7 @@ export default function GroupConversation({
           updatedAt: m.createdAt,
           mediaUrl: m.mediaUrl,
           mediaType: m.mediaType,
+          fileName: m.fileName,
           clientKey: m.clientKey,
           pendingUpload: m.pendingUpload,
           mediaWidth: m.mediaWidth,
@@ -342,10 +343,10 @@ export default function GroupConversation({
     const submitted = { text, reply: includeReply ? reply : undefined };
     const tempId = `group_temp_${crypto.randomUUID()}`;
     const rawKind = attachment?.type.split("/")[0];
-    const mediaType: "image" | "video" | "audio" | undefined =
+    const mediaType: "image" | "video" | "audio" | "file" | undefined =
       rawKind === "image" || rawKind === "video" || rawKind === "audio"
         ? rawKind
-        : undefined;
+        : attachment ? "file" : undefined;
     const myId = getSessionUserId();
     if (!myId) return;
     const localUrl = attachment ? URL.createObjectURL(attachment) : undefined;
@@ -368,6 +369,7 @@ export default function GroupConversation({
       text: text.trim(),
       mediaUrl: localUrl,
       mediaType,
+      fileName: attachment?.name,
       mediaWidth: dims?.width,
       mediaHeight: dims?.height,
       pendingUpload: Boolean(attachment),

@@ -4,12 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { X, Smile, Users, ChevronDown, Check, UserRound } from "lucide-react";
 import { upsertNote, type NoteAudience, type NoteItem } from "@/services/NoteService";
+import EmojiPanel from "@/components/common/EmojiPanel";
 import styles from "./Notes.module.scss";
-
-const QUICK_EMOJIS = [
-  "😊", "😂", "❤️", "🔥", "✨", "🎵", "☕", "🌙",
-  "😴", "😎", "🥳", "😭", "🫶", "💻", "🎮", "🍜",
-];
 
 const AUDIENCE_OPTIONS: { value: NoteAudience; label: string }[] = [
   { value: "mutual", label: "người theo dõi mà bạn theo dõi lại" },
@@ -179,6 +175,7 @@ export default function NoteComposer({
         >
           <button
             type="button"
+            data-emoji-trigger
             className={styles.emojiTrigger}
             aria-label="Chọn biểu tượng cảm xúc"
             onClick={() => {
@@ -190,16 +187,8 @@ export default function NoteComposer({
           </button>
 
           {showEmoji && (
-            <div className={styles.emojiPopover} role="listbox" aria-label="Biểu tượng cảm xúc">
-              {QUICK_EMOJIS.map((emoji) => (
-                <button
-                  key={emoji}
-                  type="button"
-                  onClick={() => insertEmoji(emoji)}
-                >
-                  {emoji}
-                </button>
-              ))}
+            <div className={styles.emojiPopover} role="group" data-no-tab-swipe="true" aria-label="Biểu tượng cảm xúc">
+              <EmojiPanel onSelect={insertEmoji} onClose={() => setShowEmoji(false)} />
             </div>
           )}
         </div>

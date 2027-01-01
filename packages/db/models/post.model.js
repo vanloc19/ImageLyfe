@@ -78,6 +78,15 @@ const postSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 postSchema.add({ clientRequestId: String });
+postSchema.add({ hideLikes: Boolean, commentsDisabled: Boolean });
+// Track picked from the StoryMusic catalogue; copied so the post keeps playing if the catalogue changes.
+postSchema.add({
+  music: {
+    type: { nameMusic: String, author: String, image: String, url: String, duration: Number },
+    default: null,
+    _id: false,
+  },
+});
 postSchema.index({author:1,clientRequestId:1},{unique:true,partialFilterExpression:{clientRequestId:{$type:'string'}}});
 const Post = mongoose.model('Post', postSchema);
 export default Post;

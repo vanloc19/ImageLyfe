@@ -325,12 +325,20 @@ export const login = async (req, res) => {
 
 export const register = async (req, res) => {
   try {
-    const { username, fullName, email, phoneNumber, password } = req.body;
+    const { fullName, email, phoneNumber, password } = req.body;
+    const username = typeof req.body.username === 'string' ? req.body.username.trim().toLowerCase() : '';
 
     if (!username || !fullName || !password || (!email && !phoneNumber)) {
       return res.status(400).json({
         success: false,
         message: 'Vui lòng điền đầy đủ thông tin bắt buộc',
+      });
+    }
+
+    if (!/^(?!\.)(?!.*\.\.)[a-z0-9._]{1,30}(?<!\.)$/.test(username)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Tên người dùng chỉ gồm chữ thường, số, dấu chấm (.) và gạch dưới (_), tối đa 30 ký tự',
       });
     }
 

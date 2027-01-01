@@ -509,6 +509,8 @@
 }
 
 .commentsInputWrap {
+  // Anchors the emoji picker, so it spans the popover instead of overflowing it.
+  position: relative;
   padding: 8px 12px 12px;
   background: var(--ig-elevated-background);
   flex-shrink: 0;
@@ -565,6 +567,17 @@
     padding: 0 !important;
     background: transparent !important;
     min-height: 30px !important;
+  }
+
+  > div {
+    position: static;
+  }
+
+  [role="group"] {
+    left: 12px;
+    right: 12px;
+    bottom: calc(100% - 4px);
+    width: auto;
   }
 }
 

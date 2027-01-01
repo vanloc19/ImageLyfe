@@ -1,6 +1,8 @@
 import { Post, Comment, User, Story, VirtualInteraction } from '@imagelyfe/db';
 import { getVirtualHomeStories, isRealUserDoc, formatGeoPlace, haversineDistanceKm, VIRTUAL_HOME_FEED, getPostBaseLikes, getSeedCommentSummaryForPost, getCache, setCache, getOrSetCache, sendJsonWithEtag, parseFeedSeed, seededShuffle } from '@imagelyfe/common';
 import { archiveExpiredStories } from "../services/ScanStory.js";
+import { getBlockedAuthorIds } from "../services/blocked.js";
+import { getFeedShares, liftSharedPosts } from "../services/shares.js";
 
 let virtualMessengerSeeder = null;
 
@@ -154,7 +156,10 @@ export const getPostHome = async (req, res) => {
 
     // 3. Keep ONLY a brand-new (<10m) organic upload #1 so users immediately see what they just posted;
     // no hardcoded 3-post pinned trio — rotate fresh high-quality native-audio videos & real posts naturally.
-    const validRealPosts = posts.filter((post) => post.author);
+    const blockedIds = await getBlockedAuthorIds(loggedInUserId);
+    const validRealPosts = posts.filter(
+      (post) => post.author && !blockedIds.has(String(post.author._id))
+    );
     const freshPinnedIds = new Set();
     const pinnedItems = [];
 
@@ -320,7 +325,8 @@ export const getPostHome = async (req, res) => {
     }
 
     const spacedTail = spreadAdjacentCreators(rotatedTail);
-    const combinedFeed = [...pinnedItems, ...spacedTail];
+    const shares = await getFeedShares(loggedInUserId, blockedIds);
+    const combinedFeed = liftSharedPosts([...pinnedItems, ...spacedTail], shares);
     const totalPosts = combinedFeed.length;
     const startIndex = (page - 1) * limit;
     const endIndex = startIndex + limit;
@@ -476,7 +482,11 @@ export const getPostHome = async (req, res) => {
           ? realById.get(item.post._id.toString())
           : virtualById.get(item.post._id.toString())
       )
-      .filter(Boolean);
+      .filter(Boolean)
+      .map((post) => {
+        const sharedBy = shares.get(String(post._id));
+        return sharedBy ? { ...post, sharedBy } : post;
+      });
 
     const payload = {
       success: true,

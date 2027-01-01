@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
-import { Post, User, Comment, StoryMusic, VirtualInteraction } from '@imagelyfe/db';
+import { Post, User, Comment, StoryMusic, VirtualInteraction, Share, Story, ArchivedStorie } from '@imagelyfe/db';
 import { VIRTUAL_HOME_FEED, VIRTUAL_REELS_FEED, buildPostMatchQuery, findSeedCommentBaseLikes, getPostBaseLikes, getSeedCommentSummaryForPost, getSeedCommentsSliceForPost, getVirtualPostById, getVirtualPostsByUsername, getVirtualUserByIdentifier, isVanlocPost, isVirtualCommentId, isVirtualPostId, getCache, setCache, getOrSetCache, invalidateFeedCaches, invalidateUserCaches, parseFeedSeed, seededShuffle, ENGAGEMENT_POINTS, isPostIndexWorthy, normalizeQualityCaptionKey, pingPublicPaths } from '@imagelyfe/common';
 import { resolveAssets, attachAssets, deleteUploaded, uploadImage, uploadVideo, deleteMedia } from '@imagelyfe/media';
 import {
@@ -9,6 +9,7 @@ import {
   createReplyForComment,
   getCommentsListForItem,
 } from "../services/comment.service.js";
+import { getBlockedAuthorIds } from "../services/blocked.js";
 import {
   createNotification,
   removeLikeNotification,
@@ -163,8 +164,14 @@ export const createPost = async (req, res) => {
         : [];
     const verifiedTagIds = taggedUserDocs.map((u) => u._id);
 
+    const musicId = String(req.body.musicId || '');
+    const track = mongoose.isValidObjectId(musicId) ? await StoryMusic.findById(musicId).lean() : null;
+
     const newPost = new Post({
       clientRequestId,
+      music: track
+        ? { nameMusic: track.nameMusic, author: track.author, image: track.image, url: track.media, duration: track.duration }
+        : null,
       caption,
       desc,
       fileUrl: primary.url,
@@ -278,6 +285,43 @@ export const createPost = async (req, res) => {
   }
 };
 
+// Owner-only edits from the post menu: caption, hidden like count, comments off.
+export const updatePostSettings = async (req, res) => {
+  try {
+    const { postId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(postId)) {
+      return res.status(404).json({ success: false, message: "Không tìm thấy bài viết" });
+    }
+    const { caption, hideLikes, commentsDisabled } = req.body || {};
+    const changes = {};
+    if (typeof caption === "string") {
+      if (caption.length > 2200) {
+        return res.status(400).json({ success: false, message: "Chú thích tối đa 2200 ký tự" });
+      }
+      changes.caption = caption.trim();
+    }
+    if (typeof hideLikes === "boolean") changes.hideLikes = hideLikes;
+    if (typeof commentsDisabled === "boolean") changes.commentsDisabled = commentsDisabled;
+    if (!Object.keys(changes).length) {
+      return res.status(400).json({ success: false, message: "Không có thay đổi" });
+    }
+    const updated = await Post.findOneAndUpdate(
+      { _id: postId, author: req.user.id },
+      { $set: changes },
+      { new: true }
+    ).lean();
+    if (!updated) {
+      return res.status(403).json({ success: false, message: "Bạn không thể sửa bài viết này" });
+    }
+    invalidateFeedCaches();
+    invalidateUserCaches(req.user.id);
+    return res.status(200).json({ success: true, changes });
+  } catch (error) {
+    console.error("Lỗi khi cập nhật bài viết:", error.name);
+    return res.status(500).json({ success: false, message: "Không thể cập nhật bài viết" });
+  }
+};
+
 // Xóa bài viết theo ID
 export const deletePostById = async (req, res) => {
   try {
@@ -325,6 +369,9 @@ export const deletePostById = async (req, res) => {
       collect(item.posterStorageKey, item.posterPublicId, 'imagekit', item.posterUrl, 'image');
     }
     await post.deleteOne();
+    // Shares and shared stories point at this post's media, which is destroyed below.
+    await Promise.all([Share, Story, ArchivedStorie].map((model) =>
+      model.deleteMany(model === Share ? { postId } : { sharedPostId: postId })));
     for (const target of destroyTargets.values()) {
       try {
         if (target.storageKey && await deleteUploaded(target.storageKey)) continue;
@@ -1277,7 +1324,7 @@ export const getPublicPostSeo = async (req, res) => {
     }
 
     const post = await Post.findById(postId)
-      .select("caption desc fileUrl posterUrl type media author likes comments buffedLikes buffedCommentCount createdAt updatedAt")
+      .select("caption desc fileUrl posterUrl type media music author likes comments buffedLikes buffedCommentCount createdAt updatedAt")
       .populate("author", "username fullName profilePicture isPrivate checkMark")
       .lean();
 
@@ -1349,7 +1396,7 @@ export const getPublicSitemapPosts = async (req, res) => {
       const realPosts = await Post.find(realQuery)
         .sort({ updatedAt: -1, createdAt: -1 })
         .limit(5000)
-        .select("_id caption desc fileUrl posterUrl type media author createdAt updatedAt")
+        .select("_id caption desc fileUrl posterUrl type media music author createdAt updatedAt")
         .populate("author", "username fullName profilePicture isPrivate checkMark")
         .lean();
 
@@ -1570,7 +1617,9 @@ export const getReels = async (req, res) => {
       Array.isArray(me?.following) ? me.following.map((id) => id.toString()) : []
     );
 
+    const blockedIds = await getBlockedAuthorIds(req.user?.id?.toString());
     const visibleReal = realVideoPosts.filter((post) => {
+      if (blockedIds.has(String(post.author?._id))) return false;
       if (!post.author) return false;
       const authorId = post.author._id?.toString();
       if (
@@ -1757,9 +1806,11 @@ export const getExplore = async (req, res) => {
       Array.isArray(me?.following) ? me.following.map((id) => id.toString()) : []
     );
 
+    const blockedIds = await getBlockedAuthorIds(loggedInUserId);
     const visibleReal = realPosts.filter((post) => {
       if (!post.author) return false;
       const authorId = post.author._id?.toString();
+      if (blockedIds.has(authorId)) return false;
       if (
         post.author.isPrivate &&
         authorId !== loggedInUserId &&

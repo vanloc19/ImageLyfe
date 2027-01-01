@@ -1,0 +1,25 @@
+// Instagram layout: search on top, grid, category bar at the bottom.
+.panel :global(.EmojiPickerReact.epr-main) {
+  --epr-bg-color: var(--ig-menu-background);
+  --epr-category-label-bg-color: var(--ig-menu-background);
+  --epr-picker-border-color: var(--ig-elevated-separator);
+  --epr-search-input-bg-color: var(--ig-secondary-background);
+  --epr-search-input-bg-color-active: var(--ig-secondary-background);
+  --epr-search-border-color-active: transparent;
+  --epr-text-color: var(--ig-secondary-text);
+  --epr-category-icon-active-color: var(--ig-primary-text);
+  --epr-highlight-color: var(--ig-primary-text);
+  --epr-emoji-size: 30px;
+  --epr-emoji-padding: 5px;
+  --epr-horizontal-padding: 10px;
+  --epr-category-label-height: 0px;
+  --epr-category-navigation-button-size: 28px;
+  --epr-search-input-height: 36px;
+  --epr-header-padding: 0px;
+
+  :global(.epr-header) { display: contents; }
+  :global([data-epr-part="search"]) { order: -1; padding: 8px var(--epr-horizontal-padding); }
+  :global(.epr-emoji-category-label) { display: none; }
+  :global([data-epr-part="category-nav"]) { order: 1; padding: 4px var(--epr-horizontal-padding); border-top: 1px solid var(--ig-elevated-separator); }
+  :global(.epr-body) { scrollbar-width: none; }
+}

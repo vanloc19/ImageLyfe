@@ -7,6 +7,7 @@ import { originalAspect, previewSrcToFile, REEL_LIMIT, reelTrim, validatePostFil
 import { createPost } from "@/services/PostService";
 import type { TagCandidateUser } from "@/services/UserService";
 import UploadPostUi, { type PostVideoEditConfig } from "@/components/post/upload/UploadPostFlow";
+import type { StoryMusicTrack } from "@/types/Story";
 import LoadingComponent, { SUCCESS_HOLD_MS } from "@/components/common/LoadingOverlay";
 import { cropImageFromPixels } from "@/utils/cropImageFromPixels";
 import { optimizeVideoForUpload } from "@/utils/videoOptimize";
@@ -137,6 +138,7 @@ export default function UploadPost({
   const [mediaTypes, setMediaTypes] = useState<("image" | "video")[]>([]);
   const [caption, setCaption] = useState("");
   const [taggedUsers, setTaggedUsers] = useState<TagCandidateUser[]>([]);
+  const [music, setMusic] = useState<StoryMusicTrack | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const filesRef = useRef<File[]>([]);
   const createdUrlsRef = useRef<string[]>([]);
@@ -607,7 +609,9 @@ export default function UploadPost({
       setShowUi(false);
       setShowLoading(true);
       if (!legacy) {
-        const data = { caption, taggedUsers: taggedUsers.map(u => u._id) };
+        // Music is offered for photo posts only; video posts keep their own sound.
+        const musicId = mediaTypes.every((t) => t === 'image') ? music?._id : undefined;
+        const data = { caption, taggedUsers: taggedUsers.map(u => u._id), ...(musicId ? { musicId } : {}) };
         const edits = videoEditConfigs.map((cfg, i) => {
           const area = croppedAreaPixelsArr[i];
           const cropped = area && cfg.width && cfg.height && (area.x > 2 || area.y > 2 || area.width < cfg.width - 4 || area.height < cfg.height - 4);
@@ -685,6 +689,7 @@ export default function UploadPost({
       }
 
       formData.append("caption", caption);
+      if (music && mediaTypes.every((t) => t === "image")) formData.append("musicId", music._id);
       formData.append("type", mediaTypes[0] || "image");
       if (taggedUsers.length > 0) {
         formData.append(
@@ -747,6 +752,8 @@ export default function UploadPost({
           onSelectFiles={setSelectedFiles}
           username={username}
           taggedUsers={taggedUsers}
+          music={music}
+          setMusic={mediaTypes.every((t) => t === "image") ? setMusic : undefined}
           setTaggedUsers={setTaggedUsers}
           crop={
             step === "crop"

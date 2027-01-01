@@ -1,5 +1,5 @@
 import {apiFetch,getSessionUserId} from '@/utils/authSession';
-import {remaining,retryDelay,type Part} from './policy';
+import {remaining,retryDelay,uploadMime,type Part} from './policy';
 import type {UploadJob,Uploaded} from './engine';
 
 export class UploadError extends Error {
@@ -80,7 +80,7 @@ export async function transfer(job:UploadJob,file:File,slot:number,signal:AbortS
       session.sent=false;
     }
   }
-  const grant=await json<Grant>(job,'media/uploads/init',{request:job.id,slot,purpose:job.purpose,mime:file.type.split(';')[0],size:file.size},signal);
+  const grant=await json<Grant>(job,'media/uploads/init',{request:job.id,slot,purpose:job.purpose,mime:uploadMime(file),size:file.size},signal);
   if (!grant.assetId) throw new UploadError('Không nhận được mã tệp tải lên.',502);
   session.id=grant.assetId;
   await checkpoint();

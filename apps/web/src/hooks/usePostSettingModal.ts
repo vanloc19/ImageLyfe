@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import type { Post } from "@/types/Home";
-import PostSetting from "@/components/post/PostSettingModal";
+import PostActions from "@/components/post/PostActions";
 import { deletePostById } from "@/services/PostService";
 
 export function usePostSettingModal(onPostDeleted?: (postId: string) => void) {
@@ -35,10 +35,10 @@ export function usePostSettingModal(onPostDeleted?: (postId: string) => void) {
 
   function renderModal() {
     if (showPostSettings && selectedPostForSettings) {
-      return React.createElement(PostSetting, {
+      return React.createElement(PostActions, {
+        post: selectedPostForSettings,
         onClose: handleClosePostSettings,
-        onAction: handlePostSettingAction,
-        profileId: selectedPostForSettings.author.username,
+        onDelete: () => void handlePostSettingAction("delete"),
       });
     }
     return null;

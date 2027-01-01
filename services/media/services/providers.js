@@ -33,6 +33,7 @@ export async function startMultipart(a) {
   return (await s3(provider(a)).send(new CreateMultipartUploadCommand({...object(a),ContentType:a.mime}))).UploadId;
 }
 function validHeader(bytes,mime){
+  if(mime==='application/octet-stream') return true; // tài liệu bất kỳ, luôn tải về dạng attachment
   const b=Buffer.from(bytes), tag=b.toString('ascii',0,12);
   if(mime.endsWith('/webm')) return b.readUInt32BE(0)===0x1a45dfa3;
   if(mime.endsWith('/mp4')) return tag.slice(4,8)==='ftyp';
@@ -98,9 +99,9 @@ export async function removeObject(a){
     await client.send(new DeleteObjectCommand(object(a)));
   }
 }
-export function privateLink(a){
+export function privateLink(a,name){
   const p=provider(a);
-  if(a.provider==='r2') return getSignedUrl(s3(p),new GetObjectCommand(object(a)),{expiresIn:900});
+  if(a.provider==='r2') return getSignedUrl(s3(p),new GetObjectCommand({...object(a),...(a.mime==='application/octet-stream'?{ResponseContentDisposition:`attachment; filename*=UTF-8''${encodeURIComponent((name||'tep-dinh-kem').toWellFormed())}`}:{})}),{expiresIn:900});
   const expiry=Math.floor(Date.now()/1000)+900, path='/uploads/'+a.key;
   const signature=createHmac('sha1',p.privateKey).update(path+expiry).digest('hex');
   return `${p.endpoint}${path}?ik-t=${expiry}&ik-s=${signature}`;

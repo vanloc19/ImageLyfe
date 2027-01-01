@@ -14,6 +14,7 @@ type PostSettingProps = {
   title?: string; // Thêm title cho modal
   width?: string; // Cho phép custom width
   profileId: string; // ID hoặc username của chủ sở hữu bài viết
+  labels?: Record<string, string>; // Nhãn thay thế theo action
 };
 
 // Default menu items cho bài viết của chính mình
@@ -53,6 +54,7 @@ export default function PostSetting({
   title,
   width = "400px",
   profileId,
+  labels,
 }: PostSettingProps) {
   const handleClick = (action: string) => {
     if (action === "cancel") {
@@ -100,7 +102,7 @@ export default function PostSetting({
                   .map((item, index, filteredItems) => (
                     <button
                       key={item.id}
-                      className={`w-full py-4 px-5 text-center border-b border-[var(--ig-elevated-separator)] hover:bg-[var(--ig-hover-overlay)] transition-colors text-ig-body leading-ig-body ${
+                      className={`w-full py-4 px-5 text-center border-b last:border-b-0 border-[var(--ig-elevated-separator)] hover:bg-[var(--ig-hover-overlay)] transition-colors text-ig-body leading-ig-body ${
                         item.danger
                           ? "text-[#ed4956] font-semibold"
                           : "text-[var(--ig-primary-text)]"
@@ -115,7 +117,7 @@ export default function PostSetting({
                       max-[480px]:py-3 max-[480px]:text-ig-heading max-[480px]:font-normal`}
                       onClick={() => handleClick(item.action)}
                     >
-                      {item.label}
+                      {labels?.[item.action] ?? item.label}
                     </button>
                   ))}
               </div>
@@ -124,7 +126,7 @@ export default function PostSetting({
               {(menuItems || OTHER_POST_MENU_ITEMS).find(
                 (item) => item.action === "cancel"
               ) && (
-                <div className="border-t border-[var(--ig-elevated-separator)] mt-2">
+                <div className="border-t border-[var(--ig-elevated-separator)]">
                   <button
                     key={
                       (menuItems || OTHER_POST_MENU_ITEMS).find(
@@ -181,7 +183,7 @@ export default function PostSetting({
                 .map((item, index, filteredItems) => (
                   <button
                     key={item.id}
-                    className={`w-full py-4 px-5 text-center border-b border-[var(--ig-elevated-separator)] hover:bg-[var(--ig-hover-overlay)] transition-colors text-ig-body leading-ig-body ${
+                    className={`w-full py-4 px-5 text-center border-b last:border-b-0 border-[var(--ig-elevated-separator)] hover:bg-[var(--ig-hover-overlay)] transition-colors text-ig-body leading-ig-body ${
                       item.danger
                         ? "text-[#ed4956] font-semibold"
                         : "text-[var(--ig-primary-text)]"
@@ -196,7 +198,7 @@ export default function PostSetting({
                     max-[480px]:py-3 max-[480px]:text-ig-heading max-[480px]:font-normal`}
                     onClick={() => handleClick(item.action)}
                   >
-                    {item.label}
+                    {labels?.[item.action] ?? item.label}
                   </button>
                 ))}
             </div>
@@ -205,7 +207,7 @@ export default function PostSetting({
             {(menuItems || DEFAULT_POST_MENU_ITEMS).find(
               (item) => item.action === "cancel"
             ) && (
-              <div className="border-t border-[var(--ig-elevated-separator)] mt-2">
+              <div className="border-t border-[var(--ig-elevated-separator)]">
                 <button
                   key={
                     (menuItems || DEFAULT_POST_MENU_ITEMS).find(

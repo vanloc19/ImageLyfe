@@ -1456,7 +1456,7 @@ export const getUserActivity = async (req, res) => {
       Post.find({ likes: userId })
         .sort({ updatedAt: -1, createdAt: -1 })
         .limit(40)
-        .select("_id caption type fileUrl media author createdAt updatedAt")
+        .select("_id caption type fileUrl media music author createdAt updatedAt")
         .populate("author", "username fullName profilePicture")
         .lean(),
       VirtualInteraction.find({ targetType: "post", likes: userId })
@@ -1509,7 +1509,7 @@ export const getUserActivity = async (req, res) => {
     const commentedRealPosts =
       commentPostRealIds.length > 0
         ? await Post.find({ _id: { $in: commentPostRealIds } })
-            .select("_id caption type fileUrl media author")
+            .select("_id caption type fileUrl media music author")
             .populate("author", "username")
             .lean()
         : [];

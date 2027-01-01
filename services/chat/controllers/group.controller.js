@@ -28,6 +28,7 @@ export const messageView = message => ({
   text: message.isRecalled ? '' : message.text,
   mediaUrl: message.isRecalled ? undefined : message.mediaUrl,
   mediaType: message.isRecalled ? undefined : message.mediaType,
+  fileName: message.isRecalled ? undefined : message.fileName,
   isRecalled: Boolean(message.isRecalled),
   recalledAt: message.recalledAt || null,
   ...(message.call ? { call: message.call } : {}),
@@ -307,7 +308,7 @@ export const sendGroupMessage = handler(async (req, res) => {
     mediaProvider = uploaded.provider;
     mediaStorageKey = uploaded.storageKey;
   }
-  const created = await Message.create({ clientMessageId, conversationId: group._id, sender: req.user._id, text: text.trim(), replyTo: reply?._id, mediaUrl, mediaType, mediaProvider, mediaStorageKey, readBy: [req.user._id] });
+  const created = await Message.create({ clientMessageId, conversationId: group._id, sender: req.user._id, text: text.trim(), replyTo: reply?._id, mediaUrl, mediaType, fileName: mediaType === 'file' ? String(req.body.fileName || '').slice(0, 200) : undefined, mediaProvider, mediaStorageKey, readBy: [req.user._id] });
   if (assetId) await attachAssets(req.user._id,clientMessageId,[assetId]);
   const message = messageView(await Message.findById(created._id).populate(messagePopulate));
   await Group.updateOne({ _id: group._id }, { $max: { updatedAt: created.createdAt } }, { timestamps: false });

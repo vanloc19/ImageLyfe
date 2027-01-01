@@ -4,6 +4,17 @@ All notable changes to ImageLyfe, built from the repository git history.
 
 ## Unreleased
 
+### Composers
+- Full emoji picker with Vietnamese search in chat, comments, notes and post captions.
+- Send file attachments from chat.
+- Center the text and icons in the chat composer.
+- Emoji picker: Instagram-style layout, stays open for multiple picks, and no longer pauses the video behind it.
+- Desktop Reels: comments keep the video playing, follow the active Reel while scrolling, and no longer clip the emoji picker.
+
+### Post menu
+- Edit caption, hide like count, turn comments off, share, copy link, embed, about, block and report now work.
+- Remove the doubled line above Cancel.
+
 ### Mobile web parity
 - Tapping an Explore post on mobile opens a full-screen vertical viewer.
 - Swiping between tabs shows a preview of the destination tab, warmed from cached data.

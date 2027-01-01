@@ -48,6 +48,12 @@ export function validatePostFiles(files: File[], metadata: {width:number; height
   });
 }
 
+// Định dạng media server nhận; mọi loại khác gửi như tài liệu.
+const MEDIA_MIME = /^(image\/(jpeg|png|webp|gif)|video\/(mp4|webm)|audio\/(webm|mp4|ogg|wav|mpeg|aac))$/;
+export function uploadMime(file: {type:string}) {
+  const mime = file.type.split(';')[0];
+  return MEDIA_MIME.test(mime) ? mime : 'application/octet-stream';
+}
 export const chunk = 8 * 1024 ** 2;
 export type Part = { n:number; url?:string; etag?:string };
 export function remaining(parts:Part[],size:number) {

@@ -573,7 +573,12 @@ export default function MessageList({
                               : "16px",
                           }}
                         >
-                          {msg.mediaType === "audio" ? (
+                          {msg.mediaType === "file" ? (
+                            <a href={msg.pendingUpload ? undefined : msg.mediaUrl} download={msg.fileName} target="_blank" rel="noopener noreferrer"
+                              className={`block max-w-[240px] break-all px-3 py-2 underline ${msg.pendingUpload ? "opacity-50" : ""}`}>
+                              📎 {msg.fileName || "Tệp đính kèm"}
+                            </a>
+                          ) : msg.mediaType === "audio" ? (
                             <div className="relative overflow-hidden rounded-full">
                               <audio src={msg.mediaUrl} controls preload="metadata" aria-label="Tin nhắn thoại"
                                 className={`max-w-full ${msg.pendingUpload ? 'opacity-50 blur-sm' : ''}`} />

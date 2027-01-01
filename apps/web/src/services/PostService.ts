@@ -365,3 +365,39 @@ export const updatePostTags = async (
   invalidateSWR("homePosts");
   return data;
 };
+
+export const updatePostSettings = async (
+  postId: string,
+  changes: { caption?: string; hideLikes?: boolean; commentsDisabled?: boolean },
+) => {
+  const res = await apiFetch(`${getBaseUrl()}/${encodeURIComponent(postId)}/settings`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(changes),
+  });
+  if (!res.ok) throw await res.json();
+  return res.json();
+};
+
+export type ShareAudience = "public" | "friends" | "only_me";
+
+export const shareToStory = async (postId: string) => {
+  const res = await apiFetch(`${getBaseUrl()}/${postId}/story`, { method: "POST" });
+  if (!res.ok) throw await res.json();
+};
+
+export const sharePost = async (postId: string, caption: string, audience: ShareAudience) => {
+  const res = await apiFetch(`${getBaseUrl()}/${postId}/share`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ caption, audience }),
+  });
+  if (!res.ok) throw await res.json();
+  invalidateSWR("home:");
+};
+
+export const unsharePost = async (postId: string) => {
+  const res = await apiFetch(`${getBaseUrl()}/${postId}/share`, { method: "DELETE" });
+  if (!res.ok) throw await res.json();
+  invalidateSWR("home:");
+};

@@ -39,6 +39,7 @@ const ArchivedStorySchema = new mongoose.Schema({
     default: false
   },
   caption: String,
+  sharedPostId: { type: String, default: null }, // set when the media belongs to a shared post
   viewers: [{
     user: {
       type: mongoose.Schema.Types.ObjectId,

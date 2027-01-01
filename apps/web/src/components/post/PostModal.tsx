@@ -7,7 +7,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import styles from "./PostModal.module.scss";
 import { ChevronLeft, X } from "lucide-react";
 import { useTime } from "@/hooks/useTime";
-import PostSetting from "./PostSettingModal";
+import PostActions from "./PostActions";
+import { usePostEvents } from "./postEvents";
+import ProfileOwnerOnly from "@/components/profile/ProfileOwnerOnly";
 import { deletePostById } from "@/services/PostService";
 import ActionOverlay, { SUCCESS_HOLD_MS } from '@/components/common/ActionOverlay';
 import { Post } from "@/types/Home";
@@ -20,6 +22,7 @@ import { usePostContext } from "@/contexts/PostContext";
 import { getSessionUsername, hasClientAuthSession } from "@/utils/authSession";
 import ShortenCaption from "@/components/common/ShortenCaption";
 import MediaCarousel, { getPostMediaItems } from "@/components/common/MediaCarousel";
+import PostMusic from "@/components/post/PostMusic";
 import AmbientGlow from "@/components/common/AmbientGlow";
 import type { PostMediaItem } from "@/types/Home";
 import { getOptimizedImageUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
@@ -105,9 +108,14 @@ export default function PostModal({
     }
   }, [dispatch, storyGroups.length]);
 
+  // Menu edits, keyed by id so they never leak to the previous/next post.
+  const [edits, setEdits] = useState<Record<string, Partial<Post>>>({});
+  usePostEvents((postId, changes) =>
+    setEdits((prev) => ({ ...prev, [postId]: { ...prev[postId], ...changes } })),
+  );
   const currentPost = useMemo(
-    () => posts.find((p) => p._id === post._id) || post,
-    [posts, post],
+    () => ({ ...(posts.find((p) => p._id === post._id) || post), ...edits[post._id] }),
+    [posts, post, edits],
   );
 
   const matchedStoryGroup = useMemo(() => {
@@ -713,6 +721,7 @@ export default function PostModal({
                 </span>
               )}
             </span>
+            {currentPost.music && <PostMusic key={currentPost._id} music={currentPost.music} alwaysInView />}
             {!isMobileViewport && currentPost.caption && (
               <ShortenCaption
                 text={currentPost.caption}
@@ -857,7 +866,13 @@ export default function PostModal({
                 </p>
               ) : (
                 <span className={styles.likesCount}>
-                  {format(currentPost.totalLikes)} người thích
+                  {currentPost.hideLikes ? (
+                    <ProfileOwnerOnly profileId={currentPost.author?.username} fallback={<>Lượt thích</>}>
+                      {format(currentPost.totalLikes)} người thích
+                    </ProfileOwnerOnly>
+                  ) : (
+                    <>{format(currentPost.totalLikes)} người thích</>
+                  )}
                 </span>
               )}
 
@@ -948,10 +963,10 @@ export default function PostModal({
         <div className={styles.ambientShell}>{renderContent()}</div>
         {mobileCommentPortal}
         {showSettings && (
-          <PostSetting
+          <PostActions
+            post={currentPost}
             onClose={() => setShowSettings(false)}
-            onAction={handleSettingAction}
-            profileId={post.author?.username}
+            onDelete={() => void handleSettingAction("delete")}
           />
         )}
       </>
@@ -1051,10 +1066,10 @@ export default function PostModal({
       {mobileCommentPortal}
 
       {showSettings && (
-        <PostSetting
+        <PostActions
+          post={currentPost}
           onClose={() => setShowSettings(false)}
-          onAction={handleSettingAction}
-          profileId={post.author?.username}
+          onDelete={() => void handleSettingAction("delete")}
         />
       )}
     </div>

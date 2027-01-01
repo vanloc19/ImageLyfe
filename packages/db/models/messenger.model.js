@@ -43,9 +43,10 @@ const messageSchema = new mongoose.Schema({
   },
   mediaType: {
     type: String, // 'image' | 'video' | 'audio'
-    enum: [null, 'image', 'video', 'audio'],
+    enum: [null, 'image', 'video', 'audio', 'file'],
     default: null,
   },
+  fileName: { type: String, maxlength: 200 },
   mediaProvider: { type: String, default: null },
   mediaStorageKey: { type: String, default: null },
   posterUrl: { type: String, default: null },

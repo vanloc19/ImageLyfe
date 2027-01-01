@@ -58,10 +58,18 @@ const emitSocketEvent = async (savedComment, itemId, itemType) => {
   }
 };
 
+async function assertCommentsEnabled(postId) {
+  if (isVirtualPostId(postId)) return;
+  if (await Post.exists({ _id: postId, commentsDisabled: true })) {
+    throw new Error("Bài viết này đã tắt tính năng bình luận");
+  }
+}
+
 // Hàm tạo comment mới cho Post (cả bài thật và bài ảo vpost_*)
 export const createCommentForPost = async (authorId, postId, text) => {
   try {
-    const postValue = isVirtualPostId(postId) ? postId : postId;
+    await assertCommentsEnabled(postId);
+    const postValue = postId;
     const savedComment = await Comment.create({
       text: text.trim(),
       author: authorId,
@@ -138,6 +146,8 @@ export const createReplyForComment = async (
     if (!["post", "reel"].includes(itemType)) {
       throw new Error('Invalid itemType. Must be "post" or "reel"');
     }
+
+    if (itemType === "post") await assertCommentsEnabled(associatedItemId);
 
     const replyData = {
       text: text.trim(),

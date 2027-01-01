@@ -38,7 +38,7 @@ export function validateComposer(data) {
       : /\/(mp4|quicktime)$/.test(mime) ? ascii(4, 4) === 'ftyp' : magic[mime];
     if (!valid) throw groupError(400, 'Nội dung tệp không khớp định dạng');
   } else if (data.mediaType !== undefined) throw groupError(400, 'Thiếu tệp đính kèm');
-  return { receiverId, message, assetId, clientMessageId, tempId: data.tempId, replyTo, mediaType: buffer ? data.mediaType : null, buffer };
+  return { receiverId, message, assetId, clientMessageId, tempId: data.tempId, replyTo, fileName: typeof data.fileName === 'string' ? data.fileName.slice(0, 200) : undefined, mediaType: buffer ? data.mediaType : null, buffer };
 }
 
 export function handleComposer(socket, sendMessage) {

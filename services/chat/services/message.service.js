@@ -77,6 +77,7 @@ export const handleMessages = (socket, io, onlineUsers) => {
       // Lưu tin nhắn vào DB, thêm replyTo nếu có
       const newMessage = await Message.create({
         clientMessageId: composer ? data.clientMessageId : undefined,
+        fileName: composer && mediaType === 'file' ? data.fileName : undefined,
         senderId: data.senderId,
         receiverId: data.receiverId,
         message: data.message,
@@ -124,6 +125,7 @@ export const handleMessages = (socket, io, onlineUsers) => {
         } : null,
         mediaUrl,
         mediaType,
+        fileName: newMessage.fileName,
         tempId: data.tempId || undefined // Thêm tempId để FE thay thế message tạm
       };
 

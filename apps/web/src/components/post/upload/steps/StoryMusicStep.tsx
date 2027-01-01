@@ -817,7 +817,8 @@ export default function StoryMusicStep({
                 Không tìm thấy bài hát phù hợp.
               </p>
             ) : (
-              filteredMusic.map((track) => {
+              // The library has ~1,800 tracks; render the first matches and let search narrow it.
+              filteredMusic.slice(0, 60).map((track) => {
                 const isSelected = selectedMusic?._id === track._id;
                 const isPlaying = previewPlayingTrackId === track._id;
                 return (

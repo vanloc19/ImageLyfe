@@ -27,7 +27,7 @@ export function usePendingMessages(rows: Message[], owner: string, purpose: 'mes
     result.push({id:j.id, _id:j.id, clientKey:j.id, senderId:owner, receiverId:target, read:true,
       content:text, message:text, createdAt, updatedAt:createdAt, pendingUpload:true, isOwnMessage:true,
       replyTo:typeof j.data.replyTo === 'string' ? j.data.replyTo : null, mediaUrl:urls.get(j.id),
-      mediaType:j.files[0].type.split('/')[0] as Message['mediaType']});
+      mediaType:(/^(image|video|audio)\//.exec(j.files[0].type)?.[1]??'file') as Message['mediaType'],fileName:j.files[0].name});
   }
   return result.sort((a,b) => a.createdAt.localeCompare(b.createdAt));
 }
