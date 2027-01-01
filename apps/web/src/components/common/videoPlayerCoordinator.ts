@@ -161,6 +161,20 @@ export function peekLastModalVideoState(): ModalPlaybackState | null {
   return lastModalVideoState;
 }
 
+// Mobile video overlay -> Home feed: the time the feed player resumes from when it re-claims.
+let feedResume: { postId: string; src: string; currentTime: number } | null = null;
+
+export function setFeedResume(state: NonNullable<typeof feedResume>): void {
+  feedResume = state;
+}
+
+export function takeFeedResume(postId: string | undefined, src: string): number | null {
+  if (!feedResume || feedResume.postId !== postId || feedResume.src !== src) return null;
+  const { currentTime } = feedResume;
+  feedResume = null;
+  return currentTime;
+}
+
 export function setGlobalMutedState(nextMuted: boolean): void {
   globalMuted = nextMuted;
   muteListeners.forEach((cb) => cb(nextMuted));

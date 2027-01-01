@@ -240,6 +240,19 @@
   position: relative;
 }
 
+/* Wide video: keep its own shape inside the portrait card (beats the inline and mobile cover).
+   The doubled class outranks the mobile `.videoInner video` rule declared later in this file. */
+.videoInner.videoInnerContain {
+  :global(video),
+  :global(img:not([data-glow])) {
+    object-fit: contain !important;
+  }
+}
+
+.wideGlow {
+  z-index: 1;
+}
+
 /* Heart burst on double click */
 .doubleTapHeart {
   position: absolute;
@@ -736,19 +749,25 @@
       rgba(0, 0, 0, 0) 100%
     );
     pointer-events: none;
-    transition:
-      opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
-      transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+
+    .overlayTitle,
+    .viewerCreateBtn {
+      transition:
+        opacity 180ms ease,
+        visibility 0s;
+    }
   }
 
+  /* Like Instagram: the back arrow stays, only the title and "+" fade. */
   .reelsPage .overlayHeader.headerHidden {
-    opacity: 0;
-    visibility: hidden;
-    transform: translate3d(0, -8px, 0);
-    transition:
-      opacity 360ms cubic-bezier(0.22, 1, 0.36, 1),
-      transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
-      visibility 0s linear 360ms;
+    .overlayTitle,
+    .viewerCreateBtn {
+      opacity: 0;
+      visibility: hidden;
+      transition:
+        opacity 180ms ease,
+        visibility 0s linear 180ms;
+    }
   }
 
   :global(html.ios.pwa-standalone) .pageHeader {
@@ -863,7 +882,8 @@
     min-height: 100%;
 
     /* Target direct wrapper & media without relying on hashed CSS module class names in production */
-    > div {
+    // The glow stage and its strips keep their own geometry.
+    > div:not(.wideGlow) {
       position: absolute !important;
       inset: 0 !important;
       width: 100% !important;
@@ -874,7 +894,7 @@
     }
 
     video,
-    img {
+    img:not([data-glow]) {
       position: absolute !important;
       inset: 0 !important;
       width: 100% !important;

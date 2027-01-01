@@ -1,6 +1,6 @@
 // Replace the music catalogue with a local library (folders of audio.*, cover.*, info.json).
 //   node scripts/importMusicLibrary.js [dir] [--dry-run] [--replace]
-// Re-runnable: tracks already imported are skipped. --replace also repoints stories and removes the old catalogue.
+// Re-runnable: tracks already imported are skipped. --replace also repoints posts and stories, then removes every track not in _index.json.
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -50,7 +50,7 @@ if (!dryRun) {
         await StoryMusic.create({
           uploader: LIBRARY,
           clientRequestId: `lib:${t.id}`,
-          author: t.author || 'Không rõ',
+          author: t.author || t.artist || 'Không rõ',
           nameMusic: t.title || 'Âm thanh gốc',
           image: cover?.secure_url || DEFAULT_COVER,
           imageProvider: cover?.provider || null,
@@ -59,7 +59,7 @@ if (!dryRun) {
           mediaPublicId: audio.publicId,
           mediaProvider: audio.provider,
           mediaStorageKey: audio.storageKey,
-          duration: t.durationSec || null,
+          duration: t.durationSec || Math.round((t.durationMs || 0) / 1000) || null,
         });
         ok += 1;
         if (ok % 100 === 0) console.log(`imported ${ok}/${queue.length}`);
@@ -73,22 +73,51 @@ if (!dryRun) {
 }
 
 if (replace && failed === 0 && !dryRun) {
-  const fresh = await StoryMusic.find({ uploader: LIBRARY }).sort({ clientRequestId: 1 }).lean();
-  const old = await StoryMusic.find({ uploader: { $ne: LIBRARY } }).lean();
+  // The new catalogue is exactly what _index.json lists; everything else is old, including earlier imports.
+  const newIds = new Set(tracks.map((t) => `lib:${t.id}`));
+  const all = await StoryMusic.find().sort({ clientRequestId: 1 }).lean();
+  const isNew = (m) => m.uploader === LIBRARY && newIds.has(m.clientRequestId);
+  const fresh = all.filter(isNew);
+  const old = all.filter((m) => !isNew(m));
   if (!fresh.length) throw new Error('New library is empty, keeping the old catalogue.');
-  const freshUrls = new Set(fresh.map((m) => m.media));
-  const staleKeys = new Set(old.map((m) => m.mediaStorageKey).filter(Boolean));
+  const oldUrls = old.map((m) => m.media);
+  const staleKeys = new Set(old.flatMap((m) => [m.mediaStorageKey, m.imageStorageKey]).filter(Boolean));
+
+  // Same title and author if the new library has it, otherwise a stable pick that is long enough.
+  const same = (m) => `${m.nameMusic}|${m.author}`.toLowerCase();
+  const byName = new Map(fresh.map((m) => [same(m), m]));
+  const replacementFor = (id, current, need) => {
+    const match = current && byName.get(same(current));
+    if (match) return match;
+    const pool = fresh.filter((m) => (m.duration || 0) >= need);
+    const list = pool.length ? pool : fresh;
+    return list[parseInt(String(id).slice(-6), 16) % list.length];
+  };
+
+  // Keep what is about to change, outside the repo, before touching anything.
+  const posts = await Post.find({ 'music.url': { $in: oldUrls } }).select('music').lean();
+  const backup = path.join(os.homedir(), `music-backup-${Date.now()}.json`);
+  fs.writeFileSync(backup, JSON.stringify({
+    tracks: old,
+    posts,
+    stories: await Story.find({ audio: { $in: oldUrls } }).lean(),
+    archived: await ArchivedStorie.find({ audio: { $in: oldUrls } }).lean(),
+  }));
+  console.log(`backup written to ${backup}`);
+
+  for (const post of posts) {
+    const track = replacementFor(post._id, post.music, 0);
+    await Post.updateOne({ _id: post._id }, {
+      $set: { music: { nameMusic: track.nameMusic, author: track.author, image: track.image, url: track.media, duration: track.duration } },
+    });
+  }
+  console.log(`Post: ${posts.length} posts repointed`);
 
   for (const Model of [Story, ArchivedStorie]) {
-    const stories = await Model.find({ 'musicInfo.nameMusic': { $ne: null } }).lean();
+    const stories = await Model.find({ audio: { $in: oldUrls } }).lean();
     let updated = 0;
     for (const story of stories) {
-      if (freshUrls.has(story.audio)) continue;
-      const need = Number(story.audioDuration) || 0;
-      const pool = fresh.filter((m) => (m.duration || 0) >= need);
-      const list = pool.length ? pool : fresh;
-      const track = list[parseInt(String(story._id).slice(-6), 16) % list.length];
-      if (story.audioStorageKey) staleKeys.add(story.audioStorageKey);
+      const track = replacementFor(story._id, story.musicInfo, Number(story.audioDuration) || 0);
       if (!dryRun) {
         await Model.updateOne({ _id: story._id }, {
           $set: {
@@ -115,7 +144,7 @@ if (replace && failed === 0 && !dryRun) {
       const used = (url && (await Post.exists({ 'music.url': url })))
         || (await Story.exists({ audioStorageKey: key }))
         || (await ArchivedStorie.exists({ audioStorageKey: key }))
-        || (await StoryMusic.exists({ mediaStorageKey: key }));
+        || (await StoryMusic.exists({ $or: [{ mediaStorageKey: key }, { imageStorageKey: key }] }));
       if (used) continue;
       try {
         await deleteMedia({ storageKey: key });

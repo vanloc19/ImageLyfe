@@ -258,7 +258,7 @@ test('a decoded standby does not dismiss the Reel poster before presentation', (
   const video = { dataset: { poolSrc: 'next' }, readyState: 4, currentTime: 0, currentSrc: 'next', getAttribute: () => 'next' };
   let ready = false, scheduled = false;
   execute(source.slice(start, end), {
-    video, expectedSrc: 'next', hasDecodedDims: () => true, setCurrentTime() {}, setHasFirstFrame() {},
+    video, expectedSrc: 'next', hasDecodedDims: () => true, initialTimeRef: { current: 0 }, setCurrentTime() {}, setHasFirstFrame() {},
     setSharedFrameReady(value) { ready = value; }, schedulePresentedFrame() { scheduled = true; },
   });
   assert.equal(ready, false);
@@ -281,7 +281,8 @@ test('WebKit overlay retains the sound owner; other overlays keep prepared playe
   const source = component('reels/ReelsView');
   const prop = source.match(/useSharedPool=\{([^}]+)\}/)[1];
   const declaration = source.match(/const useReelPool = [^;]+;/)?.[0] || '';
-  const usesPool = (isOverlayMode, retainTrack = false) => execute(declaration + `\nreturn ${prop};`, { isOverlayMode, retainTrack });
+  const usesPool = (isOverlayMode, retainTrack = false, originRect = null) => execute(declaration + `\nreturn ${prop};`, { isOverlayMode, retainTrack, originRect });
+  assert.equal(usesPool(true, false, {}), true, 'the Home overlay takes over the playing feed video');
   assert.equal(usesPool(true, true), true, 'retain the gesture-owned video in the Home overlay');
   assert.equal(usesPool(true), false, 'other overlays keep their prepared players');
   assert.equal(usesPool(false), true);

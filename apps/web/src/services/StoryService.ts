@@ -5,16 +5,21 @@ import { withDeadline } from "@/utils/withDeadline";
 
 const getBaseUrl = () => `${getApiBaseUrl()}/story`;
 
-export const getStoryMusicList = async (): Promise<StoryMusicTrack[]> => {
+export const getStoryMusicPage = async (
+  query: string,
+  offset: number,
+): Promise<{ music: StoryMusicTrack[]; total: number; hasMore: boolean } | null> => {
   try {
-    const response = await apiFetch(`${getBaseUrl()}/music`, {
+    const params = new URLSearchParams({ q: query, offset: String(offset), limit: "30" });
+    const response = await apiFetch(`${getBaseUrl()}/music?${params}`, {
       method: "GET",
     });
-    if (!response.ok) return [];
+    if (!response.ok) return null;
     const data = await response.json();
-    return Array.isArray(data.music) ? data.music : [];
+    if (!Array.isArray(data.music)) return null;
+    return { music: data.music, total: Number(data.total) || 0, hasMore: Boolean(data.hasMore) };
   } catch {
-    return [];
+    return null;
   }
 };
 

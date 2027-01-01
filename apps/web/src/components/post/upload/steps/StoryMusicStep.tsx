@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { useUser } from "@/hooks/useUser";
+import { useMusicCatalog } from "@/hooks/useMusicCatalog";
 import type { StoryMusicTrack } from "@/types/Story";
 import styles from "./StoryMusicStep.module.scss";
 
@@ -45,8 +46,6 @@ export interface StoryMusicStepProps {
   slideConfig: StorySlideConfig;
   onUpdateSlideConfig: (patch: Partial<StorySlideConfig>) => void;
   onApplyMusicToAllSlides?: (config: StorySlideConfig) => void;
-  musicList: StoryMusicTrack[];
-  loadingMusic: boolean;
   aspect: number;
   stageSize?: { width: number; height: number } | null;
 }
@@ -85,8 +84,6 @@ export default function StoryMusicStep({
   slideConfig,
   onUpdateSlideConfig,
   onApplyMusicToAllSlides,
-  musicList,
-  loadingMusic,
   aspect,
   stageSize,
 }: StoryMusicStepProps) {
@@ -96,7 +93,14 @@ export default function StoryMusicStep({
   const stageCardRef = useRef<HTMLDivElement | null>(null);
   const waveformTrackRef = useRef<HTMLDivElement | null>(null);
 
-  const [musicQuery, setMusicQuery] = useState("");
+  const {
+    tracks: musicList,
+    total: musicTotal,
+    loading: loadingMusic,
+    query: musicQuery,
+    setQuery: setMusicQuery,
+    sentinelRef: musicSentinelRef,
+  } = useMusicCatalog(true);
   const [previewPlayingTrackId, setPreviewPlayingTrackId] = useState<string | null>(
     null
   );
@@ -363,16 +367,6 @@ export default function StoryMusicStep({
     setIsDraggingCaption(false);
   };
 
-  const filteredMusic = useMemo(() => {
-    const q = musicQuery.trim().toLowerCase();
-    if (!q) return musicList;
-    return musicList.filter(
-      (m) =>
-        m.nameMusic?.toLowerCase().includes(q) ||
-        m.author?.toLowerCase().includes(q)
-    );
-  }, [musicList, musicQuery]);
-
   const waveformBars = useMemo(
     () => buildWaveformBars(selectedMusic?._id || "default", 42),
     [selectedMusic?._id]
@@ -599,7 +593,7 @@ export default function StoryMusicStep({
         <div className={styles.musicSection}>
           <div className={styles.musicHeader}>
             <span className="inline-flex items-center gap-1.5">
-              <Music size={14} /> Âm nhạc ({musicList.length})
+              <Music size={14} /> Âm nhạc ({musicTotal})
             </span>
             {hasMultiple && selectedMusic && onApplyMusicToAllSlides && (
               <button
@@ -807,18 +801,17 @@ export default function StoryMusicStep({
           )}
 
           <div className={styles.trackList}>
-            {loadingMusic ? (
+            {loadingMusic && !musicList.length ? (
               <div className="flex items-center justify-center py-6 text-neutral-400 text-ig-meta gap-2">
                 <Loader2 size={15} className="animate-spin" />
                 Đang tải kho nhạc...
               </div>
-            ) : filteredMusic.length === 0 ? (
+            ) : musicList.length === 0 ? (
               <p className="text-center py-6 text-neutral-400 text-ig-meta">
                 Không tìm thấy bài hát phù hợp.
               </p>
             ) : (
-              // The library has ~1,800 tracks; render the first matches and let search narrow it.
-              filteredMusic.slice(0, 60).map((track) => {
+              musicList.map((track) => {
                 const isSelected = selectedMusic?._id === track._id;
                 const isPlaying = previewPlayingTrackId === track._id;
                 return (
@@ -876,6 +869,7 @@ export default function StoryMusicStep({
                 );
               })
             )}
+            {musicList.length > 0 && <div ref={musicSentinelRef} aria-hidden className="h-px shrink-0" />}
           </div>
         </div>
       </div>

@@ -39,6 +39,7 @@ import { sendMessage as sendMessageApi } from "@/services/MessengerService";
 import { hasClientAuthSession } from "@/utils/authSession";
 import { isActiveCallMediaLocked, subscribeActiveCallMediaLock } from "@/utils/callMediaLock";
 import styles from "./HighlightViewerModal.module.scss";
+import storyStyles from "./StoryModal.module.scss";
 
 interface HighlightViewerModalProps {
   highlights: Highlight[];
@@ -84,6 +85,13 @@ export default function HighlightViewerModal({
   onDeleteHighlight,
 }: HighlightViewerModalProps) {
   const router = useRouter();
+  // Width/height per slide; anything wider than near-9:16 is shown whole with edge glows.
+  const [slideRatios, setSlideRatios] = useState<Record<string, number>>({});
+  const recordRatio = (src: string, width: number, height: number) => {
+    if (width <= 0 || height <= 0) return;
+    const ratio = width / height;
+    setSlideRatios((prev) => (prev[src] === ratio ? prev : { ...prev, [src]: ratio }));
+  };
   const [albumIdx, setAlbumIdx] = useState(
     Math.max(0, Math.min(highlights.length - 1, initialAlbumIndex)),
   );
@@ -644,11 +652,28 @@ export default function HighlightViewerModal({
                       const videoSrc = (isCurrentSlide || preloadVideo) && sl.mediaType === "video"
                         ? getCompatibleVideoUrl(sl.media) : "";
                       const routeAudio = canRouteVideoAudio(videoSrc);
+                      const slideRatio = slideRatios[sl.media] || 0;
+                      const isWide = slideRatio > 0.65;
+                      const glowSrc = sl.mediaType === "video"
+                        ? getVideoPosterUrl(sl.media, sl.posterUrl)
+                        : sl.media;
                       return (
                         <div
                           key={sl._id || sIdx}
                           className={styles.slideItem}
                         >
+                          {isWide && glowSrc && (isCurrentSlide || preloadVideo) && (
+                            <div
+                              aria-hidden="true"
+                              className={storyStyles.innerAmbientStage}
+                              style={{ aspectRatio: String(slideRatio), zIndex: 1 }}
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={glowSrc} alt="" draggable={false} className={storyStyles.innerAmbientTop} />
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={glowSrc} alt="" draggable={false} className={storyStyles.innerAmbientBottom} />
+                            </div>
+                          )}
                           {isCurrentSlide || preloadVideo ? (
                             sl.mediaType === "video" ? (
                               <video
@@ -657,7 +682,8 @@ export default function HighlightViewerModal({
                                 crossOrigin={routeAudio || shouldUseVideoCrossOrigin(sl.media) ? "anonymous" : undefined}
                                 src={videoSrc}
                                 // Not `poster`: iOS ignores object-fit on it and draws it small first.
-                                style={{ background: `url("${getVideoPosterUrl(sl.media, sl.posterUrl)}") center / cover no-repeat` }}
+                                style={{ background: `url("${getVideoPosterUrl(sl.media, sl.posterUrl)}") center / ${isWide ? "contain" : "cover"} no-repeat`, objectFit: isWide ? "contain" : "cover" }}
+                                onLoadedMetadata={(e) => recordRatio(sl.media, e.currentTarget.videoWidth, e.currentTarget.videoHeight)}
                                 autoPlay={!routeAudio && isCurrentSlide && !effectivePaused}
                                 playsInline
                                 preload="auto"
@@ -678,6 +704,8 @@ export default function HighlightViewerModal({
                               <img
                                 src={sl.media}
                                 alt={sl.caption || hl.title}
+                                style={isWide ? { objectFit: "contain" } : undefined}
+                                onLoad={(e) => recordRatio(sl.media, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
                                 className={styles.mediaEl}
                                 draggable={false}
                               />

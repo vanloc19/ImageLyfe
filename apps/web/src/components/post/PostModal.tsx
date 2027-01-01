@@ -917,6 +917,7 @@ export default function PostModal({
                 replyTo={replyTo}
                 onReplyCancel={handleReplyCancel}
                 detail={detail}
+                variant="feed"
               />
             )}
           </div>

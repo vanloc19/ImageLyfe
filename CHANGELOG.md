@@ -4,6 +4,14 @@ All notable changes to ImageLyfe, built from the repository git history.
 
 ## Unreleased
 
+### Reels, feed and music
+- Mobile Reels: the back arrow stays visible; the title and "+" fade faster, and only from the fourth Reel on.
+- Show wide videos whole in Reels with edge glows instead of cropping them.
+- Opening a Home video in Reels and going back continues playback from where it was.
+- Home comment box shows your avatar, with emoji and post sharing one slot.
+- The music library loads page by page and is searched on the server, including Vietnamese text without accents.
+- Demo posts show larger like and comment counts.
+
 ### Composers
 - Full emoji picker with Vietnamese search in chat, comments, notes and post captions.
 - Send file attachments from chat.

@@ -1,14 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronDown, Music, Pause, Play, Search, X } from "lucide-react";
-import { getStoryMusicList } from "@/services/StoryService";
+import { useMusicCatalog } from "@/hooks/useMusicCatalog";
 import type { StoryMusicTrack } from "@/types/Story";
 import styles from "./steps/CaptionStep.module.scss";
-
-const MAX_ROWS = 50;
-const fold = (value: string) =>
-  value.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/gi, "d").toLowerCase();
 
 export default function PostMusicPicker({
   value,
@@ -18,28 +14,9 @@ export default function PostMusicPicker({
   onChange: (track: StoryMusicTrack | null) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [tracks, setTracks] = useState<StoryMusicTrack[] | null>(null);
-  const [query, setQuery] = useState("");
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const { tracks, loading, query, setQuery, sentinelRef } = useMusicCatalog(open);
   const audioRef = useRef<HTMLAudioElement>(null);
-
-  useEffect(() => {
-    if (!open || tracks) return;
-    let cancelled = false;
-    getStoryMusicList()
-      .then((list) => !cancelled && setTracks(list))
-      .catch(() => !cancelled && setTracks([]));
-    return () => {
-      cancelled = true;
-    };
-  }, [open, tracks]);
-
-  const rows = useMemo(() => {
-    const q = fold(query.trim());
-    return (tracks ?? [])
-      .filter((t) => !q || fold(`${t.nameMusic} ${t.author}`).includes(q))
-      .slice(0, MAX_ROWS);
-  }, [tracks, query]);
 
   const preview = (track: StoryMusicTrack) => {
     const audio = audioRef.current;
@@ -98,9 +75,9 @@ export default function PostMusicPicker({
             </button>
           )}
           <div className="mt-2 max-h-60 overflow-y-auto overscroll-contain">
-            {!tracks && <p className="py-3 text-sm">Đang tải nhạc...</p>}
-            {tracks && !rows.length && <p className="py-3 text-sm">Không tìm thấy bài hát.</p>}
-            {rows.map((track) => (
+            {loading && !tracks.length && <p className="py-3 text-sm">Đang tải nhạc...</p>}
+            {!loading && !tracks.length && <p className="py-3 text-sm">Không tìm thấy bài hát.</p>}
+            {tracks.map((track) => (
               <div key={track._id} className="flex items-center gap-2">
                 <button
                   type="button"
@@ -129,6 +106,7 @@ export default function PostMusicPicker({
                 </button>
               </div>
             ))}
+            {tracks.length > 0 && <div ref={sentinelRef} aria-hidden className="h-px" />}
           </div>
         </div>
       )}

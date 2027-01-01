@@ -571,6 +571,18 @@ const FLAGSHIP_VIRTUAL_POSTS = VIRTUAL_POST_SPECS.map((spec, idx) => {
 });
 
 // Build realistic, multi-post profiles (6–18 varied posts per creator: single photos, carousels, & videos)
+// Demo posts get a stable 1k-100k like count (log-uniform) with comments at 8-15% of likes.
+function buffVirtualPost(post) {
+  if (post.buffedCommentCount) return post;
+  const roll = (hashString(`buff_likes_${post._id}`) % 100000) / 100000;
+  const likes = post.buffedLikes || (post.baseLikes >= 1000 ? post.baseLikes : 0) || Math.round(1000 * 100 ** roll);
+  const ratio = 0.08 + (hashString(`buff_ratio_${post._id}`) % 71) / 1000;
+  post.baseLikes = likes;
+  post.buffedLikes = likes;
+  post.buffedCommentCount = Math.round(likes * ratio);
+  return post;
+}
+
 function buildVirtualUserPosts(user) {
   const h = hashString(user._id);
   const isVideoCreator = VIDEO_CREATOR_IDS.has(user._id);
@@ -741,7 +753,7 @@ function buildVirtualUserPosts(user) {
 
   return [...flagship, ...generated].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-  );
+  ).map(buffVirtualPost);
 }
 
 // Pre-build fast, deterministically shuffled feeds for Home (800 post creators + 520 video creators)
@@ -950,11 +962,11 @@ export const VIRTUAL_POSTS = VIRTUAL_HOME_FEED;
 
 const VIRTUAL_POSTS_BY_ID = new Map();
 for (const p of VIRTUAL_HOME_FEED) {
-  VIRTUAL_POSTS_BY_ID.set(p._id, p);
+  VIRTUAL_POSTS_BY_ID.set(p._id, buffVirtualPost(p));
 }
 for (const r of VIRTUAL_REELS_FEED) {
   if (!VIRTUAL_POSTS_BY_ID.has(r._id)) {
-    VIRTUAL_POSTS_BY_ID.set(r._id, r);
+    VIRTUAL_POSTS_BY_ID.set(r._id, buffVirtualPost(r));
   }
 }
 
@@ -1895,11 +1907,17 @@ export function findSeedCommentBaseLikes(commentId, isViralPost = false) {
   const topIndex = parseInt(match[2], 10);
   const replyIndex = match[3] !== undefined ? parseInt(match[3], 10) : null;
 
+  const vpost = getVirtualPostById(postId);
+  if (hasPersistedBuffedComments(vpost || {})) {
+    // Read the generated row itself: verified and author replies have their own like ranges.
+    const [top] = getSeedCommentsSliceForPost(postId, vpost, topIndex, 1);
+    const row = replyIndex === null ? top : top?.replies?.find((r) => r._id === commentId);
+    return row?.baseLikes || 0;
+  }
   if (isViralPost) {
     return computeViralCommentBaseLikes(postId, topIndex, replyIndex);
   }
 
-  const vpost = getVirtualPostById(postId);
   const { seedLikeBaseMap } = getSeedCommentsForPost(postId, vpost || {});
   return seedLikeBaseMap.get(commentId) || 0;
 }
