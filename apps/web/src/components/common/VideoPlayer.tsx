@@ -546,6 +546,9 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       const hasDecodedDims = (v: HTMLVideoElement) =>
         v.videoWidth > 0 && v.videoHeight > 0;
 
+      const claimedAt = Date.now();
+      let resumes = 0;
+      let resumeTimer: number | undefined;
       let presentedFrameScheduled = false;
       const markPresentedFrame = () => {
         if (!isCurrent() || !hasDecodedDims(video)) return;
@@ -661,6 +664,20 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         if (!isCurrent()) return;
         setIsPlayingState(false);
         onPauseRef.current?.();
+        // iOS can stop the moved element just after it opens and no media event restarts it.
+        // Retry with sound, then muted; later pauses (lock screen, headphones) are left alone.
+        if (resumes >= 2 || Date.now() - claimedAt > 4000) return;
+        window.clearTimeout(resumeTimer);
+        resumeTimer = window.setTimeout(() => {
+          if (!isCurrent() || !video.paused || video.ended || document.hidden) return;
+          if (userPausedRef.current || video.dataset.userPaused) return;
+          resumes += 1;
+          if (resumes === 2) {
+            policyMutedRef.current = true;
+            setPolicyMutedUi(true);
+          }
+          attemptPlay(video);
+        }, 250);
       };
 
       const handleError = () => {
