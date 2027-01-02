@@ -10,6 +10,7 @@ All notable changes to ImageLyfe, built from the repository git history.
 - Fix the Saved tab requesting the saved list in an endless loop.
 
 ### Reels, feed and music
+- iPhone: opening a Home video in Reels hands the playing video over without pausing or seeking it, so picture and sound no longer drop until the clip loops.
 - iPhone: try to fix the picture freezing while sound keeps playing after opening a Reel from the feed.
 - iPhone: retry a Reel that stops by itself right after opening from the feed, muted if iOS refuses sound.
 - Mobile Reels: the back arrow stays visible; the title and "+" fade faster, and only from the fourth Reel on.

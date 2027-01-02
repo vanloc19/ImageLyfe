@@ -37,7 +37,7 @@ import {
 import { getAccessToken, subscribeAuthSession } from "@/utils/authSession";
 import { prefetchHomePostsWindow } from "@/utils/mediaPrefetch";
 import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
-import { canPreloadNextVideo, findNextSingleVideoPost, warmSharedVideoUrl } from "@/utils/iosVideoPool";
+import { canPreloadNextVideo, findNextSingleVideoPost, holdSharedVideoForHandoff, warmSharedVideoUrl } from "@/utils/iosVideoPool";
 import { primeMediaDurationsFromItems } from "@/utils/mediaDurationCache";
 import { consumeSavedHomeScroll } from "@/hooks/useMobileTabSwipe";
 
@@ -541,6 +541,7 @@ export default function Home() {
         posterUrl: posterUrl || post.posterUrl,
         media: undefined,
       };
+      holdSharedVideoForHandoff(getCompatibleVideoUrl(videoUrl));
       setVideoReelsOverlay({
         reel: reelSeed,
         initialTime: currentTime,

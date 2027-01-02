@@ -639,7 +639,6 @@ export default function MediaCarousel({
                               ? el.currentTime
                               : 0;
                           const rect = e.currentTarget.getBoundingClientRect();
-                          if (el && !el.paused) el.pause();
                           onVideoClick(item, idx, time, {
                             top: rect.top,
                             left: rect.left,

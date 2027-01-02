@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { claimSharedVideo, releaseSharedVideo, warmSharedVideoUrl, claimStoryVideo, releaseStoryVideo, warmStoryVideoUrl } from '../../apps/web/src/utils/iosVideoPool.ts';
+import { claimSharedVideo, holdSharedVideoForHandoff, releaseSharedVideo, warmSharedVideoUrl, claimStoryVideo, releaseStoryVideo, warmStoryVideoUrl } from '../../apps/web/src/utils/iosVideoPool.ts';
 
 function mediaDom(t, { width = 390, ios = false, saveData = false } = {}) {
   const body = node();
@@ -483,4 +483,40 @@ test('desktop and Data Saver do not create an extra preloading video', async (t)
       assert.deepEqual(videos, []);
     });
   }
+});
+
+test('iPhone keeps the playing video running while Reels takes it over', (t) => {
+  const { host } = mediaDom(t, { ios: true });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const video = claimSharedVideo('feed', host, () => {}, current);
+  video.dataset.poolSrc = current;
+  video.paused = video.muted = false;
+  holdSharedVideoForHandoff(current);
+  releaseSharedVideo('feed');
+  assert.equal(video.paused || video.muted, false);
+  assert.equal(video.parentElement, host);
+  assert.equal(claimSharedVideo('reel', host, () => {}, current), video);
+  t.mock.timers.tick(5000);
+  assert.equal(video.paused, false, 'a claimed element is never parked by the timeout');
+
+  holdSharedVideoForHandoff(current);
+  releaseSharedVideo('reel');
+  t.mock.timers.tick(5000);
+  assert.equal(video.paused && video.muted, true, 'an unclaimed element is parked');
+  assert.notEqual(video.parentElement, host);
+});
+
+test('iPhone does not stop a playing video that is released and reclaimed in one commit', async (t) => {
+  const { host } = mediaDom(t, { ios: true });
+  const video = claimSharedVideo('first', host, () => {}, current);
+  video.dataset.poolSrc = current;
+  video.paused = video.muted = false;
+  const pauses = video.pauses;
+  releaseSharedVideo('first');
+  claimSharedVideo('second', host, () => {}, current);
+  await Promise.resolve();
+  assert.equal(video.pauses, pauses);
+  releaseSharedVideo('second');
+  await Promise.resolve();
+  assert.equal(video.paused && video.muted, true);
 });
