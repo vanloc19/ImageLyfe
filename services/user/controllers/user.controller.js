@@ -1,5 +1,5 @@
 import { User, Post, Comment, VirtualInteraction, IssueReport, Story } from '@imagelyfe/db';
-import { VIRTUAL_USERS, EXTENDED_USERS, getVirtualUserByIdentifier, getVirtualPostById, getVirtualPostsByUsername, getBuffedFollowersForUsername, getVirtualStoryStatusMap, getCache, setCache, getOrSetCache, invalidateUserCaches, invalidateFeedCaches, formatGeoPlace, buildHasCheckMarkExpr, buildIsRealUserExpr, buildScoreExpr, isProfileIndexWorthy, pingPublicPaths } from '@imagelyfe/common';
+import { VIRTUAL_USERS, EXTENDED_USERS, getVirtualUserByIdentifier, getVirtualPostById, getVirtualPostsByUsername, getBuffedFollowersForUsername, getVirtualStoryStatusMap, getCache, setCache, getOrSetCache, invalidateUserCaches, invalidateFeedCaches, formatGeoPlace, buildHasCheckMarkExpr, buildIsRealUserExpr, buildScoreExpr, isVirtualUserDoc, isProfileIndexWorthy, pingPublicPaths } from '@imagelyfe/common';
 import { resolveAssets, attachAssets, uploadImage, deleteMedia } from '@imagelyfe/media';
 import mongoose from "mongoose";
 import { ensureVirtualUserDoc } from "../services/virtualMessengerSeed.js";
@@ -274,9 +274,8 @@ export const getPublicProfileSeo = async (req, res) => {
       });
     }
 
-    const isSeededVirtual = Boolean(
-      user.email?.endsWith("@virtual.ig.local") || user.isFake || user.isVirtual
-    );
+    const isSeededVirtual = isVirtualUserDoc(user);
+    if (!isSeededVirtual) virtualMeta = null;
     if (!virtualMeta && isSeededVirtual) {
       virtualMeta = getVirtualUserByIdentifier(user.username);
     }
@@ -364,10 +363,6 @@ export const getPublicProfileDirectory = async (req, res) => {
     const requestedPage = Number.parseInt(String(req.query.page || "1"), 10);
     const page = Number.isNaN(requestedPage) ? 1 : Math.max(1, requestedPage);
 
-    const virtualUsernames = new Set(
-      [...VIRTUAL_USERS, ...EXTENDED_USERS].map((u) => String(u.username || "").toLowerCase())
-    );
-
     const realDocs = await User.find({
       isPrivate: { $ne: true },
       username: { $exists: true, $ne: "" },
@@ -388,12 +383,8 @@ export const getPublicProfileDirectory = async (req, res) => {
     for (const u of realDocs) {
       const uname = String(u.username || "").trim();
       if (!uname || seen.has(uname.toLowerCase())) continue;
-      const isVirtualDoc =
-        String(u.email || "").toLowerCase().endsWith("@virtual.ig.local") ||
-        Boolean(u.isFake) ||
-        Boolean(u.isVirtual) ||
-        virtualUsernames.has(uname.toLowerCase());
-      if (isVirtualDoc) continue;
+      if (isVirtualUserDoc(u)) continue;
+      seen.add(uname.toLowerCase());
       const count = postCountByAuthor.get(String(u._id)) || 0;
       if (count <= 0) continue;
       const profile = {
@@ -469,9 +460,6 @@ export const getPublicSitemapUsers = async (req, res) => {
 
       const seen = new Set();
       const users = [];
-      const virtualUsernames = new Set(
-        [...VIRTUAL_USERS, ...EXTENDED_USERS].map((u) => String(u.username || "").toLowerCase())
-      );
 
       const pushIfWorthy = (candidate, isReal = false) => {
         const uname = String(candidate.username || "").trim();
@@ -494,12 +482,7 @@ export const getPublicSitemapUsers = async (req, res) => {
       for (const u of dbUserDocs) {
         const uname = String(u.username || "").trim();
         if (!uname) continue;
-        const isVirtualDoc =
-          String(u.email || "").toLowerCase().endsWith("@virtual.ig.local") ||
-          Boolean(u.isFake) ||
-          Boolean(u.isVirtual) ||
-          virtualUsernames.has(uname.toLowerCase());
-        if (isVirtualDoc) continue;
+        if (isVirtualUserDoc(u)) continue;
         const hasRealPosts = realPostsAuthorIds.has(String(u._id));
         pushIfWorthy(
           {
@@ -628,9 +611,7 @@ export const getUser = async (req, res) => {
       Story.find(storyFilter).select("_id viewers").lean(),
     ]);
 
-    const isSeededVirtual = Boolean(
-      user.email?.endsWith("@virtual.ig.local") || user.isFake || user.isVirtual
-    );
+    const isSeededVirtual = isVirtualUserDoc(user);
     const virtualMeta = isSeededVirtual
       ? getVirtualUserByIdentifier(user.username)
       : null;
@@ -1289,9 +1270,7 @@ export const getFollowing = async (req, res) => {
         .json({ success: false, message: "Không tìm thấy người dùng" });
     }
 
-    const isSeededVirtual = Boolean(
-      !user || user.email?.endsWith("@virtual.ig.local") || user.isFake || user.isVirtual
-    );
+    const isSeededVirtual = !user || isVirtualUserDoc(user);
     const virtualMeta = isSeededVirtual
       ? getVirtualUserByIdentifier(user?.username || virtualFallback?.username)
       : null;
@@ -1376,9 +1355,7 @@ export const getFollowers = async (req, res) => {
         .json({ success: false, message: "Không tìm thấy người dùng" });
     }
 
-    const isSeededVirtual = Boolean(
-      !user || user.email?.endsWith("@virtual.ig.local") || user.isFake || user.isVirtual
-    );
+    const isSeededVirtual = !user || isVirtualUserDoc(user);
     const virtualMeta = isSeededVirtual
       ? getVirtualUserByIdentifier(user?.username || virtualFallback?.username)
       : null;

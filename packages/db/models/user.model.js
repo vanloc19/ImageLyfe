@@ -113,6 +113,11 @@ const UserSchema = new mongoose.Schema({
     type: Boolean,
     default: false,
   },
+  // Tài khoản demo do app tạo; chỉ seeder hoặc thao tác quản trị được đặt cờ này.
+  isVirtual: {
+    type: Boolean,
+    default: false,
+  },
   recommendationScore: {
     type: Number,
     default: 0,

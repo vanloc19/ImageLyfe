@@ -41,11 +41,11 @@ async function invoke(handler, req) {
 
 test('userRanking prioritizes real users > checkMark > recommendationScore > virtual accounts', () => {
   const users = [
-    { _id: id(1), username: 'virtual_verified', email: 'v1@virtual.ig.local', checkMark: true, recommendationScore: 999 },
+    { _id: id(1), username: 'virtual_verified', email: 'v1@virtual.ig.local', isVirtual: true, checkMark: true, recommendationScore: 999 },
     { _id: id(2), username: 'real_low', email: 'a@gmail.com', checkMark: false, recommendationScore: 5 },
     { _id: id(3), username: 'real_high', email: 'b@gmail.com', checkMark: false, recommendationScore: 42 },
     { _id: id(4), username: 'real_verified', email: 'c@gmail.com', checkMark: true, recommendationScore: 10 },
-    { _id: id(5), username: 'virtual_plain', email: 'v2@virtual.ig.local', checkMark: false, recommendationScore: 500 },
+    { _id: id(5), username: 'virtual_plain', email: 'v2@virtual.ig.local', isVirtual: true, checkMark: false, recommendationScore: 500 },
   ];
 
   assert.equal(isVirtualUserDoc(users[0]), true);

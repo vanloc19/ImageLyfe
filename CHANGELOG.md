@@ -4,6 +4,15 @@ All notable changes to ImageLyfe, built from the repository git history.
 
 ## Unreleased
 
+### Suggestions
+- Suggested accounts now list nearby people first, ahead of verified or popular accounts that are farther away.
+- Approximate location no longer shows an exact distance for nearby accounts.
+- Read the visitor's IP from the forwarded chain so location is not taken from the proxy server.
+
+### Account recovery
+- Stop classifying stored accounts as demo users solely by email or matching persona name; preserve their IDs and stored profile content.
+- Do not overwrite existing account avatars or verification badges through demo seeding.
+
 ### Profile tabs
 - The Saved tab only appears on your own profile.
 - Profile tab skeletons show only when loading is slow, with four tiles on desktop.

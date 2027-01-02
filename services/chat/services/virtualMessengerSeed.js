@@ -2,6 +2,7 @@
 import mongoose from 'mongoose';
 import { User, Note } from '@imagelyfe/db';
 import { seedVirtualUsers, collectVirtualCreators } from '@imagelyfe/user';
+import { isVirtualUserDoc } from '@imagelyfe/common';
 
 const PERMANENT_NOTE_EXPIRES_AT = new Date('2099-12-31T23:59:59.000Z');
 const PERMANENT_NOTE_COUNT = 42;
@@ -70,9 +71,9 @@ async function runSeed() {
 
   const targetUsernames = creators.slice(0, PERMANENT_NOTE_COUNT).map((c) => c.username);
   const seededNoteUsers = await User.find({ username: { $in: targetUsernames } })
-    .select('_id username')
+    .select('_id username isFake isVirtual')
     .lean();
-  const idByUsername = new Map(seededNoteUsers.map((u) => [u.username, u._id]));
+  const idByUsername = new Map(seededNoteUsers.filter(isVirtualUserDoc).map((u) => [u.username, u._id]));
   const authorIds = [...idByUsername.values()];
 
   const existingNotes = await Note.find({ author: { $in: authorIds } })

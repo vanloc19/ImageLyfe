@@ -6,10 +6,13 @@ import {
   buildIndexedBio,
   buildVirtualCreatedAt,
   buildVirtualCaption,
+  buildUniqueCaptionVariant,
   computeVirtualBaseLikes,
   computeVirtualCommentCount,
-  buildVirtualCommentText,
-  buildVirtualReplyText,
+  buildContextualComment,
+  buildContextualReply,
+  detectContentTopic,
+  normalizeCaptionKey,
   buildVirtualCommentCreatedAt,
   randomNonRoundLikeCount,
 } from "./virtualContentQuality.js";
@@ -957,6 +960,44 @@ export const VIRTUAL_HOME_FEED = [
   ),
 ].map(enrichHomeVideoCarouselPost);
 
+// Guarantee every distinct virtual post across Home + Reels has a unique normalized caption
+// (same _id appearing in both feeds keeps one consistent caption).
+(() => {
+  const captionByPostId = new Map();
+  const usedCaptionKeys = new Set();
+  const ensureUniqueCaption = (post) => {
+    if (!post) return;
+    const pid = post._id;
+    if (captionByPostId.has(pid)) {
+      post.caption = captionByPostId.get(pid);
+      return;
+    }
+    let candidate = post.caption || "";
+    let key = normalizeCaptionKey(candidate);
+    let attempt = 0;
+    while ((!key || usedCaptionKeys.has(key)) && attempt < 8) {
+      attempt++;
+      candidate = buildUniqueCaptionVariant({
+        postId: post.legacyId || pid,
+        baseCaption: post.caption || "",
+        topic: post.topic || "lifestyle",
+        type: post.type === "video" ? "video" : "image",
+        mediaCount: Array.isArray(post.media) ? post.media.length : 1,
+        authorSeed: post.author?._id || pid,
+        authorName: post.author?.fullName || post.author?.username || "",
+        createdAt: post.createdAt,
+        attempt,
+      });
+      key = normalizeCaptionKey(candidate);
+    }
+    post.caption = candidate;
+    captionByPostId.set(pid, candidate);
+    if (key) usedCaptionKeys.add(key);
+  };
+  for (const p of VIRTUAL_REELS_FEED) ensureUniqueCaption(p);
+  for (const p of VIRTUAL_HOME_FEED) ensureUniqueCaption(p);
+})();
+
 // Keep VIRTUAL_POSTS exported for compatibility (points to full VIRTUAL_HOME_FEED)
 export const VIRTUAL_POSTS = VIRTUAL_HOME_FEED;
 
@@ -1276,17 +1317,7 @@ function getViralThreadReplyCount(idStr, index, isVerifiedCommenter) {
 }
 
 function detectTopic(postContext = {}) {
-  if (postContext.topic && COMMENTS_BY_TOPIC[postContext.topic]) {
-    return postContext.topic;
-  }
-  const text = `${postContext.caption || ""} ${postContext.desc || ""}`.toLowerCase();
-  if (/hiring|join|việc|code|team|dự án|deadline|setup/.test(text)) return "work";
-  if (postContext.type === "video") return "video";
-  if (/tranh|vẽ|art|sketch|ink|paint/.test(text)) return "art";
-  if (/cà phê|cafe|coffee|latte|trà/.test(text)) return "coffee";
-  if (/du lịch|biển|núi|đà lạt|hoàng hôn|chuyến đi|hồ|sương/.test(text)) return "travel";
-  if (/lúa|cây|rừng|suối|thiên nhiên|trời|đêm|nắng/.test(text)) return "nature";
-  return "general";
+  return detectContentTopic(postContext);
 }
 
 export function isVirtualPostId(id) {
@@ -1541,6 +1572,8 @@ export function getSeedCommentsSliceForPost(
   if (start >= end) return [];
 
   const topic = detectTopic(postContext);
+  const postText = String(postContext?.caption || postContext?.desc || "");
+  const postType = postContext?.type === "video" ? "video" : "image";
   const idHash = hashString(idStr);
   const postCreatedMs = postContext?.createdAt
     ? new Date(postContext.createdAt).getTime()
@@ -1551,6 +1584,8 @@ export function getSeedCommentsSliceForPost(
   const minMs = Math.max(postCreatedMs + 45000, topAnchorMs - seedTopCount * 1000);
   const slotStep = Math.max(1000, (topAnchorMs - 180000 - postCreatedMs) / seedTopCount);
 
+  const usedCommentKeys = new Set();
+  const usedReplyKeys = new Set();
   const result = [];
   for (let i = start; i < end; i++) {
     const cRng = createRng(`vl_cmt_${idStr}_${i}`);
@@ -1564,6 +1599,18 @@ export function getSeedCommentsSliceForPost(
     const baseLikes = verifiedSlot
       ? 920 + (hashString(`vl_vlike_${idStr}_${i}`) % 3400)
       : computeViralCommentBaseLikes(idStr, i, null);
+
+    const builtComment = buildContextualComment({
+      postId: idStr,
+      index: i,
+      postText,
+      topic,
+      postType,
+      isVerified: verifiedSlot,
+      isHighVolume: true,
+      usedKeys: usedCommentKeys,
+    });
+    const commentText = builtComment.text;
 
     // Strictly monotonic descending timestamp for deterministic pagination across high-volume rows
     const baseSlotMs = topAnchorMs - 180000 - i * slotStep;
@@ -1621,9 +1668,18 @@ export function getSeedCommentsSliceForPost(
         ? 45 + (hashString(`vl_vrlike_${idStr}_${i}_${j}`) % 260)
         : computeViralCommentBaseLikes(idStr, i, j);
 
-      const rawReplyText = authorReplied && verifiedSlot
-        ? pick(rRng, AUTHOR_TO_VERIFIED_REPLIES)
-        : pick(rRng, REALISTIC_REPLIES);
+      const rawReplyText = buildContextualReply({
+        postId: idStr,
+        index: i,
+        replyIndex: j,
+        postText,
+        topic,
+        postType,
+        parentIntent: builtComment.intent,
+        isAuthorReply: Boolean(authorReplied),
+        parentGender: author.gender || "",
+        usedKeys: usedReplyKeys,
+      }).text;
 
       const mentionTarget =
         j === 0
@@ -1661,12 +1717,6 @@ export function getSeedCommentsSliceForPost(
         isSeed: true,
       });
     }
-
-    const verifiedTopicPool =
-      VERIFIED_COMMENTS_BY_TOPIC[topic] || VERIFIED_COMMENTS_BY_TOPIC.general;
-    const commentText = verifiedSlot
-      ? verifiedTopicPool[(idHash + i) % verifiedTopicPool.length]
-      : generateViralCommentText(idStr, i, topic);
 
     result.push({
       _id: commentId,
@@ -1737,6 +1787,9 @@ export function getSeedCommentsForPost(postId, postContext = {}) {
   );
 
   const usedUserIndices = new Set();
+  const usedCommentKeys = new Set();
+  const usedReplyKeys = new Set();
+  const postType = postContext?.type === "video" ? "video" : "image";
   const seedComments = [];
   const seedLikeBaseMap = new Map();
   let seedReplyCount = 0;
@@ -1767,33 +1820,16 @@ export function getSeedCommentsForPost(postId, postContext = {}) {
         ).getTime()
       : postCreatedMs + Math.floor(rng() * spanMs);
 
-    let text;
-    if (isVirtual) {
-      text = buildVirtualCommentText({
-        postId: idStr,
-        index: i,
-        postText,
-        topic,
-        postType: postContext?.type === "video" ? "video" : "image",
-      });
-      // Defensive: never repeat the same comment text inside one post.
-      let bumped = 0;
-      const base = text;
-      while (usedTexts.has(text) && bumped < 6) {
-        bumped++;
-        text = buildVirtualCommentText({
-          postId: idStr,
-          index: i + bumped * 31,
-          postText,
-          topic,
-          postType: postContext?.type === "video" ? "video" : "image",
-        });
-      }
-      if (usedTexts.has(text)) text = `${base} (${i + 1})`;
-      usedTexts.add(text);
-    } else {
-      text = combinedPool[(i + Math.floor(rng() * combinedPool.length)) % combinedPool.length];
-    }
+    const builtComment = buildContextualComment({
+      postId: idStr,
+      index: i,
+      postText,
+      topic,
+      postType,
+      isHighVolume: false,
+      usedKeys: usedCommentKeys,
+    });
+    const text = builtComment.text;
 
     const baseLikes = isVirtual
       ? randomNonRoundLikeCount(`${idStr}:top:${i}`)
@@ -1812,19 +1848,20 @@ export function getSeedCommentsForPost(postId, postContext = {}) {
       for (let j = 0; j < replyNum; j++) {
         seedReplyCount++;
         const replyId = `vcmt_${idStr}_${i}_r${j}`;
-        const replyUser =
-          j === 0 && postContext?.author?.username && rng() < (isVirtual ? 0.5 : 0.45)
-            ? {
-                _id: postContext.author._id || author._id,
-                username: postContext.author.username,
-                fullName:
-                  postContext.author.fullName || postContext.author.username,
-                profilePicture:
-                  postContext.author.profilePicture || author.profilePicture,
-                checkMark: !!postContext.author.checkMark,
-                isVerified: !!postContext.author.checkMark,
-              }
-            : VIRTUAL_USERS[(userIdx + j + 7) % VIRTUAL_USERS.length];
+        const isAuthorReply =
+          j === 0 && postContext?.author?.username && rng() < (isVirtual ? 0.5 : 0.45);
+        const replyUser = isAuthorReply
+          ? {
+              _id: postContext.author._id || author._id,
+              username: postContext.author.username,
+              fullName:
+                postContext.author.fullName || postContext.author.username,
+              profilePicture:
+                postContext.author.profilePicture || author.profilePicture,
+              checkMark: !!postContext.author.checkMark,
+              isVerified: !!postContext.author.checkMark,
+            }
+          : VIRTUAL_USERS[(userIdx + j + 7) % VIRTUAL_USERS.length];
 
         const replyBaseLikes = isVirtual
           ? randomNonRoundLikeCount(`${idStr}:reply:${i}:${j}`) % 15
@@ -1833,9 +1870,18 @@ export function getSeedCommentsForPost(postId, postContext = {}) {
           : 1 + Math.floor(rng() * 8);
         seedLikeBaseMap.set(replyId, replyBaseLikes);
 
-        const rawReplyText = isVirtual
-          ? buildVirtualReplyText({ postId: idStr, index: i, replyIndex: j, postText, topic })
-          : pick(rng, REALISTIC_REPLIES);
+        const rawReplyText = buildContextualReply({
+          postId: idStr,
+          index: i,
+          replyIndex: j,
+          postText,
+          topic,
+          postType,
+          parentIntent: builtComment.intent,
+          isAuthorReply: Boolean(isAuthorReply),
+          parentGender: author.gender || "",
+          usedKeys: usedReplyKeys,
+        }).text;
         const replyText =
           j === 0 && replyUser.username !== author.username
             ? `@${author.username} ${rawReplyText}`

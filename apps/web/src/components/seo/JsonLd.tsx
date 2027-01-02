@@ -21,6 +21,11 @@ export default function JsonLd() {
         name: SITE_BRAND_LABEL,
         alternateName: SITE_ALTERNATE_NAMES,
         url: homeUrl,
+        sameAs: [
+          "https://www.facebook.com/people/ImageLyfe/61598203778400/",
+          "https://x.com/imagelyfeapp",
+          "https://www.tiktok.com/@imagelyfe",
+        ],
         foundingDate: SITE_LAUNCH_DATE_ISO.slice(0, 10),
         slogan: "Mạng xã hội chia sẻ ảnh đẹp, video ngắn Reels & Story 24h",
         description: DEFAULT_SEO_DESCRIPTION,

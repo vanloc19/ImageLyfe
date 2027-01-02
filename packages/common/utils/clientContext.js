@@ -47,13 +47,17 @@ export const extractClientIp = (req) => {
   const realIp = req.headers?.["x-real-ip"];
   const forwardedFor = req.headers?.["x-forwarded-for"];
 
-  if (typeof cfIp === "string" && cfIp.trim()) candidates.push(cfIp);
-  if (typeof realIp === "string" && realIp.trim()) candidates.push(realIp);
-  if (typeof forwardedFor === "string" && forwardedFor.trim()) {
-    for (const part of forwardedFor.split(",")) {
+  // Qua proxy `/api` của Vercel, cf-connecting-ip (Cloudflare trước Render) là IP của Vercel,
+  // nên ưu tiên các header còn giữ IP gốc của người dùng.
+  const vercelIp = req.headers?.["x-vercel-forwarded-for"];
+  for (const chain of [vercelIp, forwardedFor]) {
+    if (typeof chain !== "string") continue;
+    for (const part of chain.split(",")) {
       if (part.trim()) candidates.push(part.trim());
     }
   }
+  if (typeof cfIp === "string" && cfIp.trim()) candidates.push(cfIp);
+  if (typeof realIp === "string" && realIp.trim()) candidates.push(realIp);
   if (typeof req.ip === "string" && req.ip) candidates.push(req.ip);
   if (typeof req.socket?.remoteAddress === "string" && req.socket.remoteAddress) {
     candidates.push(req.socket.remoteAddress);

@@ -20,7 +20,7 @@ async function ownedItems(owner, raw) {
     return {...item, mediaType: type, provider, storageKey, posterUrl, posterStorageKey};
   });
 }
-import { getVirtualUserByIdentifier, getVirtualHighlightsForUser } from '@imagelyfe/common';
+import { getVirtualUserByIdentifier, isVirtualUserDoc, getVirtualHighlightsForUser } from '@imagelyfe/common';
 import { resolveAssets, attachAssets, deleteUploaded, uploadImage, uploadVideo } from '@imagelyfe/media';
 
 async function releaseItems(items) {
@@ -153,12 +153,7 @@ export const getUserHighlights = async (req, res) => {
         .select('_id username email profilePicture isFake isVirtual')
         .lean();
     }
-    const isSeededVirtual = Boolean(
-      dbUser?.email?.endsWith('@virtual.ig.local') ||
-        dbUser?.isFake ||
-        dbUser?.isVirtual ||
-        (!dbUser && virtualUser)
-    );
+    const isSeededVirtual = isVirtualUserDoc(dbUser) || Boolean(!dbUser && virtualUser);
 
     const realHighlights = dbUser
       ? await Highlight.find({ owner: dbUser._id }).sort({ createdAt: -1 }).lean()
