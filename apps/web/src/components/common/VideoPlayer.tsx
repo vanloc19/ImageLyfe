@@ -378,7 +378,8 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     useEffect(() => {
       setHasError(false);
       const video = getActiveVideo();
-      if (video && initialTime > 0) {
+      // The shared element is positioned when claimed; seeking it again while it plays stalls iOS.
+      if (video && initialTime > 0 && video !== sharedVideoRef.current) {
         video.currentTime = initialTime;
         setCurrentTime(initialTime);
       }
@@ -760,7 +761,9 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         // Same element reused (e.g. feed -> reels overlay): resume at the handed-off time.
         const resumeAt = initialTimeRef.current;
         // Seeking to (nearly) the current position still stalls decode, so leave it running.
-        const continuing = resumeAt > 0 && !video.ended && Math.abs(video.currentTime - resumeAt) < 0.5;
+        // A still-playing element was handed over live, however far it has moved on.
+        const continuing = !video.ended && (video.paused === false ||
+          (resumeAt > 0 && Math.abs(video.currentTime - resumeAt) < 0.5));
         if (!continuing && (resumeAt > 0 || video.ended || video.currentTime > 0.4)) {
           try {
             video.currentTime = resumeAt > 0 ? resumeAt : 0;
@@ -780,7 +783,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         setCurrentTime(video.currentTime || 0);
       } else {
         // Metadata may already be loaded, so `loadedmetadata` will not fire again.
-        if (video.readyState >= 1 && initialTimeRef.current > 0) {
+        if (video.readyState >= 1 && initialTimeRef.current > 0 && video.paused !== false) {
           video.currentTime = initialTimeRef.current;
         }
         setSharedFrameReady(false);

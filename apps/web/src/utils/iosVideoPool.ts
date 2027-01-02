@@ -17,6 +17,7 @@ interface SingleSlotPoolState {
   parkingAttr: string;
   parkingHost: HTMLDivElement | null;
   standby?: HTMLVideoElement;
+  handoffTimer?: ReturnType<typeof setTimeout>;
 }
 
 const feedPool: SingleSlotPoolState = {
@@ -235,7 +236,7 @@ function unlockWebAudioContext(): void {
 }
 
 function primePoolVideo(pool: SingleSlotPoolState): void {
-  if (pool.unlocked || pool.priming || pool.silentWavUnsupported) return;
+  if (pool.unlocked || pool.priming || pool.silentWavUnsupported || pool.handoffTimer !== undefined) return;
   // Never disturb an active playback owner; its own play() unlocks the same single <video>.
   if (pool.owner && pool.video && !pool.video.paused) return;
 
@@ -407,6 +408,7 @@ function claimPoolVideo(
   const video = videoForSource(pool, expectedSrc, routeAudio);
   if (!video) return null;
 
+  endHandoff(pool);
   pool.owner = { id: ownerId, onReleased };
   video.dataset.poolOwner = ownerId;
   delete video.dataset.poolIdle;
@@ -426,6 +428,19 @@ function releasePoolVideo(pool: SingleSlotPoolState, ownerId: string): void {
 
   delete video.dataset.poolOwner;
   delete video.dataset.userPaused;
+  // The next player takes this element over while it is still playing.
+  if (pool.handoffTimer !== undefined) return;
+  // A player that re-runs its claim releases and reclaims in one commit; let that happen first.
+  if (pool === feedPool && !video.paused && requiresMediaGestureElement()) {
+    queueMicrotask(() => {
+      if (!pool.owner && pool.video === video) parkVideo(pool, video);
+    });
+  } else {
+    parkVideo(pool, video);
+  }
+}
+
+function parkVideo(pool: SingleSlotPoolState, video: HTMLVideoElement): void {
   try {
     video.pause();
     video.muted = true;
@@ -437,6 +452,11 @@ function releasePoolVideo(pool: SingleSlotPoolState, ownerId: string): void {
   if (parking && video.parentElement !== parking) {
     parking.appendChild(video);
   }
+}
+
+function endHandoff(pool: SingleSlotPoolState): void {
+  clearTimeout(pool.handoffTimer);
+  pool.handoffTimer = undefined;
 }
 
 function pauseAllPoolVideos(pool: SingleSlotPoolState): void {
@@ -502,6 +522,18 @@ export function claimSharedVideo(
 
 export function releaseSharedVideo(ownerId: string): void {
   releasePoolVideo(feedPool, ownerId);
+}
+
+// Opening Reels from Home: on iOS, pausing, muting or parking the playing element (then seeking
+// it) leaves it without picture or sound until the clip loops, so keep it running until claimed.
+export function holdSharedVideoForHandoff(src: string): void {
+  const video = feedPool.video;
+  if (!requiresMediaGestureElement() || !video || video.paused || video.dataset.poolSrc !== src) return;
+  endHandoff(feedPool);
+  feedPool.handoffTimer = setTimeout(() => {
+    feedPool.handoffTimer = undefined;
+    if (!feedPool.owner && feedPool.video) parkVideo(feedPool, feedPool.video);
+  }, 4000);
 }
 
 // --- Dedicated Persistent Story Video Pool API ---
