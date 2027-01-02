@@ -6,13 +6,9 @@ export const ENGAGEMENT_POINTS = {
   COMMENT_RECEIVED: 4,
 };
 
-const VIRTUAL_EMAIL_SUFFIX = '@virtual.ig.local';
-
+// Email addresses and matching persona names are not evidence of account provenance.
 export function isVirtualUserDoc(user) {
-  if (!user) return false;
-  if (user.isVirtual === true || user.isFake === true) return true;
-  const email = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
-  return email.endsWith(VIRTUAL_EMAIL_SUFFIX);
+  return user?.isVirtual === true || user?.isFake === true;
 }
 
 export function isRealUserDoc(user) {
@@ -28,13 +24,6 @@ export function buildIsRealUserExpr(prefix = '') {
         $or: [
           { $eq: [f('isVirtual'), true] },
           { $eq: [f('isFake'), true] },
-          {
-            $regexMatch: {
-              input: { $ifNull: [f('email'), ''] },
-              regex: '@virtual\\.ig\\.local$',
-              options: 'i',
-            },
-          },
         ],
       },
       0,

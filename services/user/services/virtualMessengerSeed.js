@@ -52,6 +52,7 @@ export async function seedVirtualUsers() {
               username: c.username,
               fullName: c.fullName || c.username,
               email: `${emailSlug}@virtual.ig.local`,
+              isVirtual: true,
               password: VIRTUAL_PASSWORD_HASH,
               profilePicture: c.profilePicture || '',
               bio: c.bio || '',
@@ -62,21 +63,6 @@ export async function seedVirtualUsers() {
             },
           },
           upsert: true,
-        },
-      });
-    } else if (
-      (c.profilePicture && existing.profilePicture !== c.profilePicture) ||
-      Boolean(c.checkMark) !== Boolean(existing.checkMark)
-    ) {
-      userOps.push({
-        updateOne: {
-          filter: { _id: existing._id },
-          update: {
-            $set: {
-              ...(c.profilePicture ? { profilePicture: c.profilePicture } : {}),
-              checkMark: Boolean(c.checkMark),
-            },
-          },
         },
       });
     }
@@ -101,6 +87,7 @@ export async function ensureVirtualUserDoc(identifier) {
       username: vUser.username,
       fullName: vUser.fullName || vUser.username,
       email: `${safeEmailLocal}@virtual.ig.local`,
+      isVirtual: true,
       password: VIRTUAL_PASSWORD_HASH,
       profilePicture: vUser.profilePicture || '',
       bio: vUser.bio || '',
@@ -125,19 +112,14 @@ export async function resolveVirtualMessageReceiverId(rawReceiverId) {
   if (!vUser) return null;
 
   const existing = await User.findOne({ username: vUser.username }).select('_id profilePicture').lean();
-  if (existing) {
-    // Keep shadow virtual user's avatar synced with latest pretty Vietnamese avatar
-    if (vUser.profilePicture && existing.profilePicture !== vUser.profilePicture) {
-      await User.updateOne({ _id: existing._id }, { $set: { profilePicture: vUser.profilePicture } }).catch(() => {});
-    }
-    return existing._id;
-  }
+  if (existing) return existing._id;
 
   try {
     const created = await User.create({
       username: vUser.username,
       fullName: vUser.fullName || vUser.username,
       email: `${vUser.username.toLowerCase().replace(/[^a-z0-9._-]/g, '_')}@virtual.ig.local`,
+      isVirtual: true,
       password: `Virtual_${vUser._id}_Pass2026!`,
       profilePicture: vUser.profilePicture,
       bio: vUser.bio || '',

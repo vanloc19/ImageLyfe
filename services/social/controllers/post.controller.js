@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
 import { Post, User, Comment, StoryMusic, VirtualInteraction, Share, Story, ArchivedStorie } from '@imagelyfe/db';
-import { VIRTUAL_HOME_FEED, VIRTUAL_REELS_FEED, buildPostMatchQuery, findSeedCommentBaseLikes, getPostBaseLikes, getSeedCommentSummaryForPost, getSeedCommentsSliceForPost, getVirtualPostById, getVirtualPostsByUsername, getVirtualUserByIdentifier, isVanlocPost, isVirtualCommentId, isVirtualPostId, getCache, setCache, getOrSetCache, invalidateFeedCaches, invalidateUserCaches, parseFeedSeed, seededShuffle, ENGAGEMENT_POINTS, isPostIndexWorthy, normalizeQualityCaptionKey, pingPublicPaths } from '@imagelyfe/common';
+import { VIRTUAL_HOME_FEED, VIRTUAL_REELS_FEED, buildPostMatchQuery, findSeedCommentBaseLikes, getPostBaseLikes, getSeedCommentSummaryForPost, getSeedCommentsSliceForPost, getVirtualPostById, getVirtualPostsByUsername, getVirtualUserByIdentifier, isVanlocPost, isVirtualCommentId, isVirtualPostId, getCache, setCache, getOrSetCache, invalidateFeedCaches, invalidateUserCaches, parseFeedSeed, seededShuffle, ENGAGEMENT_POINTS, isVirtualUserDoc, isPostIndexWorthy, normalizeQualityCaptionKey, pingPublicPaths } from '@imagelyfe/common';
 import { resolveAssets, attachAssets, deleteUploaded, uploadImage, uploadVideo, deleteMedia } from '@imagelyfe/media';
 import {
   createCommentForPost,
@@ -739,9 +739,7 @@ export const getPostUser = async (req, res) => {
       .populate("taggedUsers", "_id username fullName profilePicture checkMark")
       .lean();
 
-    const isSeededVirtual = Boolean(
-      user.email?.endsWith("@virtual.ig.local") || user.isFake || user.isVirtual
-    );
+    const isSeededVirtual = isVirtualUserDoc(user);
     let combinedRaw = posts;
     if (isSeededVirtual) {
       const virtualMeta = getVirtualUserByIdentifier(user.username);
@@ -1546,12 +1544,7 @@ async function getCachedRealVideoPosts() {
 }
 
 function isBotVideoAuthor(author) {
-  if (!author) return false;
-  const email =
-    typeof author.email === "string" ? author.email.toLowerCase() : "";
-  return Boolean(
-    email.endsWith("@virtual.ig.local") || author.isFake || author.isVirtual
-  );
+  return isVirtualUserDoc(author);
 }
 
 function stripPrivateAuthorFields(author) {

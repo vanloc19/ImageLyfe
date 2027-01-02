@@ -44,12 +44,7 @@ async function getCachedHomeRealPosts() {
 }
 
 function isBotAuthor(author) {
-  if (!author) return false;
-  const email =
-    typeof author.email === "string" ? author.email.toLowerCase() : "";
-  return Boolean(
-    email.endsWith("@virtual.ig.local") || author.isFake || author.isVirtual
-  );
+  return !isRealUserDoc(author);
 }
 
 function sanitizeHomeAuthor(author) {
@@ -505,6 +500,18 @@ export const getPostHome = async (req, res) => {
   }
 };
 
+// Người ở gần đứng trước: 0 = trong 50 km, 1 = cùng thành phố/tỉnh (thiếu tọa độ), 2 = xa, 3 = chưa rõ vị trí.
+export const compareNearbySuggestions = (a, b) => {
+  const realDiff = (b.isReal ? 1 : 0) - (a.isReal ? 1 : 0);
+  if (realDiff !== 0) return realDiff;
+  if (a._tier !== b._tier) return a._tier - b._tier;
+  if (a.distanceKm !== null && b.distanceKm !== null && a.distanceKm !== b.distanceKm) {
+    return a.distanceKm - b.distanceKm;
+  }
+  if (b._rankScore !== a._rankScore) return b._rankScore - a._rankScore;
+  return b._createdAt - a._createdAt;
+};
+
 export const suggestUsers = async (req, res) => {
   try {
     // Background sync jobs must not block the suggestions response.
@@ -566,8 +573,9 @@ export const suggestUsers = async (req, res) => {
 
       let distanceKm = null;
       let locationLabel = "Gợi ý cho bạn";
-      let locationBonus = 0;
+      let tier = 3;
 
+      // Vị trí suy từ IP chỉ chính xác tới cấp thành phố, nên không ghi số km khi ở gần.
       if (myHasCoords && uHasCoords) {
         const km = haversineDistanceKm(
           myLoc.latitude,
@@ -576,39 +584,30 @@ export const suggestUsers = async (req, res) => {
           uLoc.longitude
         );
         distanceKm = Number(km.toFixed(1));
-        if (distanceKm < 1) {
-          locationBonus = 8;
-          locationLabel = uCity
-            ? `Gần bạn · < 1 km (${uCity})`
-            : "Gần bạn · < 1 km";
-        } else if (distanceKm <= 50) {
-          locationBonus = 6;
-          locationLabel = uCity
-            ? `Gần bạn · ${distanceKm} km (${uCity})`
-            : `Gần bạn · ${distanceKm} km`;
-        } else if (place) {
-          locationBonus = 2;
-          locationLabel = `${place} · ${Math.round(distanceKm)} km`;
+        if (distanceKm <= 50) {
+          tier = 0;
+          locationLabel = uCity ? `Gần bạn · ${uCity}` : "Gần bạn";
         } else {
-          locationBonus = 1;
-          locationLabel = `Cách bạn ${Math.round(distanceKm)} km`;
+          tier = 2;
+          locationLabel = place
+            ? `${place} · khoảng ${Math.round(distanceKm)} km`
+            : `Cách bạn khoảng ${Math.round(distanceKm)} km`;
         }
       } else if (
         myCityLower &&
         uCity &&
         uCity.toLowerCase() === myCityLower
       ) {
-        locationBonus = 4;
+        tier = 1;
         locationLabel = `Cùng khu vực · ${uCity}`;
       } else if (
         myRegionLower &&
         uRegion &&
         uRegion.toLowerCase() === myRegionLower
       ) {
-        locationBonus = 4;
+        tier = 1;
         locationLabel = `Cùng khu vực · ${uRegion}`;
       } else if (place) {
-        locationBonus = 1;
         locationLabel = place;
       }
 
@@ -628,29 +627,20 @@ export const suggestUsers = async (req, res) => {
         isBuffed: false,
         distanceKm,
         locationLabel,
-        _rankScore: engagementScore + locationBonus,
+        _tier: tier,
+        _rankScore: engagementScore,
         _createdAt: u.createdAt ? new Date(u.createdAt).getTime() : 0,
       };
     });
 
-    scored.sort((a, b) => {
-      const realDiff = (b.isReal ? 1 : 0) - (a.isReal ? 1 : 0);
-      if (realDiff !== 0) return realDiff;
-      const checkDiff = (b.checkMark ? 1 : 0) - (a.checkMark ? 1 : 0);
-      if (checkDiff !== 0) return checkDiff;
-      if (b._rankScore !== a._rankScore) return b._rankScore - a._rankScore;
-      if (a.distanceKm !== null && b.distanceKm !== null && a.distanceKm !== b.distanceKm) {
-        return a.distanceKm - b.distanceKm;
-      }
-      return b._createdAt - a._createdAt;
-    });
+    scored.sort(compareNearbySuggestions);
 
     const start = (page - 1) * limit;
     const total = scored.length;
     const hasMore = start + limit < total;
     const users = scored
       .slice(start, start + limit)
-      .map(({ _rankScore, _createdAt, ...rest }) => rest);
+      .map(({ _tier, _rankScore, _createdAt, ...rest }) => rest);
 
     const suggestPayload = {
       success: true,

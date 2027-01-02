@@ -1,5 +1,5 @@
 import { Story, User, ArchivedStorie, StoryMusic } from '@imagelyfe/db';
-import { getVirtualStoriesByUser, getVirtualStoryGroupByStoryId, isVirtualStoryId, markVirtualStoryViewed, getVirtualUserByIdentifier, invalidateStoryCaches, invalidateCacheByPrefix, getCache, setCache, sendJsonWithEtag } from '@imagelyfe/common';
+import { getVirtualStoriesByUser, getVirtualStoryGroupByStoryId, isVirtualStoryId, markVirtualStoryViewed, getVirtualUserByIdentifier, isVirtualUserDoc, invalidateStoryCaches, invalidateCacheByPrefix, getCache, setCache, sendJsonWithEtag } from '@imagelyfe/common';
 import { resolveAssets, attachAssets, uploadImage, uploadVideo, uploadAudio } from '@imagelyfe/media';
 import { viewStory } from '../services/story.service.js';
 import { getSocialIO } from '../sockets/socialIO.js';
@@ -340,9 +340,7 @@ export const getStoriesByUser = async (req, res) => {
         : false,
     }));
 
-    const isSeededVirtual = Boolean(
-      user.email?.endsWith('@virtual.ig.local') || user.isFake || user.isVirtual
-    );
+    const isSeededVirtual = isVirtualUserDoc(user);
     const virtualResult = isSeededVirtual
       ? await getVirtualStoriesByUser(user.username, viewerId)
       : null;
